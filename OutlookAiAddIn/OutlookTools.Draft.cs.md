@@ -19,7 +19,7 @@ the window's own undo list.
 
 The whole body is read once per call as `Range.Text`, with field codes and
 hidden text included, so that every character has its document position.
-`TextAnchors.Clean(raw, keepBreaks: true)` drops what the reader does not see
+`TextAnchors.Locate` does the whole mapping (unit-tested with table-cell marks and a field in the way); `EditCurrentBody` only turns its result into messages. It uses `TextAnchors.Clean(raw, keepBreaks: true)`, which drops what the reader does not see
 (field codes, reference marks) and keeps paragraph marks as `\n`, so a passage
 can span paragraphs. `TextAnchors.DocumentPositions` maps each kept character
 back to a position; the one known exception to one character per position is

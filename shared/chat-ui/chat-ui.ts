@@ -97,6 +97,8 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   confirmField_start:   { en: 'Starts', he: 'התחלה' },
   confirmField_end:     { en: 'Ends', he: 'סיום' },
   confirmField_response: { en: 'Response', he: 'תגובה' },
+  confirmField_add:     { en: 'Adds', he: 'מוסיף' },
+  confirmField_remove:  { en: 'Removes', he: 'מסיר' },
   confirmType_mail:     { en: 'Email', he: 'דוא"ל' },
   confirmType_meetingRequest: { en: 'Meeting invitation', he: 'הזמנה לפגישה' },
   confirmType_meetingResponse: { en: 'Meeting response', he: 'תגובה לפגישה' },

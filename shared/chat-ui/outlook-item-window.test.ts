@@ -41,6 +41,18 @@ describe('Outlook item window', () => {
     expect(fields.inputSchema.properties.recurrence.description).not.toContain('New events only')
   })
 
+  it('the Approve card for set_current_fields names who is added and removed', async () => {
+    const c = await boot('mail')
+    const rule = c.confirmActions.find((r: { name: string }) => r.name === 'set_current_fields')
+    expect(rule).toBeDefined()
+    const rows = rule.fields({ add_recipients: { bcc: ['eve@example.com'], to: ['Dana'] }, remove_recipients: ['Avi'], subject: 'Hi' })
+    expect(rows).toEqual(expect.arrayContaining([
+      { key: 'add', value: 'bcc: eve@example.com; to: Dana' },
+      { key: 'remove', value: 'Avi' },
+      { key: 'subject', value: 'Hi' },
+    ]))
+  })
+
   it('the main window keeps its four modes and the mailbox tools', async () => {
     const c = await boot(undefined)
     expect(c.availableModes).toEqual(['readOnly', 'commentOnly', 'trackChanges', 'fullAutonomy'])

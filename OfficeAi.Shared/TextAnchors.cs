@@ -17,6 +17,16 @@ namespace OfficeAi.Shared
         public int[] Map; // Map[i] = index in the raw string of Text[i]
     }
 
+    public enum LocateStatus { Found, NotFound, MatchOutOfRange, Ambiguous, Unmappable }
+
+    public sealed class Located
+    {
+        public LocateStatus Status;
+        public int Start, End; // document positions of the passage, when Found
+        public int Count;      // how many times the passage appears
+        public readonly List<string> Snippets = new List<string>(); // up to 5, when Ambiguous
+    }
+
     public static class TextAnchors
     {
         // keepBreaks: paragraph marks, line breaks and cell ends (\r, \v) become "\n" instead of being dropped, so a whole
@@ -80,6 +90,33 @@ namespace OfficeAi.Shared
                 from = i + needle.Length;
             }
             return found;
+        }
+
+        // Finds a passage in a whole story's Range.Text (read with field codes and hidden text) and returns its document
+        // positions. needle uses a newline for paragraph breaks. storyEnd is the story's End: when the text does not span
+        // exactly that many positions the map cannot be trusted, and nothing is located. match (1-based) picks one of
+        // several occurrences; without it, several is Ambiguous.
+        public static Located Locate(string raw, int storyEnd, string needle, int? match)
+        {
+            raw = raw ?? "";
+            int[] pos = DocumentPositions(raw);
+            if (raw.Length > 0 && pos[raw.Length - 1] + 1 != storyEnd) return new Located { Status = LocateStatus.Unmappable };
+            CleanText clean = Clean(raw, true);
+            List<int> starts = FindAll(clean.Text, needle, 20);
+            var r = new Located { Count = starts.Count };
+            if (starts.Count == 0) { r.Status = LocateStatus.NotFound; return r; }
+            if (match.HasValue && (match.Value < 1 || match.Value > starts.Count)) { r.Status = LocateStatus.MatchOutOfRange; return r; }
+            if (starts.Count > 1 && !match.HasValue)
+            {
+                for (int i = 0; i < starts.Count && i < 5; i++) r.Snippets.Add(Snippet(clean.Text, starts[i], needle.Length, 30));
+                r.Status = LocateStatus.Ambiguous;
+                return r;
+            }
+            int s = starts[(match ?? 1) - 1];
+            r.Start = pos[clean.Map[s]];
+            r.End = pos[clean.Map[s + needle.Length - 1]] + 1;
+            r.Status = LocateStatus.Found;
+            return r;
         }
 
         // "...before[[match]]after..." with up to `context` characters each side; the match is marked so close-together

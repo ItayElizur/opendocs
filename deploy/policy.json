@@ -22,6 +22,6 @@
     "Word": {},
     "Excel": { "*": ["trackChanges"] },
     "PowerPoint": { "*": ["trackChanges"] },
-    "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"] }
+    "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"], "set_current_fields": ["commentOnly"] }
   }
 }

@@ -129,5 +129,64 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal("Hi Dana,\nThanks\nBest\n", c.Text);
             Assert.Single(TextAnchors.FindAll(c.Text, "Dana,\nThanks", 5));
         }
+
+        // Two table cells, then a paragraph with a PAGE field (code text first, then the result the reader sees).
+        // Each end-of-cell mark "\r\a" is two characters but one document position.
+        private const string Body = "Cell A\r\aCell B\r\aSee page \u0013 PAGE \u00143\u0015 end\r";
+        private static readonly int StoryEnd = Body.Length - 2; // one position fewer per "\a"
+
+        [Fact]
+        public void Locate_AfterTableCells_PositionsSkipTheCellMarks()
+        {
+            var r = TextAnchors.Locate(Body, StoryEnd, "Cell B", null);
+            Assert.Equal(LocateStatus.Found, r.Status);
+            Assert.Equal(Body.IndexOf("Cell B") - 1, r.Start);
+            Assert.Equal(r.Start + 6, r.End);
+        }
+
+        [Fact]
+        public void Locate_AcrossACellBoundary_StartsAndEndsOnTheRightCharacters()
+        {
+            var r = TextAnchors.Locate(Body, StoryEnd, "A\nCell B", null);
+            Assert.Equal(LocateStatus.Found, r.Status);
+            Assert.Equal(Body.IndexOf("A\r"), r.Start);
+            Assert.Equal(Body.IndexOf("Cell B") + 6 - 1, r.End);
+        }
+
+        [Fact]
+        public void Locate_PassageAroundAField_CoversTheCodeTextToo()
+        {
+            // The reader sees "page 3 end"; in the document that range holds the field code as well.
+            var r = TextAnchors.Locate(Body, StoryEnd, "page 3 end", null);
+            Assert.Equal(LocateStatus.Found, r.Status);
+            Assert.Equal(Body.IndexOf("page ") - 2, r.Start);
+            Assert.Equal(Body.IndexOf(" end") + 4 - 2, r.End);
+        }
+
+        [Fact]
+        public void Locate_Several_IsAmbiguousUntilMatchPicksOne()
+        {
+            string raw = "one two one\r";
+            var many = TextAnchors.Locate(raw, raw.Length, "one", null);
+            Assert.Equal(LocateStatus.Ambiguous, many.Status);
+            Assert.Equal(2, many.Snippets.Count);
+            Assert.Contains("[[one]]", many.Snippets[1]);
+            var second = TextAnchors.Locate(raw, raw.Length, "one", 2);
+            Assert.Equal(8, second.Start);
+            Assert.Equal(11, second.End);
+            Assert.Equal(LocateStatus.MatchOutOfRange, TextAnchors.Locate(raw, raw.Length, "one", 3).Status);
+        }
+
+        [Fact]
+        public void Locate_Missing_IsNotFound()
+        {
+            Assert.Equal(LocateStatus.NotFound, TextAnchors.Locate(Body, StoryEnd, "Cell C", null).Status);
+        }
+
+        [Fact]
+        public void Locate_WhenThePositionsDoNotAddUp_RefusesInsteadOfGuessing()
+        {
+            Assert.Equal(LocateStatus.Unmappable, TextAnchors.Locate(Body, StoryEnd + 1, "Cell B", null).Status);
+        }
     }
 }

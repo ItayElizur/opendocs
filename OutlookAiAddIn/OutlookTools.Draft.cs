@@ -184,27 +184,20 @@ namespace OutlookAiAddIn
             {
                 int storyEnd;
                 string raw = ReadBody(doc, out storyEnd);
-                int[] pos = TextAnchors.DocumentPositions(raw);
-                if (raw.Length > 0 && pos[raw.Length - 1] + 1 != storyEnd)
-                    return ItemErr(tool, "The body's text cannot be mapped to positions reliably, so it was not changed. Use insert with at instead, or tell the user what to change.");
-                CleanText clean = TextAnchors.Clean(raw, true);
                 string needle = ModelText(find);
-                List<int> starts = TextAnchors.FindAll(clean.Text, needle, 20);
-                if (starts.Count == 0)
-                    return ItemErr(tool, "The passage was not found in the body. The user may have changed it since you read it: call get_current_item and use the current text.");
-                int? match = OptInt(input, "match");
-                if (match.HasValue && (match.Value < 1 || match.Value > starts.Count))
-                    return ItemErr(tool, "match " + match.Value + " does not exist: the passage appears " + starts.Count + " time(s).");
-                if (starts.Count > 1 && !match.HasValue)
+                Located found = TextAnchors.Locate(raw, storyEnd, needle, OptInt(input, "match"));
+                switch (found.Status)
                 {
-                    var shown = new List<string>();
-                    for (int i = 0; i < starts.Count && i < 5; i++)
-                        shown.Add((i + 1) + ") \"" + TextAnchors.Snippet(clean.Text, starts[i], needle.Length, 30) + "\"");
-                    return ItemErr(tool, "The passage appears " + starts.Count + " times (" + string.Join("; ", shown) + "). Each match is marked [[like this]]. Retry with a longer passage, or pass match: N.");
+                    case LocateStatus.Unmappable:
+                        return ItemErr(tool, "The body's text cannot be mapped to positions reliably, so it was not changed. Use insert with at instead, or tell the user what to change.");
+                    case LocateStatus.NotFound:
+                        return ItemErr(tool, "The passage was not found in the body. The user may have changed it since you read it: call get_current_item and use the current text.");
+                    case LocateStatus.MatchOutOfRange:
+                        return ItemErr(tool, "match does not exist: the passage appears " + found.Count + " time(s).");
+                    case LocateStatus.Ambiguous:
+                        return ItemErr(tool, "The passage appears " + found.Count + " times (" + string.Join("; ", found.Snippets.Select((t, i) => (i + 1) + ") \"" + t + "\"")) + "). Each match is marked [[like this]]. Retry with a longer passage, or pass match: N.");
                 }
-                int s = starts[(match ?? 1) - 1];
-                int startPos = pos[clean.Map[s]];
-                int endPos = pos[clean.Map[s + needle.Length - 1]] + 1;
+                int startPos = found.Start, endPos = found.End;
                 // A last check that the positions hold the passage, so an edit never lands anywhere else.
                 if (!string.Equals(TextAnchors.Clean(ReadRange(doc, startPos, endPos), true).Text, needle, StringComparison.OrdinalIgnoreCase))
                     return ItemErr(tool, "The passage's position in the body could not be confirmed, so it was not changed. Call get_current_item and try again.");
@@ -289,91 +282,102 @@ namespace OutlookAiAddIn
 
         internal static ToolResult SetCurrentFields(object item, JsonElement input)
         {
-            const string tool = "set_current_fields";
-            var mail = item as Outlook.MailItem;
-            var appt = item as Outlook.AppointmentItem;
-            if (mail == null && appt == null) return ItemErr(tool, "This window holds neither an email nor an appointment.");
+            if (item is Outlook.MailItem mail) return SetMailFields(mail, input);
+            if (item is Outlook.AppointmentItem appt) return SetAppointmentFields(appt, input);
+            return ItemErr("set_current_fields", "This window holds neither an email nor an appointment.");
+        }
 
-            string[] kinds = mail != null ? MailKinds : MeetingKinds;
+        // Every check runs before the first change, so a refused call changes nothing.
+        private static ToolResult SetMailFields(Outlook.MailItem mail, JsonElement input)
+        {
+            const string tool = "set_current_fields";
             var add = new List<KeyValuePair<string, string>>();
-            string addError = ReadRecipientAdds(input, kinds, add);
+            string addError = ReadRecipientAdds(input, MailKinds, add);
             if (addError != null) return ItemErr(tool, addError);
-            string[] remove = StrArray(input, "remove_recipients");
+            string misplaced = AppointmentOnlyFields.FirstOrDefault(f => Has(input, f));
+            if (misplaced != null) return ItemErr(tool, misplaced + " is for appointments and meetings; this window holds an email.");
+            string importance = Str(input, "importance", null);
+            if (importance != null && importance != "low" && importance != "normal" && importance != "high")
+                return ItemErr(tool, "importance must be low, normal or high.");
             string subject = Str(input, "subject", null);
+
             var changes = new List<string>();
             var problems = new List<string>();
-
-            if (mail != null)
+            if (subject != null) { mail.Subject = subject; changes.Add("subject"); }
+            if (importance != null)
             {
-                string misplaced = AppointmentOnlyFields.FirstOrDefault(f => Has(input, f));
-                if (misplaced != null) return ItemErr(tool, misplaced + " is for appointments and meetings; this window holds an email.");
-                string importance = Str(input, "importance", null);
-                if (importance != null && importance != "low" && importance != "normal" && importance != "high")
-                    return ItemErr(tool, "importance must be low, normal or high.");
-
-                if (subject != null) { mail.Subject = subject; changes.Add("subject"); }
-                if (importance != null)
-                {
-                    mail.Importance = importance == "high" ? Outlook.OlImportance.olImportanceHigh : importance == "low" ? Outlook.OlImportance.olImportanceLow : Outlook.OlImportance.olImportanceNormal;
-                    changes.Add("importance " + importance);
-                }
-                ApplyRecipients(mail.Recipients, kinds, add, remove, changes, problems);
+                mail.Importance = importance == "high" ? Outlook.OlImportance.olImportanceHigh : importance == "low" ? Outlook.OlImportance.olImportanceLow : Outlook.OlImportance.olImportanceNormal;
+                changes.Add("importance " + importance);
             }
-            else
+            ApplyRecipients(mail.Recipients, MailKinds, add, StrArray(input, "remove_recipients"), changes, problems);
+            return FieldsResult(tool, changes, problems);
+        }
+
+        // Every check runs before the first change, so a refused call changes nothing.
+        private static ToolResult SetAppointmentFields(Outlook.AppointmentItem appt, JsonElement input)
+        {
+            const string tool = "set_current_fields";
+            var add = new List<KeyValuePair<string, string>>();
+            string addError = ReadRecipientAdds(input, MeetingKinds, add);
+            if (addError != null) return ItemErr(tool, addError);
+            if (IsCanceledMeeting(appt)) return ItemErr(tool, CanceledMeetingError(appt));
+            if (IsReceivedMeeting(appt))
+                return ItemErr(tool, "\"" + (appt.Subject ?? "") + "\" is organized by " + (string.IsNullOrEmpty(appt.Organizer) ? "someone else" : appt.Organizer) +
+                                     "; the user is only an attendee, so it cannot be changed here. They can answer it (respond_meeting) or propose a new time from the main Outlook window.");
+            if (Has(input, "importance")) return ItemErr(tool, "importance is for emails; this window holds an appointment.");
+
+            bool series = appt.RecurrenceState == Outlook.OlRecurrenceState.olApptMaster;
+            bool occurrence = appt.RecurrenceState == Outlook.OlRecurrenceState.olApptOccurrence || appt.RecurrenceState == Outlook.OlRecurrenceState.olApptException;
+            DateTime? start = DateArg(input, "start"), end = DateArg(input, "end");
+            // Moving only the start keeps the duration.
+            if (start.HasValue && !end.HasValue) end = start.Value + (appt.End - appt.Start);
+            if (end.HasValue && !start.HasValue) start = appt.Start;
+            if (start.HasValue && end.Value <= start.Value) return ItemErr(tool, "end must be after start.");
+            bool? allDay = OptBool(input, "all_day");
+            string subject = Str(input, "subject", null), location = Str(input, "location", null);
+            bool removeRecurrence = Bool(input, "remove_recurrence", false);
+            RecurrenceSpec recurrence = null;
+            if (Has(input, "recurrence"))
             {
-                if (IsCanceledMeeting(appt)) return ItemErr(tool, CanceledMeetingError(appt));
-                if (IsReceivedMeeting(appt))
-                    return ItemErr(tool, "\"" + (appt.Subject ?? "") + "\" is organized by " + (string.IsNullOrEmpty(appt.Organizer) ? "someone else" : appt.Organizer) +
-                                         "; the user is only an attendee, so it cannot be changed here. They can answer it (respond_meeting) or propose a new time from the main Outlook window.");
-                if (Has(input, "importance")) return ItemErr(tool, "importance is for emails; this window holds an appointment.");
-
-                bool series = appt.RecurrenceState == Outlook.OlRecurrenceState.olApptMaster;
-                bool occurrence = appt.RecurrenceState == Outlook.OlRecurrenceState.olApptOccurrence || appt.RecurrenceState == Outlook.OlRecurrenceState.olApptException;
-                DateTime? start = DateArg(input, "start"), end = DateArg(input, "end");
-                // Moving only the start keeps the duration.
-                if (start.HasValue && !end.HasValue) end = start.Value + (appt.End - appt.Start);
-                if (end.HasValue && !start.HasValue) start = appt.Start;
-                if (start.HasValue && end.Value <= start.Value) return ItemErr(tool, "end must be after start.");
-                bool? allDay = OptBool(input, "all_day");
-                string location = Str(input, "location", null);
-                bool removeRecurrence = Bool(input, "remove_recurrence", false);
-                RecurrenceSpec recurrence = null;
-                if (Has(input, "recurrence"))
-                {
-                    if (occurrence) return ItemErr(tool, "This window holds one occurrence of a series; its repeat pattern is changed from the series itself.");
-                    if (removeRecurrence) return ItemErr(tool, "Pass recurrence or remove_recurrence, not both.");
-                    string recurrenceError;
-                    recurrence = ReadRecurrence(input, start ?? appt.Start, out recurrenceError);
-                    if (recurrenceError != null) return ItemErr(tool, recurrenceError);
-                }
-                if (removeRecurrence && !series) return ItemErr(tool, "This is not a recurring series, so there is no repeat pattern to remove.");
-                int? reminder = OptInt(input, "reminder_minutes");
-                string showAs = Str(input, "show_as", null);
-                Outlook.OlBusyStatus busy = Outlook.OlBusyStatus.olBusy;
-                if (showAs != null && !TryParseBusyStatus(showAs, out busy))
-                    return ItemErr(tool, "show_as must be free, tentative, busy, out_of_office or working_elsewhere.");
-                string categories = Str(input, "categories", null);
-
-                if (allDay.HasValue) { appt.AllDayEvent = allDay.Value; changes.Add(allDay.Value ? "all day" : "not all day"); }
-                ApplyEventFields(new EventEdit { Master = appt, Appt = appt, Start = start, End = end, Subject = subject, Location = location }, series && start.HasValue);
-                if (start.HasValue) changes.Add("time " + Iso(start.Value) + " - " + Iso(end.Value));
-                if (subject != null) changes.Add("subject");
-                if (location != null) changes.Add("location");
-                if (removeRecurrence) { appt.ClearRecurrencePattern(); changes.Add("no longer repeats"); }
-                if (recurrence != null) { ApplyRecurrence(appt, recurrence); changes.Add("repeats " + recurrence.Type); }
-                if (reminder.HasValue)
-                {
-                    appt.ReminderSet = reminder.Value >= 0;
-                    if (reminder.Value >= 0) appt.ReminderMinutesBeforeStart = reminder.Value;
-                    changes.Add(reminder.Value >= 0 ? "reminder " + reminder.Value + " minutes before" : "no reminder");
-                }
-                if (showAs != null) { appt.BusyStatus = busy; changes.Add("show as " + BusyStatusName(busy)); }
-                if (categories != null) { appt.Categories = categories; changes.Add("categories"); }
-                int before = changes.Count;
-                ApplyRecipients(appt.Recipients, kinds, add, remove, changes, problems);
-                if (changes.Count > before) SyncMeetingStatus(appt);
+                if (occurrence) return ItemErr(tool, "This window holds one occurrence of a series; its repeat pattern is changed from the series itself.");
+                if (removeRecurrence) return ItemErr(tool, "Pass recurrence or remove_recurrence, not both.");
+                string recurrenceError;
+                recurrence = ReadRecurrence(input, start ?? appt.Start, out recurrenceError);
+                if (recurrenceError != null) return ItemErr(tool, recurrenceError);
             }
+            if (removeRecurrence && !series) return ItemErr(tool, "This is not a recurring series, so there is no repeat pattern to remove.");
+            int? reminder = OptInt(input, "reminder_minutes");
+            string showAs = Str(input, "show_as", null);
+            Outlook.OlBusyStatus busy = Outlook.OlBusyStatus.olBusy;
+            if (showAs != null && !TryParseBusyStatus(showAs, out busy))
+                return ItemErr(tool, "show_as must be free, tentative, busy, out_of_office or working_elsewhere.");
+            string categories = Str(input, "categories", null);
 
+            var changes = new List<string>();
+            var problems = new List<string>();
+            if (allDay.HasValue) { appt.AllDayEvent = allDay.Value; changes.Add(allDay.Value ? "all day" : "not all day"); }
+            ApplyEventFields(new EventEdit { Master = appt, Appt = appt, Start = start, End = end, Subject = subject, Location = location }, series && start.HasValue);
+            if (start.HasValue) changes.Add("time " + Iso(start.Value) + " - " + Iso(end.Value));
+            if (subject != null) changes.Add("subject");
+            if (location != null) changes.Add("location");
+            if (removeRecurrence) { appt.ClearRecurrencePattern(); changes.Add("no longer repeats"); }
+            if (recurrence != null) { ApplyRecurrence(appt, recurrence); changes.Add("repeats " + recurrence.Type); }
+            if (reminder.HasValue)
+            {
+                appt.ReminderSet = reminder.Value >= 0;
+                if (reminder.Value >= 0) appt.ReminderMinutesBeforeStart = reminder.Value;
+                changes.Add(reminder.Value >= 0 ? "reminder " + reminder.Value + " minutes before" : "no reminder");
+            }
+            if (showAs != null) { appt.BusyStatus = busy; changes.Add("show as " + BusyStatusName(busy)); }
+            if (categories != null) { appt.Categories = categories; changes.Add("categories"); }
+            int before = changes.Count;
+            ApplyRecipients(appt.Recipients, MeetingKinds, add, StrArray(input, "remove_recipients"), changes, problems);
+            if (changes.Count > before) SyncMeetingStatus(appt);
+            return FieldsResult(tool, changes, problems);
+        }
+
+        private static ToolResult FieldsResult(string tool, List<string> changes, List<string> problems)
+        {
             if (changes.Count == 0 && problems.Count == 0) return ItemErr(tool, "Nothing to change: pass at least one field.");
             return new ToolResult
             {
