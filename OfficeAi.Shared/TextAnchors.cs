@@ -17,7 +17,7 @@ namespace OfficeAi.Shared
         public int[] Map; // Map[i] = index in the raw string of Text[i]
     }
 
-    public enum LocateStatus { Found, NotFound, MatchOutOfRange, Ambiguous, Unmappable }
+    public enum LocateStatus { Found, NotFound, MatchOutOfRange, Ambiguous }
 
     public sealed class Located
     {
@@ -93,14 +93,14 @@ namespace OfficeAi.Shared
         }
 
         // Finds a passage in a whole story's Range.Text (read with field codes and hidden text) and returns its document
-        // positions. needle uses a newline for paragraph breaks. storyEnd is the story's End: when the text does not span
-        // exactly that many positions the map cannot be trusted, and nothing is located. match (1-based) picks one of
-        // several occurrences; without it, several is Ambiguous.
-        public static Located Locate(string raw, int storyEnd, string needle, int? match)
+        // positions. needle uses a newline for paragraph breaks. match (1-based) picks one of several occurrences;
+        // without it, several is Ambiguous. shortcut: the map assumes one position per character (bar the end-of-cell
+        // mark), and a character Range.Text counts differently shifts every position after it, so the caller must read
+        // the range back and compare it with the passage before writing (EditCurrentBody does).
+        public static Located Locate(string raw, string needle, int? match)
         {
             raw = raw ?? "";
             int[] pos = DocumentPositions(raw);
-            if (raw.Length > 0 && pos[raw.Length - 1] + 1 != storyEnd) return new Located { Status = LocateStatus.Unmappable };
             CleanText clean = Clean(raw, true);
             List<int> starts = FindAll(clean.Text, needle, 20);
             var r = new Located { Count = starts.Count };

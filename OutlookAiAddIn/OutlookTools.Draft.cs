@@ -185,11 +185,14 @@ namespace OutlookAiAddIn
                 int storyEnd;
                 string raw = ReadBody(doc, out storyEnd);
                 string needle = ModelText(find);
-                Located found = TextAnchors.Locate(raw, storyEnd, needle, OptInt(input, "match"));
+                // Text further down (the quoted thread) can hold characters Range.Text counts differently; that does not
+                // matter for a passage above it, and the read-back below catches a passage below it.
+                int[] positions = TextAnchors.DocumentPositions(raw);
+                if (raw.Length > 0 && positions[raw.Length - 1] + 1 != storyEnd)
+                    DebugLog.Write(tool + ": body text maps to " + (positions[raw.Length - 1] + 1) + " positions but the story ends at " + storyEnd);
+                Located found = TextAnchors.Locate(raw, needle, OptInt(input, "match"));
                 switch (found.Status)
                 {
-                    case LocateStatus.Unmappable:
-                        return ItemErr(tool, "The body's text cannot be mapped to positions reliably, so it was not changed. Use insert with at instead, or tell the user what to change.");
                     case LocateStatus.NotFound:
                         return ItemErr(tool, "The passage was not found in the body. The user may have changed it since you read it: call get_current_item and use the current text.");
                     case LocateStatus.MatchOutOfRange:
@@ -200,7 +203,7 @@ namespace OutlookAiAddIn
                 int startPos = found.Start, endPos = found.End;
                 // A last check that the positions hold the passage, so an edit never lands anywhere else.
                 if (!string.Equals(TextAnchors.Clean(ReadRange(doc, startPos, endPos), true).Text, needle, StringComparison.OrdinalIgnoreCase))
-                    return ItemErr(tool, "The passage's position in the body could not be confirmed, so it was not changed. Call get_current_item and try again.");
+                    return ItemErr(tool, "The passage's position in the body could not be confirmed, so it was not changed. Try a shorter passage from the top of the body, use insert with at instead, or tell the user what to change.");
                 target = doc.Range(startPos, endPos);
                 what = replaceWith.Length == 0 ? "Deleted the passage" : "Replaced the passage";
             }

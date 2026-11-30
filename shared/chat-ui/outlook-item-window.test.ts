@@ -53,6 +53,15 @@ describe('Outlook item window', () => {
     ]))
   })
 
+  it('the Approve card lists every field of the call, so one Approve never covers an unseen change', async () => {
+    const c = await boot('appointment')
+    const rule = c.confirmActions.find((r: { name: string }) => r.name === 'set_current_fields')
+    const rows: Array<{ key: string; value: string }> = rule.fields({
+      location: 'Room 4', all_day: false, show_as: 'free', reminder_minutes: 15, recurrence: { type: 'weekly' }, categories: '',
+    })
+    expect(rows.find((r) => r.key === 'other')!.value).toBe('location: Room 4; all day: false; show as: free; reminder minutes: 15; recurrence: {"type":"weekly"}')
+  })
+
   it('the main window keeps its four modes and the mailbox tools', async () => {
     const c = await boot(undefined)
     expect(c.availableModes).toEqual(['readOnly', 'commentOnly', 'trackChanges', 'fullAutonomy'])

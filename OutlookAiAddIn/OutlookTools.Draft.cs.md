@@ -25,12 +25,7 @@ can span paragraphs. `TextAnchors.DocumentPositions` maps each kept character
 back to a position; the one known exception to one character per position is
 an end-of-cell mark (`\r\a`, one position), and HTML replies carry tables.
 
-Two checks keep an edit from landing anywhere else:
-
-- The mapped end of the text must equal `Content.End`. If it does not, the
-  call refuses, rather than edit through a map it cannot trust.
-- After the match is mapped, the target range is read again and cleaned, and
-  must equal the passage. If it does not, the call refuses.
+One check keeps an edit from landing anywhere else: after the match is mapped, the target range is read again and cleaned, and must equal the passage. If it does not, the call refuses. The map assumes one position per character, and a character Range.Text counts differently shifts every position after it, so a passage near the top is right even when the quoted thread further down holds such a character. An earlier version refused the whole body when the counts did not add up, and so refused a short Hebrew reply typed above a quoted thread; the mismatch is now only logged (`edit_current_body: body text maps to N positions but the story ends at M`), to find what the character is.
 
 The body is read fresh at every call, so text the user typed elsewhere since
 the model last read it does not move the edit. Text the user changed inside the

@@ -21,12 +21,20 @@ export const OUTLOOK_CONFIRM_ACTIONS: ConfirmRule[] = [
       const added = i.add_recipients && typeof i.add_recipients === 'object'
         ? Object.entries(i.add_recipients as Record<string, unknown>).map(([kind, who]) => `${kind}: ${text(who)}`).join('; ')
         : ''
+      // Every other field of the call (location, recurrence, reminder, show-as, ...), so one Approve never covers a
+      // change the card does not show.
+      const named = ['subject', 'add_recipients', 'remove_recipients', 'start', 'end']
+      const other = Object.entries(i)
+        .filter(([k, v]) => !named.includes(k) && v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+        .join('; ')
       return [
         { key: 'subject', value: text(i.subject) },
         { key: 'add', value: added },
         { key: 'remove', value: text(i.remove_recipients) },
         { key: 'start', value: text(i.start) },
         { key: 'end', value: text(i.end) },
+        { key: 'other', value: other },
       ]
     },
     title: { en: 'Change this item in its window?', he: 'לשנות את הפריט בחלון שלו?' } },
