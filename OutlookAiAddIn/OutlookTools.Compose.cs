@@ -14,13 +14,13 @@ namespace OutlookAiAddIn
 
         private static string SeedSignature(string body)
         {
-            if (string.IsNullOrEmpty(body)) return body ?? "";
+            // Always signed, also when the model wrote no text of its own.
+            if (string.IsNullOrEmpty(body)) return BodyInsert.SignatureText;
             return body + Signature;
         }
 
         private static string PrependHtml(string body, string existingHtml)
         {
-            if (string.IsNullOrEmpty(body)) return existingHtml;
             return MailHtml.ToHtml(SeedSignature(body)) + "<br>" + (existingHtml ?? "");
         }
 
@@ -226,7 +226,7 @@ namespace OutlookAiAddIn
                 {
                     Outlook.MailItem fwd = orig.Forward();
                     if (!string.IsNullOrEmpty(to)) fwd.To = to;
-                    if (!string.IsNullOrEmpty(body)) fwd.HTMLBody = PrependHtml(body, fwd.HTMLBody);
+                    fwd.HTMLBody = PrependHtml(body, fwd.HTMLBody);
                     return FinishCompose(mbxKey, tool, send, "forward", to, origSubject, () => fwd.Display(false), () => fwd.Send());
                 }
 
@@ -250,11 +250,8 @@ namespace OutlookAiAddIn
                     mfwd.Close(Outlook.OlInspectorClose.olDiscard);
                     return new ToolResult { Output = "Not sent - couldn't resolve: " + string.Join(", ", unresolved) + ".", IsError = true, Summary = tool };
                 }
-                if (!string.IsNullOrEmpty(body))
-                {
-                    try { mfwd.Body = SeedSignature(body) + "\n\n" + mfwd.Body; }
-                    catch (Exception ex) { DebugLog.WriteException("ComposeEmail meeting forward body", ex); }
-                }
+                try { mfwd.Body = SeedSignature(body) + "\n\n" + mfwd.Body; }
+                catch (Exception ex) { DebugLog.WriteException("ComposeEmail meeting forward body", ex); }
                 ToolResult fr = FinishCompose(mbxKey, tool, send, "forward", to, origSubject, () => mfwd.Display(false), () => mfwd.Send());
                 if (!send) fr.Output += FormatUnresolvedAttendeesNote(unresolved);
                 return fr;
@@ -264,7 +261,7 @@ namespace OutlookAiAddIn
             Outlook.MailItem reply = orig != null
                 ? (all ? orig.ReplyAll() : orig.Reply())
                 : (all ? invite.ReplyAll() : invite.Reply());
-            if (!string.IsNullOrEmpty(body)) reply.HTMLBody = PrependHtml(body, reply.HTMLBody);
+            reply.HTMLBody = PrependHtml(body, reply.HTMLBody);
             return FinishCompose(mbxKey, tool, send, all ? "reply-all" : "reply", reply.To, origSubject, () => reply.Display(false), () => reply.Send());
         }
 
@@ -278,7 +275,7 @@ namespace OutlookAiAddIn
             {
                 Outlook.MailItem fwd = appt.ForwardAsVcal();
                 if (!string.IsNullOrEmpty(to)) fwd.To = to;
-                if (!string.IsNullOrEmpty(body)) fwd.HTMLBody = PrependHtml(body, fwd.HTMLBody);
+                fwd.HTMLBody = PrependHtml(body, fwd.HTMLBody);
                 if (send && !fwd.Recipients.ResolveAll())
                 {
                     fwd.Close(Outlook.OlInspectorClose.olDiscard);
