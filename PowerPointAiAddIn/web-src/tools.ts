@@ -87,7 +87,7 @@ const MUTATION_TOOLS = [
     description:
       'Replaces the text content of one shape (0-based slideIndex, 0-based shapeIndex within that slide). ' +
       'Never type a literal bullet character ("•", "-", "*") at the start of a line - many placeholders (e.g. a "Title and Content" layout\'s body) already render their own native bullet per paragraph, so a literal one produces two bullets per line. ' +
-      'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way).',
+      'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way; use "\\v" only for a deliberate soft line break within a paragraph).',
     inputSchema: {
       type: 'object',
       properties: {
