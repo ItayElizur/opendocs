@@ -140,6 +140,7 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
             description: { en: 'Changes this draft in its window - text, recipients, subject. Nothing is sent until you press Send.', he: 'משנה את הטיוטה בחלון שלה - טקסט, נמענים, נושא. שום דבר לא נשלח עד שתלחץ על שליחה.' },
           },
     },
+    confirmActions: OUTLOOK_CONFIRM_ACTIONS,
   })
 }
 

@@ -176,7 +176,7 @@ With these defaults:
 - every mode is available;
 - Excel, PowerPoint and Outlook ask before every action in their third mode (Edits / Actions with approval);
 - Outlook also asks before deleting a message in Draft only, and before changing the fields of the item in a draft or
-  meeting window (`set_current_fields`: recipients, subject, times), because text in a reply can steer the model;
+  meeting window (`set_current_fields`: recipients, subject, times), because text in a reply can steer the model (each change gets its own Approve card);
 - Word never asks, because its Track changes mode already leaves every edit for the user to accept or reject.
 
 **`disabledModes`**: for each app, the list of modes to switch off.

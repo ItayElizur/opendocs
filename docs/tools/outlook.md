@@ -145,7 +145,7 @@ an item window from `window.__opendocsPaneKind` (`"mail"` or `"appointment"`), w
 The tools act only on the item the pane holds (`OutlookTools.Draft.cs`); none takes an
 item id. `policy.json` applies as in the main window: `disabledModes` can switch either
 mode off, and `requireApproval` can ask before an edit (`"Outlook": {"edit_current_body":
-["commentOnly"]}`). The shipped file asks before `set_current_fields` (the plain Approve card: one row per field of the call, and one per kind of recipient added, behind one Approve, as in Excel and PowerPoint), because text in a reply can steer the model into changing recipients; it does not ask before body edits, which are visible in the window and undoable.
+["commentOnly"]}`). The shipped file asks before `set_current_fields` (one small Approve card per change, as a move, a delete or a flag is in the main window: each recipient added or removed, the time, and each other field, via `split` in `confirm.ts`. Deny one and the rest still apply; the model is told what was declined), because text in a reply can steer the model into changing recipients; it does not ask before body edits, which are visible in the window and undoable.
 
 | Tool | Notes |
 |---|---|
