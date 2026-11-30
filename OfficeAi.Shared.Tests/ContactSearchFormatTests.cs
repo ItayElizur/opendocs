@@ -111,4 +111,29 @@ public class ContactSearchFormatTests
         m.MobilePhone = "050-222";
         Assert.Equal("- Bob Smith <bob@x.com> [work 02-111, mobile 050-222]\r\n", ContactSearchFormat.Format(L(m), "bob", 10));
     }
+
+    [Fact]
+    public void NoPhones_FormatsWithoutBrackets()
+    {
+        Assert.Equal("- Bob Smith <bob@x.com>\r\n", ContactSearchFormat.Format(L(M("Bob Smith", "Bob Smith", "bob@x.com")), "bob", 10));
+    }
+
+    [Fact]
+    public void HomeOnly_ShowsHome()
+    {
+        var m = M("Bob Smith", "Bob Smith", "bob@x.com");
+        m.HomePhone = "03-333";
+        Assert.Equal("- Bob Smith <bob@x.com> [home 03-333]\r\n",ContactSearchFormat.Format(L(m), "bob", 10));
+    }
+
+    [Fact]
+    public void DuplicateEmail_FillsEmptyPhonesFromLaterEntry_KeepsExisting()
+    {
+        var contacts = M("Bob Smith", "Bob Smith", "bob@x.com");
+        contacts.MobilePhone = "050-1";
+        var gal = M("Bob Smith", "Bob Smith", "BOB@x.com");
+        gal.BusinessPhone = "02-9";
+        gal.MobilePhone = "050-2";
+        Assert.Equal("- Bob Smith <bob@x.com> [work 02-9, mobile 050-1]\r\n",ContactSearchFormat.Format(L(contacts, gal), "bob", 10));
+    }
 }

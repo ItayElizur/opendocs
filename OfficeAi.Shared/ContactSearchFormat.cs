@@ -25,19 +25,32 @@ namespace OfficeAi.Shared
     {
         public static string Format(IReadOnlyList<ContactMatch> matches, string query, int limit)
         {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var kept = new List<ContactMatch>();
 
             foreach (ContactMatch m in matches)
             {
-                if (kept.Count >= limit) break;
-
                 string email = m.Email ?? "";
                 // Dedupe by address (case/space-insensitive) when there is one,
                 // else by whatever name is available.
                 string key = email.Length > 0 ? email.Trim().ToLowerInvariant() : (m.FullName ?? m.DisplayName ?? "");
-                if (key.Length == 0 || !seen.Add(key)) continue;
+                if (key.Length == 0) continue;
 
+                // Same person seen again (Contacts, then GAL): keep the first
+                // entry but fill its empty phone fields from the later one.
+                int at;
+                if (seen.TryGetValue(key, out at))
+                {
+                    ContactMatch k = kept[at];
+                    if (string.IsNullOrEmpty(k.BusinessPhone)) k.BusinessPhone = m.BusinessPhone;
+                    if (string.IsNullOrEmpty(k.MobilePhone)) k.MobilePhone = m.MobilePhone;
+                    if (string.IsNullOrEmpty(k.HomePhone)) k.HomePhone = m.HomePhone;
+                    kept[at] = k;
+                    continue;
+                }
+                if (kept.Count >= limit) continue;
+
+                seen[key] = kept.Count;
                 kept.Add(m);
             }
 
