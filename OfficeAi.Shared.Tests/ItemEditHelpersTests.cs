@@ -176,6 +176,36 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal(LocateStatus.MatchOutOfRange, TextAnchors.Locate(raw, "one", 3).Status);
         }
 
+        // A reply: the user's own text, then the quoted original starting at document position 11 ("From:" below).
+        private const string Reply = "Thanks\r\rFrom: Dana\rSent: today\r";
+
+        [Fact]
+        public void RawIndexAt_CutsTheUsersTextOffAtTheQuote()
+        {
+            int[] pos = TextAnchors.DocumentPositions(Reply);
+            int cut = TextAnchors.RawIndexAt(pos, Reply.IndexOf("From:"));
+            Assert.Equal("Thanks\r\r", Reply.Substring(0, cut));
+            Assert.Equal(Reply.Length, TextAnchors.RawIndexAt(pos, 999));
+        }
+
+        [Fact]
+        public void CleanIndexAt_FindsTheQuoteInTheCleanedText_EvenAfterATableCell()
+        {
+            const string raw = "a\r\ab\rFrom: x\r"; // "\r\a" is one position, so "From:" is at document position 4
+            var clean = TextAnchors.Clean(raw, true);
+            int[] pos = TextAnchors.DocumentPositions(raw);
+            Assert.Equal("From: x\n", clean.Text.Substring(TextAnchors.CleanIndexAt(clean, pos, 4)));
+        }
+
+        [Fact]
+        public void Locate_InTheUsersTextOnly_DoesNotSeeTheQuote()
+        {
+            int[] pos = TextAnchors.DocumentPositions(Reply);
+            string mine = Reply.Substring(0, TextAnchors.RawIndexAt(pos, Reply.IndexOf("From:")));
+            Assert.Equal(LocateStatus.NotFound, TextAnchors.Locate(mine, "Dana", null).Status);
+            Assert.Equal(LocateStatus.Found, TextAnchors.Locate(Reply, "Dana", null).Status);
+        }
+
         [Fact]
         public void Locate_Missing_IsNotFound()
         {

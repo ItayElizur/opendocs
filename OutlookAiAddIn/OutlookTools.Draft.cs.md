@@ -34,6 +34,17 @@ passage is simply not found, and the model is told to read the item again.
 `get_current_item` returns the same cleaned text, so a passage the model copies
 from it matches.
 
+## Where text may go
+
+A reply or forward holds the earlier email below the user's own text. An early version added a signature at the end of the body, which is below that earlier email: `at: end` meant the end of the whole document. The rule is now enforced here, not only asked of the model in the prompt:
+
+- Outlook marks the earlier email with a hidden Word bookmark, `_MailOriginal`, and a signature it added with `_MailAutoSig` (read with `Bookmarks.ShowHidden`, which is restored afterwards). Confirmed read-only on a live reply: `_MailOriginal` started exactly at the "From:" line, and the paragraph above it was the user's empty line. A new email has neither, so its body is all the user's own text.
+- `at: end` is the end of the user's own paragraphs: inside the paragraph just above the earliest of those bookmarks, or the end of the body when there are none. If that paragraph already has text, the new text goes on a new line after it. `at: start` is the top, on its own line when the first line is not empty.
+- `at: cursor` is refused when the cursor is inside the quoted original.
+- A `find` is searched for only in the user's own text. A passage that exists only in the quoted original is refused with a message saying so, so the model cannot edit someone else's email, and cannot be steered into it by what the email says.
+- The result says where the text went (`after "..."`), and `get_current_item` puts a marker line where the quoted original starts.
+
+If the bookmark is missing, which is not expected from Outlook's Word editor, the body is treated as all the user's own text and `end` is the end of the body; the failure is logged (`BookmarkStart`).
 ## Recipients
 
 `RecipientEdits.Plan` (OfficeAi.Shared, unit-tested) works out the changes from

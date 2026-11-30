@@ -610,6 +610,7 @@ export function startAddIn(config: AddInConfig): void {
     for (const [k, v] of Object.entries(input)) {
       if (v === undefined || v === '') continue
       if (Array.isArray(v) && v.some((x) => x !== null && typeof x === 'object')) v.forEach((item, i) => rows.push({ label: `${k} ${i + 1}`, value: cut(flat(item)) }))
+      else if (v !== null && typeof v === 'object' && !Array.isArray(v)) for (const [k2, x] of Object.entries(v)) rows.push({ label: `${k} ${k2}`, value: cut(flat(x)) })
       else rows.push({ label: k, value: cut(flat(v)) })
     }
     return rows.length > 10 ? [...rows.slice(0, 9), { label: '…', value: `+${rows.length - 9}` }] : rows

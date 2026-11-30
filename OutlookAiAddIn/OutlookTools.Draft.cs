@@ -63,7 +63,7 @@ namespace OutlookAiAddIn
             }
 
             string body;
-            try { body = TextAnchors.Clean(ReadBody(BodyDocument(item), out _), true).Text.Trim(); }
+            try { body = BodyForModel(BodyDocument(item)); }
             catch (Exception ex)
             {
                 DebugLog.WriteException(tool + " body", ex);
@@ -147,6 +147,67 @@ namespace OutlookAiAddIn
             return story.Text ?? "";
         }
 
+        private const string QuoteMarker = "[=== The quoted original email starts here. It belongs to someone else: you cannot edit it, and nothing is added below it. ===]";
+
+        // Where Outlook put a hidden bookmark: _MailOriginal around the quoted original of a reply or forward,
+        // _MailAutoSig around the signature it added. -1 when there is none. (Confirmed on a live reply: the bookmark
+        // starts exactly at the "From:" line.) A failure is logged and reads as none.
+        private static int BookmarkStart(Word.Document doc, string name)
+        {
+            try
+            {
+                bool hidden = doc.Bookmarks.ShowHidden;
+                doc.Bookmarks.ShowHidden = true;
+                try
+                {
+                    if (!doc.Bookmarks.Exists(name)) return -1;
+                    object key = name;
+                    return doc.Bookmarks.get_Item(ref key).Start;
+                }
+                finally { doc.Bookmarks.ShowHidden = hidden; }
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("BookmarkStart " + name, ex);
+                return -1;
+            }
+        }
+
+        // The body as the model reads it, with a marker line where the quoted original starts, so what is the user's own
+        // text and what is someone else's is clear.
+        private static string BodyForModel(Word.Document doc)
+        {
+            int storyEnd;
+            string raw = ReadBody(doc, out storyEnd);
+            CleanText clean = TextAnchors.Clean(raw, true);
+            string text = clean.Text;
+            int quote = BookmarkStart(doc, "_MailOriginal");
+            if (quote >= 0)
+            {
+                int at = TextAnchors.CleanIndexAt(clean, TextAnchors.DocumentPositions(raw), quote);
+                text = text.Substring(0, at).TrimEnd() + "\n\n" + QuoteMarker + "\n" + text.Substring(at);
+            }
+            return text.Trim();
+        }
+
+        // Where "end" adds text: the end of the user's own paragraphs, above the quoted original and above a signature
+        // Outlook added; the end of the body when there is neither.
+        private static int UserTextEnd(Word.Document doc)
+        {
+            int quote = BookmarkStart(doc, "_MailOriginal"), sig = BookmarkStart(doc, "_MailAutoSig");
+            int limit = quote >= 0 && sig >= 0 ? Math.Min(quote, sig) : Math.Max(quote, sig);
+            if (limit < 0) return doc.Content.End - 1;
+            // Inside the paragraph just above the boundary (before its paragraph mark), so the text joins the user's own.
+            return limit > 0 && ReadRange(doc, limit - 1, limit) == "\r" ? limit - 1 : limit;
+        }
+
+        // A short look at the text just before a position, for the result: "Thanks", or nothing at the top.
+        private static string TextBefore(Word.Document doc, int pos)
+        {
+            string s = TextAnchors.Clean(ReadRange(doc, Math.Max(0, pos - 40), pos), true).Text.Trim().Replace("\n", " / ");
+            return s.Length == 0 ? "(the top of the body)" : "after \"" + s + "\"";
+        }
+
         private static string ReadRange(Word.Document doc, int start, int end)
         {
             Word.Range r = doc.Range(start, end);
@@ -190,11 +251,17 @@ namespace OutlookAiAddIn
                 int[] positions = TextAnchors.DocumentPositions(raw);
                 if (raw.Length > 0 && positions[raw.Length - 1] + 1 != storyEnd)
                     DebugLog.Write(tool + ": body text maps to " + (positions[raw.Length - 1] + 1) + " positions but the story ends at " + storyEnd);
-                Located found = TextAnchors.Locate(raw, needle, OptInt(input, "match"));
+                // Only the user's own text is searched: the quoted original (a reply's or forward's earlier email) belongs
+                // to someone else and is never edited.
+                int quote = BookmarkStart(doc, "_MailOriginal");
+                string mine = quote >= 0 ? raw.Substring(0, TextAnchors.RawIndexAt(positions, quote)) : raw;
+                Located found = TextAnchors.Locate(mine, needle, OptInt(input, "match"));
+                if (found.Status == LocateStatus.NotFound && quote >= 0 && TextAnchors.Locate(raw, needle, null).Status != LocateStatus.NotFound)
+                    return ItemErr(tool, "That passage is in the quoted original (the earlier email being answered or forwarded), which belongs to someone else, so it was not changed. Only the user's own text above it can be edited. Use insert with at: end to add text above the quoted original.");
                 switch (found.Status)
                 {
                     case LocateStatus.NotFound:
-                        return ItemErr(tool, "The passage was not found in the body. The user may have changed it since you read it: call get_current_item and use the current text.");
+                        return ItemErr(tool, "The passage was not found in the user's own text. The user may have changed it since you read it: call get_current_item and use the current text.");
                     case LocateStatus.MatchOutOfRange:
                         return ItemErr(tool, "match does not exist: the passage appears " + found.Count + " time(s).");
                     case LocateStatus.Ambiguous:
@@ -209,13 +276,36 @@ namespace OutlookAiAddIn
             }
             else
             {
-                int p = at == "start" ? 0 : at == "end" ? doc.Content.End - 1 : doc.Windows[1].Selection.Start;
+                // Text is only ever added in the user's own part: the top, the end of it (above the quoted original and a
+                // signature Outlook added), or the cursor when that is not inside the quoted original.
+                string added = ModelText(insert).Replace('\n', '\r');
+                int p;
+                if (at == "start")
+                {
+                    p = 0;
+                    if (ReadRange(doc, 0, 1) != "\r") added += "\r"; // the first line is not empty: keep the new text on its own lines
+                }
+                else if (at == "end")
+                {
+                    p = UserTextEnd(doc);
+                    if (p > 0 && ReadRange(doc, p - 1, p) != "\r") added = "\r" + added; // do not run on into the user's last line
+                }
+                else
+                {
+                    p = doc.Windows[1].Selection.Start;
+                    int quote = BookmarkStart(doc, "_MailOriginal");
+                    if (quote >= 0 && p >= quote)
+                        return ItemErr(tool, "The user's cursor is inside the quoted original, which belongs to someone else, so nothing was added. Use at: end to add text above it.");
+                }
                 target = doc.Range(p, p);
-                what = "Inserted the text at the " + (at == "cursor" ? "user's cursor" : at);
+                what = "Inserted the text " + (at == "start" ? "at the top of the body" : at == "end" ? "at the end of the user's own text (above any quoted original and signature)" : "at the user's cursor") + ", " + TextBefore(doc, p);
+                target.Text = added;
+                DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");
+                return new ToolResult { Output = what + ". The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
             }
 
             // One Range.Text write is one step on the window's own undo list, so the user's Ctrl+Z takes it back.
-            target.Text = ModelText(replaceWith ?? insert).Replace('\n', '\r');
+            target.Text = ModelText(replaceWith).Replace('\n', '\r');
             DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");
             return new ToolResult { Output = what + ". The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
         }

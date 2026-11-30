@@ -77,6 +77,21 @@ namespace OfficeAi.Shared
             return pos;
         }
 
+        // Index into raw of the first character at or after document position docPos (raw.Length when there is none), so
+        // the text above a boundary such as the start of a quoted original can be cut off.
+        public static int RawIndexAt(int[] positions, int docPos)
+        {
+            for (int i = 0; i < positions.Length; i++) if (positions[i] >= docPos) return i;
+            return positions.Length;
+        }
+
+        // The same for the cleaned text: the index of its first kept character at or after docPos.
+        public static int CleanIndexAt(CleanText clean, int[] positions, int docPos)
+        {
+            for (int i = 0; i < clean.Map.Length; i++) if (positions[clean.Map[i]] >= docPos) return i;
+            return clean.Text.Length;
+        }
+
         // Start indices (into text) of non-overlapping, case-insensitive matches, at most max of them.
         public static List<int> FindAll(string text, string needle, int max)
         {

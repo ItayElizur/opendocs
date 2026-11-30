@@ -436,7 +436,7 @@ export const ITEM_WINDOW_TOOLS = [
   {
     name: 'edit_current_body',
     description:
-      "Edits the body of the item in this window in place, keeping its formatting, signature and quoted thread; the user can undo each edit with Ctrl+Z. Either replace a passage: find (copied exactly from get_current_item's body, line breaks as \n) and replace_with (\"\" deletes it). Or add text: insert and at (start, end, or the user's cursor). In a reply, \"end\" is after the quoted thread, so to add to the user's own text replace a passage of it instead. Rewrite in several smaller edits rather than one huge one, and never touch the quoted thread unless asked. Nothing is sent or saved.",
+      "Edits the body of the item in this window in place, keeping its formatting, signature and quoted original; the user can undo each edit with Ctrl+Z. Either replace a passage: find (copied exactly from get_current_item's body, line breaks as newlines) and replace_with (an empty string deletes it). Or add text: insert and at. WHERE TEXT CAN GO: at start is the very top of the body; at end is the end of the user's OWN text, just above the quoted original (the earlier email a reply answers or a forward carries) and above any signature Outlook added; at cursor is where the user's cursor is. A new sign-off or signature goes at end. Text is never added below the quoted original, and the quoted original (marked in get_current_item) belongs to someone else: a find that matches only text in it, or a cursor inside it, is refused. Rewrite in several smaller edits rather than one huge one. Nothing is sent or saved.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -444,7 +444,7 @@ export const ITEM_WINDOW_TOOLS = [
         replace_with: { type: 'string', description: 'The new text for that passage. Line breaks as \n.' },
         match: { type: 'number', description: 'Which occurrence of find to replace, when it appears more than once (1 = first). Only after an error listed them.' },
         insert: { type: 'string', description: 'Text to add. Line breaks as \n.' },
-        at: { type: 'string', enum: ['start', 'end', 'cursor'], description: 'Where to add insert.' },
+        at: { type: 'string', enum: ['start', 'end', 'cursor'], description: "Where to add insert: start = top of the body; end = end of the user's own text, above the quoted original and any signature Outlook added; cursor = the user's cursor." },
       },
       required: [],
     },
