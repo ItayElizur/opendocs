@@ -61,6 +61,6 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal("<p dir=\"auto\">a &nbsp; b</p>", MailHtml.ToHtml("a   b"));
 
         [Fact] public void EachListItemGetsItsOwnDirection() =>
-            Assert.Equal("<ul><li dir=\"auto\">שלום</li><li dir=\"auto\">hello</li></ul>", MailHtml.ToHtml("- שלום"+"\n"+"n- hello"));
+            Assert.Equal("<ul><li dir=\"auto\">שלום</li><li dir=\"auto\">hello</li></ul>", MailHtml.ToHtml("- שלום\n- hello"));
     }
 }
