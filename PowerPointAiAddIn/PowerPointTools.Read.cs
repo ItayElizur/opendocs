@@ -238,7 +238,8 @@ namespace PowerPointAiAddIn
         // TextRange.Text assignment the way a plain text frame is.
         private static ToolResult ReplaceTextPpt(JsonElement input)
         {
-            string find = input.GetProperty("find").GetString();
+            // range.Text uses \r between paragraphs, so a model-written \n must match as \r.
+            string find = TextUtil.NormalizeParagraphBreaks(input.GetProperty("find").GetString());
             string replace = input.GetProperty("replace").GetString();
             bool useRegex = ToolArgs.OptionalFlag(input, "regex");
             bool matchCase = ToolArgs.OptionalFlag(input, "matchCase");
