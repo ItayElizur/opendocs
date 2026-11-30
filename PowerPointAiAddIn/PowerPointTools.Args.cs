@@ -49,11 +49,20 @@ namespace PowerPointAiAddIn
             return applied;
         }
 
-        // Writes text and applies the RTL auto-direction in one step.
-        private static void SetText(PowerPoint.TextRange range, string text)
+        // Writes text and applies the RTL auto-direction in one step. withLevels turns leading tabs/spaces into
+        // bullet nesting (IndentLevel); only the bullet-list writers (set_element_text, text box) opt in.
+        private static void SetText(PowerPoint.TextRange range, string text, bool withLevels = false)
         {
             text = OfficeAi.Shared.TextUtil.NormalizeParagraphBreaks(text);
+            int[] levels = null;
+            if (withLevels) text = OfficeAi.Shared.TextUtil.ParseIndentLevels(text, 5, out levels);
             range.Text = text;
+            if (levels != null)
+            {
+                int count = range.Paragraphs().Count;
+                for (int i = 0; i < levels.Length && i < count; i++)
+                    range.Paragraphs(i + 1, 1).IndentLevel = levels[i];
+            }
             ApplyAutoDirection(range, text);
         }
 

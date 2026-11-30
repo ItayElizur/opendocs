@@ -216,7 +216,7 @@ namespace PowerPointAiAddIn
         {
             string text = input.GetProperty("text").GetString();
             PowerPoint.TextRange range = ResolveShape(input).TextFrame.TextRange;
-            SetText(range, text);
+            SetText(range, text, withLevels: true);
             ApplyBulletSetting(range, input);
             return new ToolResult { Output = "Text updated.", Mutated = true };
         }
@@ -351,7 +351,7 @@ namespace PowerPointAiAddIn
             PowerPoint.Shape shape = slide.Shapes.AddTextbox(Microsoft.Office.Core.MsoTextOrientation.msoTextOrientationHorizontal, left, top, width, height);
             string text = input.GetProperty("text").GetString();
             PowerPoint.TextRange range = shape.TextFrame.TextRange;
-            SetText(range, text);
+            SetText(range, text, withLevels: true);
             ApplyBulletSetting(range, input);
             string named = ApplyOptionalName(shape, input);
             return new ToolResult { Output = "Text box added" + (named != null ? " (\"" + named + "\")" : "") + ".", Mutated = true };

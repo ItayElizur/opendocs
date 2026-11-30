@@ -38,6 +38,33 @@ namespace OfficeAi.Shared
         public static string NormalizeParagraphBreaks(string text)
             => text?.Replace("\r\n", "\r").Replace('\n', '\r');
 
+        // Nesting is a paragraph's list level (PowerPoint IndentLevel 1-5, Word ListLevelNumber 1-9), not leading
+        // whitespace. Takes text already split into paragraphs by \r: each leading tab is one level, each 4 leading
+        // spaces one more, that whitespace is stripped, level = 1 + count clamped to maxLevel. levels is null when
+        // no paragraph is indented (text returned as-is).
+        public static string ParseIndentLevels(string text, int maxLevel, out int[] levels)
+        {
+            levels = null;
+            if (string.IsNullOrEmpty(text)) return text;
+            string[] paras = text.Split('\r');
+            var found = new int[paras.Length];
+            bool any = false;
+            for (int i = 0; i < paras.Length; i++)
+            {
+                int tabs = 0, spaces = 0, pos = 0;
+                while (pos < paras[i].Length && (paras[i][pos] == '\t' || paras[i][pos] == ' '))
+                {
+                    if (paras[i][pos] == '\t') tabs++; else spaces++;
+                    pos++;
+                }
+                found[i] = Math.Min(1 + tabs + spaces / 4, maxLevel);
+                if (pos > 0) { any = true; paras[i] = paras[i].Substring(pos); }
+            }
+            if (!any) return text;
+            levels = found;
+            return string.Join("\r", paras);
+        }
+
         // .NET Framework 4.8 has no String.Replace(string, string, StringComparison)
         // overload - hence the hand-rolled scan.
         public static string ReplaceAllOccurrences(string input, string find, string replace, StringComparison comparison)

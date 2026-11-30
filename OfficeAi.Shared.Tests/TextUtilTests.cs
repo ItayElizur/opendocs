@@ -16,6 +16,42 @@ public class TextUtilTests
         Assert.Equal(expected, TextUtil.NormalizeParagraphBreaks(input));
     }
 
+    // ---- ParseIndentLevels ----
+
+    [Fact]
+    public void ParseIndentLevels_NoIndent_ReturnsTextUnchangedWithNoLevels()
+    {
+        Assert.Equal("a\rb\vc", TextUtil.ParseIndentLevels("a\rb\vc", 5, out var levels));
+        Assert.Null(levels);
+    }
+
+    [Fact]
+    public void ParseIndentLevels_TabsSpacesAndMixed_BecomeLevels()
+    {
+        string text = TextUtil.ParseIndentLevels("a\r\tb\r    c\r\t    d\r   e", 5, out var levels);
+        Assert.Equal("a\rb\rc\rd\re", text);
+        Assert.Equal(new[] { 1, 2, 2, 3, 1 }, levels);
+    }
+
+    [Fact]
+    public void ParseIndentLevels_ClampsAtMax_KeepsEmptyLinesAndSoftBreaks()
+    {
+        string text = TextUtil.ParseIndentLevels("\t\t\t\t\t\t\tdeep\r\r\tx\vy", 5, out var levels);
+        Assert.Equal("deep\r\rx\vy", text);
+        Assert.Equal(new[] { 5, 1, 2 }, levels);
+        TextUtil.ParseIndentLevels("\t\t\t\t\t\t\t\t\t\tdeep", 9, out var nine);
+        Assert.Equal(new[] { 9 }, nine);
+    }
+
+    [Fact]
+    public void ParseIndentLevels_NullAndEmpty_PassThrough()
+    {
+        Assert.Null(TextUtil.ParseIndentLevels(null, 5, out var l1));
+        Assert.Null(l1);
+        Assert.Equal("", TextUtil.ParseIndentLevels("", 5, out var l2));
+        Assert.Null(l2);
+    }
+
     // ---- HtmlEscape ----
 
     [Fact]
