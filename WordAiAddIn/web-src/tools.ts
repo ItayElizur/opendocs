@@ -418,7 +418,7 @@ export const ALL_WORD_TOOLS = [
     {
       name: 'edit_table',
       description:
-        'Edits an existing table. kind: "set_cell" (row,col,text), "insert_row"/"delete_row"/"insert_col"/"delete_col" (index,before?), ' +
+        'Edits an existing table. kind: "set_cell" (row,col,text), "insert_row"/"delete_row"/"insert_col"/"delete_col" (index,before?; index is an existing 0-based row/column and before picks the side, delete needs an existing one, insert also accepts index == count to append after the last), ' +
         '"set_style" (styleName?,headerRow?,bandedRows?,borders?,borderColor?), "set_shading" (scope,color,row?,col?) fills cell background color. ' +
         'borders:true draws a single-line border on every table edge (default color black, override with borderColor); borders:false removes all table borders. ' +
         'set_shading scope: "cell" (needs row+col), "row" (needs row, fills the whole row), "col" (needs col, fills the whole column), "table" (fills every cell) - color is a required hex string, e.g. "#FFFF00". ' +

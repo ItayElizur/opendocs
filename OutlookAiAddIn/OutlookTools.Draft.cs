@@ -279,12 +279,14 @@ namespace OutlookAiAddIn
                 }
                 else
                 {
-                    InsertPlan plan = BodyInsert.Plan(at, BookmarkStart(doc, "_MailOriginal"), BookmarkStart(doc, "_MailAutoSig"), doc.Content.End, (a, b) => ReadRange(doc, a, b));
+                    int quote = BookmarkStart(doc, "_MailOriginal"), storyEnd;
+                    int docSig = BodyInsert.SignatureStart(ReadBody(doc, out storyEnd), quote);
+                    InsertPlan plan = BodyInsert.Plan(at, quote, BookmarkStart(doc, "_MailAutoSig"), docSig, doc.Content.End, (a, b) => ReadRange(doc, a, b));
                     p = plan.Position;
                     added = plan.Prefix + added + plan.Suffix;
                 }
                 target = doc.Range(p, p);
-                what = "Inserted the text " + (at == "start" ? "at the top of the body" : at == "end" ? "at the end of the user's own text (above any quoted original and signature)" : "at the user's cursor") + ", " + TextBefore(doc, p);
+                what = "Inserted the text " + (at == "start" ? "at the top of the body" : at == "end" ? "at the end of the user's own text (above any quoted original and signature, including the OpenDocs one)" : "at the user's cursor") + ", " + TextBefore(doc, p);
                 target.Text = added;
                 DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");
                 return new ToolResult { Output = what + ". The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
