@@ -52,6 +52,7 @@ namespace PowerPointAiAddIn
         // Writes text and applies the RTL auto-direction in one step.
         private static void SetText(PowerPoint.TextRange range, string text)
         {
+            text = OfficeAi.Shared.TextUtil.NormalizeParagraphBreaks(text);
             range.Text = text;
             ApplyAutoDirection(range, text);
         }

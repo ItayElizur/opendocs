@@ -4,6 +4,18 @@ using OfficeAi.Shared;
 
 public class TextUtilTests
 {
+    [Theory]
+    [InlineData("a\nb", "a\rb")]
+    [InlineData("a\r\nb", "a\rb")]
+    [InlineData("a\nb\r\nc\rd", "a\rb\rc\rd")]
+    [InlineData("a\vb", "a\vb")]
+    [InlineData("", "")]
+    [InlineData(null, null)]
+    public void NormalizeParagraphBreaks_TurnsNewlinesIntoParagraphBreaks_KeepsVerticalTab(string input, string expected)
+    {
+        Assert.Equal(expected, TextUtil.NormalizeParagraphBreaks(input));
+    }
+
     // ---- HtmlEscape ----
 
     [Fact]

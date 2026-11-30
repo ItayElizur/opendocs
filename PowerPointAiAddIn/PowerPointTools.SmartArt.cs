@@ -145,6 +145,7 @@ namespace PowerPointAiAddIn
         // Left-to-right text only resets a node that is currently right-to-left.
         private static void SetNodeText(dynamic node, string text)
         {
+            text = TextUtil.NormalizeParagraphBreaks(text);
             node.TextFrame2.TextRange.Text = text;
             dynamic paragraph = node.TextFrame2.TextRange.ParagraphFormat;
             switch (TextUtil.DetectDirection(text))
