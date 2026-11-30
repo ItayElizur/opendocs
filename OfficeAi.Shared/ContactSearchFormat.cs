@@ -13,6 +13,9 @@ namespace OfficeAi.Shared
         public string FullName;
         public string DisplayName;
         public string Email;
+        public string BusinessPhone;
+        public string MobilePhone;
+        public string HomePhone;
     }
 
     // Pure formatting + dedupe for search_contacts' output, factored out of the
@@ -62,6 +65,12 @@ namespace OfficeAi.Shared
             string line = "- " + primary;
             if (showDisplaySeparately) line += " (" + display + ")";
             if (email.Length > 0 && primary != email) line += " <" + email + ">";
+            // Phones only when the resolution carried them (no extra EWS call).
+            string phones = "";
+            if (!string.IsNullOrEmpty(m.BusinessPhone)) phones += ", work " + m.BusinessPhone;
+            if (!string.IsNullOrEmpty(m.MobilePhone)) phones += ", mobile " + m.MobilePhone;
+            if (!string.IsNullOrEmpty(m.HomePhone)) phones += ", home " + m.HomePhone;
+            if (phones.Length > 0) line += " [" + phones.Substring(2) + "]";
             return line;
         }
     }

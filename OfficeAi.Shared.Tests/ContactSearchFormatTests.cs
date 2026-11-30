@@ -102,4 +102,13 @@ public class ContactSearchFormatTests
         string outp = ContactSearchFormat.Format(matches, "x", 10);
         Assert.Equal("- Zoe <zoe@x.com>\r\n- Amy <amy@x.com>\r\n", outp);
     }
+
+    [Fact]
+    public void Phones_ShownOnlyWhenPresent()
+    {
+        var m = M("Bob Smith", "Bob Smith", "bob@x.com");
+        m.BusinessPhone = "02-111";
+        m.MobilePhone = "050-222";
+        Assert.Equal("- Bob Smith <bob@x.com> [work 02-111, mobile 050-222]\r\n", ContactSearchFormat.Format(L(m), "bob", 10));
+    }
 }

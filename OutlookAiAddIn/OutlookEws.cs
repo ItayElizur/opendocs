@@ -322,8 +322,17 @@ namespace OutlookAiAddIn
                     FullName = FullNameFrom(nr),
                     DisplayName = DisplayNameFrom(nr, email),
                     Email = email,
+                    BusinessPhone = PhoneFrom(nr, Ews.PhoneNumberKey.BusinessPhone),
+                    MobilePhone = PhoneFrom(nr, Ews.PhoneNumberKey.MobilePhone),
+                    HomePhone = PhoneFrom(nr, Ews.PhoneNumberKey.HomePhone),
                 });
             }
+        }
+
+        private static string PhoneFrom(Ews.NameResolution nr, Ews.PhoneNumberKey key)
+        {
+            string v;
+            return nr.Contact != null && nr.Contact.PhoneNumbers != null && nr.Contact.PhoneNumbers.TryGetValue(key, out v) ? v : null;
         }
 
         private static string SmtpFrom(Ews.NameResolution nr)
