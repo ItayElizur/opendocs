@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { caretLineMeasurement, defaultModeFor, mountChatUI, type ToolDisplayEntry } from './chat-ui'
 
 const TEST_TOOLS: ToolDisplayEntry[] = [
@@ -831,6 +832,15 @@ describe('mountChatUI', () => {
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
+  })
+
+  it('user messages keep their newlines (text verbatim, bubble styled pre-wrap)', () => {
+    const { root, handle } = setup()
+    handle.addUserMessage('line one\nline two')
+    expect(root.querySelector('.ai-msg-user')!.textContent).toBe('line one\nline two')
+    // jsdom does no layout, so assert the rule that makes the browser honor the newline.
+    const css = readFileSync('chat-ui.css', 'utf8')
+    expect(css).toMatch(/\.ai-msg-user \{[^}]*white-space: pre-wrap/)
   })
 
   it('the tools list renders one row per tool with localized labels that relocalize on language switch', () => {
