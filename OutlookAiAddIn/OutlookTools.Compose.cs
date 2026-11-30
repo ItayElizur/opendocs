@@ -278,7 +278,7 @@ namespace OutlookAiAddIn
             {
                 Outlook.MailItem fwd = appt.ForwardAsVcal();
                 if (!string.IsNullOrEmpty(to)) fwd.To = to;
-                if (!string.IsNullOrEmpty(body)) fwd.HTMLBody = PrependHtml(SeedSignature(body), fwd.HTMLBody);
+                if (!string.IsNullOrEmpty(body)) fwd.HTMLBody = PrependHtml(body, fwd.HTMLBody);
                 if (send && !fwd.Recipients.ResolveAll())
                 {
                     fwd.Close(Outlook.OlInspectorClose.olDiscard);
