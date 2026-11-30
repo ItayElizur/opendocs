@@ -209,9 +209,13 @@ namespace OutlookAiAddIn
         // Ranks candidate meeting times by attendee availability, using
         // Recipient.FreeBusy (a per-30-min status string). Pure ranking lives
         // in OfficeAi.Shared.MeetingSlots; this is the COM half.
-        private static async Task<ToolResult> FindMeetingSlotsAsync(JsonElement input)
+        // defaultAttendees: what to look for when the call names none (an item window passes its meeting's own).
+        internal static async Task<ToolResult> FindMeetingSlotsAsync(JsonElement input, string defaultAttendees = null)
         {
-            string attendeesRaw = ReqStr(input, "attendees");
+            string attendeesRaw = Str(input, "attendees", null);
+            if (string.IsNullOrEmpty(attendeesRaw)) attendeesRaw = defaultAttendees;
+            if (string.IsNullOrEmpty(attendeesRaw))
+                return new ToolResult { Output = "attendees is required (it can be left out only in a meeting's own window, where it defaults to the meeting's attendees).", IsError = true, Summary = "find_meeting_slots" };
             int duration = Int(input, "duration_minutes", 0);
             if (duration <= 0)
                 return new ToolResult { Output = "duration_minutes is required and must be positive.", IsError = true, Summary = "find_meeting_slots" };

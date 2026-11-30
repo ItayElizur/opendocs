@@ -109,11 +109,10 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
     'set_current_fields',
   ]
   const offered = new Set([...itemReadOnlyTools, ...itemEditExtraTools])
-  const itemOwn = new Set(ITEM_WINDOW_TOOLS.map((t) => t.name))
   const meeting = kind === 'appointment'
   startAddIn({
     skillId: 'outlook-item-tools',
-    tools: [...ITEM_WINDOW_TOOLS, ...ALL_OUTLOOK_TOOLS.filter((t) => !itemOwn.has(t.name))].filter((t) => offered.has(t.name)),
+    tools: [...ITEM_WINDOW_TOOLS, ...ALL_OUTLOOK_TOOLS].filter((t) => offered.has(t.name)),
     toolDisplay: OUTLOOK_TOOL_DISPLAY,
     systemPrompt: ITEM_SYSTEM_PROMPT,
     starters: ITEM_STARTERS[kind],

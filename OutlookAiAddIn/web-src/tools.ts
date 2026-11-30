@@ -161,7 +161,7 @@ export const ALL_OUTLOOK_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        attendees: { type: 'string', description: 'Comma-separated emails (or "Name <email>") besides yourself.' },
+        attendees: { type: 'string', description: 'Comma-separated emails (or "Name <email>") besides yourself. Required, except in a meeting window of its own, where leaving it out uses the attendees of the meeting open there.' },
         duration_minutes: { type: 'number' },
         start_date: { type: 'string', description: 'Range start (YYYY-MM-DD). Defaults to the work-week rule above.' },
         end_date: { type: 'string', description: 'Range end (YYYY-MM-DD).' },
@@ -169,7 +169,7 @@ export const ALL_OUTLOOK_TOOLS = [
         end_hour: { type: 'number', description: "Latest hour, exclusive, as confirmed with the user. Without it, the mailbox's work-day end (often not set by the user), or 18 if that can't be read." },
         limit: { type: 'number', description: 'Max slots to return (default 5).' },
       },
-      required: ['attendees', 'duration_minutes'],
+      required: ['duration_minutes'],
     },
   },
   {
@@ -422,10 +422,8 @@ export const ALL_OUTLOOK_TOOLS = [
 ]
 
 // The item window's own tools (ItemPaneHost.cs): they act on the email, appointment or meeting open in that window,
-// never on an id. find_meeting_slots is repeated with its attendees optional, because there they default to the
-// meeting's own.
+// never on an id.
 const RECIPIENT_LIST = { type: 'array', items: { type: 'string' } }
-const FIND_SLOTS = ALL_OUTLOOK_TOOLS.find((t) => t.name === 'find_meeting_slots')!
 export const ITEM_WINDOW_TOOLS = [
   {
     name: 'get_current_item',
@@ -482,10 +480,5 @@ export const ITEM_WINDOW_TOOLS = [
     description:
       "Reads the main Outlook window's chat with the user (its last 20 messages since its last New chat, each cut to 2,000 characters). Call it only when the user refers to something discussed there, such as \"like we discussed\" or \"use what you found earlier\". Read-only.",
     inputSchema: { type: 'object', properties: {}, required: [] },
-  },
-  {
-    ...FIND_SLOTS,
-    description: FIND_SLOTS.description.replace('Feed a returned slot to draft_event.', "In a meeting's window, attendees defaults to the meeting's own required and optional attendees. Apply a chosen slot with set_current_fields."),
-    inputSchema: { ...FIND_SLOTS.inputSchema, required: ['duration_minutes'] },
   },
 ]

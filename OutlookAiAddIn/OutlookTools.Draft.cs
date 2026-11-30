@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 using OfficeAi.Shared;
 using Outlook = Microsoft.Office.Interop.Outlook;
 using Word = Microsoft.Office.Interop.Word;
@@ -190,17 +191,6 @@ namespace OutlookAiAddIn
             return text.Trim();
         }
 
-        // Where "end" adds text: the end of the user's own paragraphs, above the quoted original and above a signature
-        // Outlook added; the end of the body when there is neither.
-        private static int UserTextEnd(Word.Document doc)
-        {
-            int quote = BookmarkStart(doc, "_MailOriginal"), sig = BookmarkStart(doc, "_MailAutoSig");
-            int limit = quote >= 0 && sig >= 0 ? Math.Min(quote, sig) : Math.Max(quote, sig);
-            if (limit < 0) return doc.Content.End - 1;
-            // Inside the paragraph just above the boundary (before its paragraph mark), so the text joins the user's own.
-            return limit > 0 && ReadRange(doc, limit - 1, limit) == "\r" ? limit - 1 : limit;
-        }
-
         // A short look at the text just before a position, for the result: "Thanks", or nothing at the top.
         private static string TextBefore(Word.Document doc, int pos)
         {
@@ -280,22 +270,18 @@ namespace OutlookAiAddIn
                 // signature Outlook added), or the cursor when that is not inside the quoted original.
                 string added = ModelText(insert).Replace('\n', '\r');
                 int p;
-                if (at == "start")
-                {
-                    p = 0;
-                    if (ReadRange(doc, 0, 1) != "\r") added += "\r"; // the first line is not empty: keep the new text on its own lines
-                }
-                else if (at == "end")
-                {
-                    p = UserTextEnd(doc);
-                    if (p > 0 && ReadRange(doc, p - 1, p) != "\r") added = "\r" + added; // do not run on into the user's last line
-                }
-                else
+                if (at == "cursor")
                 {
                     p = doc.Windows[1].Selection.Start;
                     int quote = BookmarkStart(doc, "_MailOriginal");
                     if (quote >= 0 && p >= quote)
                         return ItemErr(tool, "The user's cursor is inside the quoted original, which belongs to someone else, so nothing was added. Use at: end to add text above it.");
+                }
+                else
+                {
+                    InsertPlan plan = BodyInsert.Plan(at, BookmarkStart(doc, "_MailOriginal"), BookmarkStart(doc, "_MailAutoSig"), doc.Content.End, (a, b) => ReadRange(doc, a, b));
+                    p = plan.Position;
+                    added = plan.Prefix + added + plan.Suffix;
                 }
                 target = doc.Range(p, p);
                 what = "Inserted the text " + (at == "start" ? "at the top of the body" : at == "end" ? "at the end of the user's own text (above any quoted original and signature)" : "at the user's cursor") + ", " + TextBefore(doc, p);
@@ -491,6 +477,17 @@ namespace OutlookAiAddIn
                 Output = MainChatDigest.Format(ChatStore.LoadSinceLastDivider("OutlookAiAddIn", TaskPaneHost.MailboxChatId())),
                 Summary = "read_main_chat",
             };
+        }
+
+        // find_meeting_slots in an item window: the same tool, with this meeting's attendees as the default.
+        internal static async Task<ToolResult> FindSlotsForItem(object item, JsonElement input)
+        {
+            try { return await FindMeetingSlotsAsync(input, CurrentAttendees(item)); }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("find_meeting_slots", ex);
+                return ItemErr("find_meeting_slots", ex.Message);
+            }
         }
 
         // The meeting's required and optional attendees, comma-separated, for find_meeting_slots called without any.

@@ -32,11 +32,12 @@ describe('Outlook item window', () => {
     expect(c.modeOverrides.commentOnly.label.en).toBe(kind === 'mail' ? 'Edit this draft' : 'Edit this meeting')
   })
 
-  it('takes the item-window versions of find_meeting_slots and of the recurrence argument', async () => {
+  it('offers the one find_meeting_slots, with attendees optional, and the recurrence argument without "new events only"', async () => {
     const c = await boot('appointment')
-    const slots = c.tools.find((t: { name: string }) => t.name === 'find_meeting_slots')
-    expect(slots.inputSchema.required).toEqual(['duration_minutes'])
-    expect(slots.description).toContain('set_current_fields')
+    const slots = c.tools.filter((t: { name: string }) => t.name === 'find_meeting_slots')
+    expect(slots).toHaveLength(1)
+    expect(slots[0].inputSchema.required).toEqual(['duration_minutes'])
+    expect(slots[0].inputSchema.properties.attendees.description).toContain('meeting window of its own')
     const fields = c.tools.find((t: { name: string }) => t.name === 'set_current_fields')
     expect(fields.inputSchema.properties.recurrence.description).not.toContain('New events only')
   })

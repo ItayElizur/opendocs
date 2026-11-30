@@ -65,7 +65,7 @@ namespace OutlookAiAddIn
                     case "read_main_chat": return Task.FromResult(OutlookTools.ReadMainChat());
                     case "edit_current_body": return Task.FromResult(OutlookTools.EditCurrentBody(_item, input));
                     case "set_current_fields": return Task.FromResult(OutlookTools.SetCurrentFields(_item, input));
-                    case "find_meeting_slots": input = WithDefaultAttendees(input); break;
+                    case "find_meeting_slots": return OutlookTools.FindSlotsForItem(_item, input);
                 }
             }
             catch (Exception ex)
@@ -84,21 +84,6 @@ namespace OutlookAiAddIn
         private string EditModeLabel()
         {
             return _item is Outlook.MailItem ? "Edit this draft" : "Edit this meeting";
-        }
-
-        // In a meeting's window, find_meeting_slots called without attendees looks for the meeting's own.
-        private JsonElement WithDefaultAttendees(JsonElement input)
-        {
-            if (!string.IsNullOrEmpty(OutlookTools.Str(input, "attendees", null))) return input;
-            string attendees = OutlookTools.CurrentAttendees(_item);
-            if (attendees.Length == 0) return input;
-            var args = input.ValueKind == JsonValueKind.Object
-                ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(input.GetRawText())
-                : new Dictionary<string, JsonElement>();
-            using (JsonDocument value = JsonDocument.Parse(JsonSerializer.Serialize(attendees)))
-                args["attendees"] = value.RootElement.Clone();
-            using (JsonDocument doc = JsonDocument.Parse(JsonSerializer.Serialize(args)))
-                return doc.RootElement.Clone();
         }
 
         // A new item has no EntryID until its first save (Outlook's AutoSave does one after a few minutes), so the chat

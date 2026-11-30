@@ -206,6 +206,78 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal(LocateStatus.Found, TextAnchors.Locate(Reply, "Dana", null).Status);
         }
 
+        // BodyInsert.Plan over a fake body: position i is character i, no tables.
+        private static InsertPlan PlanIn(string body, string at, string quoteMarker = null, string sigMarker = null) =>
+            BodyInsert.Plan(at, quoteMarker == null ? -1 : body.IndexOf(quoteMarker), sigMarker == null ? -1 : body.IndexOf(sigMarker),
+                body.Length, (a, b) => body.Substring(a, b - a));
+
+        [Fact]
+        public void Plan_End_WithAnEmptyLineAboveTheQuote_GoesIntoThatLine()
+        {
+            const string body = "\r\rFrom: Dana\rSent: today\r"; // the user's empty line, an empty spacer, then the quote
+            var p = PlanIn(body, "end", "From:");
+            Assert.Equal(1, p.Position);
+            Assert.Equal("", p.Prefix);
+            Assert.Equal("", p.Suffix);
+        }
+
+        [Fact]
+        public void Plan_End_AfterTheUsersText_StartsANewLine()
+        {
+            const string body = "Thanks\r\rFrom: Dana\r";
+            var p = PlanIn(body, "end", "From:");
+            Assert.Equal(7, p.Position); // the empty line above the quote
+            Assert.Equal("", p.Prefix);
+            const string typed = "Thanks\rFrom: Dana\r"; // no empty line: the text joins "Thanks", so it starts on a new line
+            var q = PlanIn(typed, "end", "From:");
+            Assert.Equal(6, q.Position);
+            Assert.Equal("\r", q.Prefix);
+        }
+
+        [Fact]
+        public void Plan_End_WhenTheQuoteIsAtTheVeryTop_EndsItsOwnLineSoItDoesNotRunIntoTheQuote()
+        {
+            var p = PlanIn("From: Dana\rSent: today\r", "end", "From:");
+            Assert.Equal(0, p.Position);
+            Assert.Equal("", p.Prefix);
+            Assert.Equal("\r", p.Suffix);
+        }
+
+        [Fact]
+        public void Plan_End_WhenTheBoundaryStartsMidParagraph_StartsAndEndsItsOwnLines()
+        {
+            var p = PlanIn("Thanks From: Dana\r", "end", "From:");
+            Assert.Equal(7, p.Position);
+            Assert.Equal("\r", p.Prefix);
+            Assert.Equal("\r", p.Suffix);
+        }
+
+        [Fact]
+        public void Plan_End_UsesTheEarlierOfTheQuoteAndASignature()
+        {
+            const string body = "Hi\r\r-- Itay\r\rFrom: Dana\r";
+            Assert.Equal(body.IndexOf("-- Itay") - 1, PlanIn(body, "end", "From:", "-- Itay").Position);
+            Assert.Equal(body.IndexOf("-- Itay") - 1, PlanIn(body, "end", sigMarker: "-- Itay").Position);
+            Assert.Equal(body.IndexOf("From:") - 1, PlanIn(body, "end", "From:").Position);
+        }
+
+        [Fact]
+        public void Plan_End_OfANewEmail_IsTheEndOfTheBody()
+        {
+            Assert.Equal(5, PlanIn("Hello\r", "end").Position);
+            Assert.Equal("\r", PlanIn("Hello\r", "end").Prefix);
+            Assert.Equal(0, PlanIn("\r", "end").Position);
+            Assert.Equal("", PlanIn("\r", "end").Prefix);
+        }
+
+        [Fact]
+        public void Plan_Start_PutsTextOnItsOwnLineOnlyWhenTheFirstLineHasText()
+        {
+            Assert.Equal("", PlanIn("\r\rFrom: x\r", "start", "From:").Suffix);
+            Assert.Equal("\r", PlanIn("Thanks\r\rFrom: x\r", "start", "From:").Suffix);
+            Assert.Equal(0, PlanIn("Thanks\r", "start").Position);
+        }
+
         [Fact]
         public void Locate_Missing_IsNotFound()
         {
