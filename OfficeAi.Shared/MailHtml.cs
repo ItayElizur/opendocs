@@ -17,6 +17,18 @@ namespace OfficeAi.Shared
 
         private struct Level { public int Indent; public bool Ordered; }
 
+        private static readonly Regex SpaceRun = new Regex(" {2,}", RegexOptions.Compiled);
+
+        // HTML collapses runs of spaces, so keep the ones the source has (alternating with &nbsp; so wrapping still
+        // works); a lone space is left alone. Each <p>/<li> carries dir="auto" so Outlook picks its direction.
+        private static string Enc(string text) =>
+            SpaceRun.Replace(WebUtility.HtmlEncode(text), r =>
+            {
+                var b = new StringBuilder();
+                for (int i = 0; i < r.Length; i++) b.Append(i % 2 == 0 ? " " : "&nbsp;");
+                return b.ToString();
+            });
+
         public static string ToHtml(string body)
         {
             if (string.IsNullOrEmpty(body)) return "";
@@ -50,9 +62,9 @@ namespace OfficeAi.Shared
                 if (!m.Success)
                 {
                     closeTo(0);
-                    if (!para) { sb.Append("<p>"); para = true; firstInPara = true; }
+                    if (!para) { sb.Append("<p dir=\"auto\">"); para = true; firstInPara = true; }
                     if (!firstInPara) sb.Append("<br>");
-                    sb.Append(WebUtility.HtmlEncode(text));
+                    sb.Append(Enc(text));
                     firstInPara = false;
                     continue;
                 }
@@ -69,7 +81,7 @@ namespace OfficeAi.Shared
                     sb.Append(">");
                     stack.Add(new Level { Indent = indent, Ordered = ordered });
                 }
-                sb.Append("<li>").Append(WebUtility.HtmlEncode(m.Groups[3].Value));
+                sb.Append("<li dir=\"auto\">").Append(Enc(m.Groups[3].Value));
                 liOpen = true;
             }
             closePara();
