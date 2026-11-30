@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Net;
 using System.Text.Json;
 using OfficeAi.Shared;
 using Outlook = Microsoft.Office.Interop.Outlook;
@@ -22,8 +21,7 @@ namespace OutlookAiAddIn
         private static string PrependHtml(string body, string existingHtml)
         {
             if (string.IsNullOrEmpty(body)) return existingHtml;
-            string html = WebUtility.HtmlEncode(body).Replace("\n", "<br>");
-            return html + "<br><br>" + (existingHtml ?? "");
+            return MailHtml.ToHtml(body) + "<br>" + (existingHtml ?? "");
         }
 
         private static readonly Dictionary<string, Outlook.OlRecurrenceType> RecurrenceTypeMap = new Dictionary<string, Outlook.OlRecurrenceType>
@@ -175,7 +173,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                m.Body = SeedSignature(body);
+                m.HTMLBody = MailHtml.ToHtml(SeedSignature(body));
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
@@ -280,7 +278,7 @@ namespace OutlookAiAddIn
             {
                 Outlook.MailItem fwd = appt.ForwardAsVcal();
                 if (!string.IsNullOrEmpty(to)) fwd.To = to;
-                if (!string.IsNullOrEmpty(body)) fwd.Body = SeedSignature(body) + "\n\n" + fwd.Body;
+                if (!string.IsNullOrEmpty(body)) fwd.HTMLBody = PrependHtml(SeedSignature(body), fwd.HTMLBody);
                 if (send && !fwd.Recipients.ResolveAll())
                 {
                     fwd.Close(Outlook.OlInspectorClose.olDiscard);
@@ -315,8 +313,8 @@ namespace OutlookAiAddIn
             m.To = string.Join("; ", addresses);
             m.Subject = "RE: " + subject;
             string when = ""; try { when = Iso(appt.Start) + " - " + Iso(appt.End); } catch { }
-            m.Body = SeedSignature(body) + "\n\n-----Original meeting-----\nSubject: " + subject + "\nWhen: " + when +
-                     "\nWhere: " + (appt.Location ?? "") + "\nOrganizer: " + (appt.Organizer ?? "");
+            m.HTMLBody = MailHtml.ToHtml(SeedSignature(body) + "\n\n-----Original meeting-----\nSubject: " + subject + "\nWhen: " + when +
+                     "\nWhere: " + (appt.Location ?? "") + "\nOrganizer: " + (appt.Organizer ?? ""));
             if (send && !m.Recipients.ResolveAll())
             {
                 m.Close(Outlook.OlInspectorClose.olDiscard);
