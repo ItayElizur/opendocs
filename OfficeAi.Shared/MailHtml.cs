@@ -17,17 +17,23 @@ namespace OfficeAi.Shared
 
         private struct Level { public int Indent; public bool Ordered; }
 
-        private static readonly Regex SpaceRun = new Regex(" {2,}", RegexOptions.Compiled);
+        private static string Enc(string text) => WebUtility.HtmlEncode(text);
 
-        // HTML collapses runs of spaces, so keep the ones the source has (alternating with &nbsp; so wrapping still
-        // works); a lone space is left alone. Each <p>/<li> carries dir="auto" so Outlook picks its direction.
-        private static string Enc(string text) =>
-            SpaceRun.Replace(WebUtility.HtmlEncode(text), r =>
+        private static bool IsRtlChar(char c) =>
+            (c >= '֐' && c <= 'ࣿ') || (c >= 'יִ' && c <= '﷿') || (c >= 'ﹰ' && c <= '﻿');
+
+        /// <summary>First strong character decides: Hebrew/Arabic (incl. presentation forms) = true, any other letter =
+        /// false, null if there is none (digits, punctuation, spaces are skipped).</summary>
+        public static bool? FirstStrongIsRtl(string text)
+        {
+            if (text == null) return null;
+            foreach (char c in text)
             {
-                var b = new StringBuilder();
-                for (int i = 0; i < r.Length; i++) b.Append(i % 2 == 0 ? " " : "&nbsp;");
-                return b.ToString();
-            });
+                if (IsRtlChar(c)) return true;
+                if (char.IsLetter(c)) return false;
+            }
+            return null;
+        }
 
         public static string ToHtml(string body)
         {
@@ -35,9 +41,20 @@ namespace OfficeAi.Shared
             var sb = new StringBuilder();
             var stack = new List<Level>();
             bool para = false, firstInPara = true, liOpen = false;
+            // Word's HTML engine ignores dir="auto", so every block gets an explicit dir from its first strong
+            // character; a block with none (e.g. "- 5") inherits the previous block's direction.
+            bool lastRtl = false;
+            var pText = new StringBuilder();   // raw text of the open paragraph, to pick its direction
+            var pHtml = new StringBuilder();
+            Func<string, string> dirOf = t => { lastRtl = FirstStrongIsRtl(t) ?? lastRtl; return lastRtl ? " dir=\"rtl\"" : " dir=\"ltr\""; };
 
             Action closeLi = () => { if (liOpen) { sb.Append("</li>"); liOpen = false; } };
-            Action closePara = () => { if (para) { sb.Append("</p>"); para = false; } };
+            Action closePara = () =>
+            {
+                if (!para) return;
+                sb.Append("<p").Append(dirOf(pText.ToString())).Append('>').Append(pHtml).Append("</p>");
+                pText.Clear(); pHtml.Clear(); para = false;
+            };
             Action<int> closeTo = depth =>
             {
                 while (stack.Count > depth)
@@ -62,9 +79,10 @@ namespace OfficeAi.Shared
                 if (!m.Success)
                 {
                     closeTo(0);
-                    if (!para) { sb.Append("<p dir=\"auto\">"); para = true; firstInPara = true; }
-                    if (!firstInPara) sb.Append("<br>");
-                    sb.Append(Enc(text));
+                    if (!para) { para = true; firstInPara = true; }
+                    if (!firstInPara) pHtml.Append("<br>");
+                    pHtml.Append(Enc(text));
+                    pText.Append(text).Append(' ');
                     firstInPara = false;
                     continue;
                 }
@@ -76,12 +94,12 @@ namespace OfficeAi.Shared
                 if (stack.Count > 0 && stack[stack.Count - 1].Indent == indent) closeLi();
                 if (stack.Count == 0 || stack[stack.Count - 1].Indent < indent)
                 {
-                    sb.Append(ordered ? "<ol" : "<ul");
+                    sb.Append(ordered ? "<ol" : "<ul").Append(dirOf(m.Groups[3].Value));
                     if (ordered && m.Groups[2].Value != "1") sb.Append(" start=\"" + m.Groups[2].Value + "\"");
                     sb.Append(">");
                     stack.Add(new Level { Indent = indent, Ordered = ordered });
                 }
-                sb.Append("<li dir=\"auto\">").Append(Enc(m.Groups[3].Value));
+                sb.Append("<li").Append(dirOf(m.Groups[3].Value)).Append('>').Append(Enc(m.Groups[3].Value));
                 liOpen = true;
             }
             closePara();
