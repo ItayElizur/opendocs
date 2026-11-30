@@ -139,6 +139,12 @@ have the same four names, but each app shows its own label:
 | `trackChanges` | Track changes: edits as Word tracked changes | **Edits with approval**: any edit, asking for approval as the policy sets | **Actions with approval**: also answers meeting invitations and deletes permanently, asking for approval as the policy sets |
 | `fullAutonomy` | Full autonomy: edits directly | Full autonomy | Full autonomy: also sends mail and calendar events immediately |
 
+The chat in an Outlook draft or meeting window has only two of these: `readOnly`, and `commentOnly` shown as **Edit
+this draft** (or **Edit this meeting**), which changes the item in its window and never sends. So switching
+`commentOnly` off for Outlook removes both Draft only in the main window and Edit this draft in those windows. The
+shipped policy asks before `set_current_fields` there; to ask before body edits too, list `edit_current_body` under
+`requireApproval` with `["commentOnly"]`.
+
 **Full autonomy never asks for approval**, whatever the policy lists: it is the mode without a person checking each
 step. If the assistant must not act on its own, switch Full autonomy off with `disabledModes`.
 
@@ -161,7 +167,7 @@ refuses any other call. A disabled mode is refused by the add-in even if someone
     "Word": {},
     "Excel": { "*": ["trackChanges"] },
     "PowerPoint": { "*": ["trackChanges"] },
-    "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"] }
+    "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"], "set_current_fields": ["commentOnly"] }
   }
 }
 ```
@@ -169,7 +175,8 @@ refuses any other call. A disabled mode is refused by the add-in even if someone
 With these defaults:
 - every mode is available;
 - Excel, PowerPoint and Outlook ask before every action in their third mode (Edits / Actions with approval);
-- Outlook also asks before deleting a message in Draft only;
+- Outlook also asks before deleting a message in Draft only, and before changing the fields of the item in a draft or
+  meeting window (`set_current_fields`: recipients, subject, times), because text in a reply can steer the model (each change gets its own Approve card);
 - Word never asks, because its Track changes mode already leaves every edit for the user to accept or reject.
 
 **`disabledModes`**: for each app, the list of modes to switch off.

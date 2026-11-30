@@ -14,4 +14,38 @@ export const OUTLOOK_CONFIRM_ACTIONS: ConfirmRule[] = [
   { name: 'respond_meeting', danger: true, preview: true,
     fields: (i) => [{ key: 'response', value: text(i.response) }],
     title: { en: 'Send this response to the organizer?', he: 'לשלוח את התגובה למארגן?' } },
+  // An item window's field changes. The model sends several in one call, so each change is asked about on its own card,
+  // as a move, a delete or a flag is in the main window (one call, one card), and only the approved ones are applied.
+  { name: 'set_current_fields', split: splitFieldChanges,
+    fields: (i) => [{ key: 'change', value: describeFieldChange(i) }],
+    title: { en: 'Make this change in the window?', he: 'לבצע את השינוי בחלון?' } },
 ]
+
+// One part per recipient added or removed, one for the time (start and end together), and one per other field.
+export function splitFieldChanges(input: Record<string, unknown>): Array<Record<string, unknown>> {
+  const parts: Array<Record<string, unknown>> = []
+  const add = input.add_recipients
+  if (add && typeof add === 'object')
+    for (const [kind, who] of Object.entries(add)) for (const person of [who].flat()) parts.push({ add_recipients: { [kind]: [person] } })
+  if (Array.isArray(input.remove_recipients)) for (const person of input.remove_recipients) parts.push({ remove_recipients: [person] })
+  const time = Object.fromEntries(['start', 'end'].filter((k) => input[k] !== undefined && input[k] !== null).map((k) => [k, input[k]]))
+  if (Object.keys(time).length > 0) parts.push(time)
+  const handled = ['add_recipients', 'remove_recipients', 'start', 'end']
+  for (const [k, v] of Object.entries(input)) {
+    if (handled.includes(k) || v === undefined || v === null) continue
+    if (k === 'remove_recurrence' && v === false) continue // not a change
+    parts.push({ [k]: v })
+  }
+  return parts
+}
+
+// One line for the card: "add bcc: eve@example.com", "remove: Dana", "subject: Hi", "start: 2026-12-01T10:00; end: ...".
+function describeFieldChange(part: Record<string, unknown>): string {
+  return Object.entries(part)
+    .map(([k, v]) => {
+      if (k === 'add_recipients' && v && typeof v === 'object') return Object.entries(v).map(([kind, who]) => `add ${kind}: ${text(who)}`).join('; ')
+      if (k === 'remove_recipients') return `remove: ${text(v)}`
+      return `${k.replace(/_/g, ' ')}: ${v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v)}`
+    })
+    .join('; ')
+}

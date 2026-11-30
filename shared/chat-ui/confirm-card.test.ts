@@ -57,7 +57,7 @@ const rules: ConfirmRule[] = [
 ]
 
 // The policy the tests run under unless they pass their own: the panel starts in Track changes.
-const POLICY = { delete_email: ['trackChanges'], send_email: ['trackChanges'] }
+const POLICY = { delete_email: ['trackChanges'], send_email: ['trackChanges'], set_current_fields: ['trackChanges'] }
 
 function boot(approvals: Record<string, string[]> = POLICY) {
   document.body.innerHTML = '<div id="root"></div>'
@@ -65,13 +65,13 @@ function boot(approvals: Record<string, string[]> = POLICY) {
   h.streams.length = 0
   h.approvals = approvals
   startAddIn({
-    tools: ['get_email', 'delete_email', 'move_email', 'send_email'].map((name) => ({ name, description: name, inputSchema: schema })) as any,
-    toolDisplay: { get_email: display('get'), delete_email: display('delete'), move_email: display('move'), send_email: display('send') },
+    tools: ['get_email', 'delete_email', 'move_email', 'send_email', 'set_current_fields'].map((name) => ({ name, description: name, inputSchema: schema })) as any,
+    toolDisplay: { get_email: display('get'), delete_email: display('delete'), move_email: display('move'), send_email: display('send'), set_current_fields: display('fields') },
     systemPrompt: 'sys',
     skillId: 'test',
     starters: [],
     readOnlyTools: ['get_email'],
-    confirmActions: rules,
+    confirmActions: [...rules, ...OUTLOOK_CONFIRM_ACTIONS.filter((r) => r.name === 'set_current_fields')],
   })
   const root = document.getElementById('root')!
   const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
@@ -278,6 +278,45 @@ describe('Approve/Deny card', () => {
     expect(text).toContain('kind: set_cell, address: A1, value: AI test')
     expect(text).toContain('operations 2')
     expect(text).toContain('kind: clear, address: B2')
+  })
+
+  // A rule with `split` (Outlook's set_current_fields): one card per change, one after another.
+  const pending = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.ai-confirm')].find((c) => !c.classList.contains('decided'))!
+  async function answer(root: HTMLElement, approve: boolean): Promise<string> {
+    const c = pending(root)
+    const text = c.textContent!
+    c.querySelector<HTMLButtonElement>(approve ? '.ai-confirm-approve' : '.ai-confirm-deny')!.click()
+    await flush()
+    return text
+  }
+
+  it('asks about each change on its own card and applies only the approved ones', async () => {
+    const { root, send } = boot()
+    await modelCalls(send, 'set_current_fields', { subject: 'New', add_recipients: { bcc: ['eve@example.com'], to: ['Dana'] }, remove_recipients: ['Avi'] })
+    expect(bridgeNames()).toEqual([])
+    expect(await answer(root, true)).toContain('add bcc: eve@example.com')
+    expect(bridgeNames()).toEqual([])
+    expect(await answer(root, false)).toContain('add to: Dana')
+    expect(await answer(root, true)).toContain('remove: Avi')
+    expect(await answer(root, true)).toContain('subject: New')
+    expect(bridgeNames()).toEqual(['set_current_fields'])
+    expect(h.toolCalls[0]!.input).toEqual({ add_recipients: { bcc: ['eve@example.com'] }, remove_recipients: ['Avi'], subject: 'New' })
+
+    // The model is told what was declined, so it does not try it again.
+    h.toolCalls[0]!.resolve({ output: 'Changed in the open window.', isError: false, summary: 'set_current_fields' })
+    await flush()
+    const told = JSON.stringify(h.streams.at(-1)!.req.messages)
+    expect(told).toContain('declined these changes')
+    expect(told).toContain('add to: Dana')
+  })
+
+  it('never calls the tool when every change is denied', async () => {
+    const { root, send } = boot()
+    await modelCalls(send, 'set_current_fields', { subject: 'X', location: 'Y' })
+    await answer(root, false)
+    await answer(root, false)
+    expect(bridgeNames()).toEqual([])
+    expect(JSON.stringify(h.streams.at(-1)!.req.messages)).toContain('declined this action')
   })
 
   it('does not ask for a call the user typed with !', async () => {
