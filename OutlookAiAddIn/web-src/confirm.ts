@@ -18,7 +18,7 @@ export const OUTLOOK_CONFIRM_ACTIONS: ConfirmRule[] = [
   // as a move, a delete or a flag is in the main window (one call, one card), and only the approved ones are applied.
   { name: 'set_current_fields', split: splitFieldChanges,
     fields: (i) => [{ key: 'change', value: describeFieldChange(i) }],
-    title: { en: 'Make this change in the window?', he: '×œ×‘×¦×¢ ××ª ×”×©×™× ×•×™ ×‘×—×œ×•×Ÿ?' } },
+    title: { en: 'Make this change in the window?', he: 'לבצע את השינוי בחלון?' } },
 ]
 
 // One part per recipient added or removed, one for the time (start and end together), and one per other field.

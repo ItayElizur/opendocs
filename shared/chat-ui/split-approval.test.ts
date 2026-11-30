@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { mergeInputs } from '../web-src/app-shell/mergeInputs'
-import { splitFieldChanges } from '../../OutlookAiAddIn/web-src/confirm'
+import { OUTLOOK_CONFIRM_ACTIONS, splitFieldChanges } from '../../OutlookAiAddIn/web-src/confirm'
+
+describe('Outlook confirm card titles', () => {
+  it('every Hebrew title is Hebrew, not text decoded in the wrong encoding', () => {
+    for (const rule of OUTLOOK_CONFIRM_ACTIONS) {
+      expect(rule.title.he, rule.name).toMatch(/^[֐-׿ ?.,'"]+$/)
+    }
+  })
+})
 
 describe('mergeInputs', () => {
   it('joins lists, merges objects key by key, and takes the later scalar', () => {

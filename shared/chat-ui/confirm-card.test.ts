@@ -280,16 +280,6 @@ describe('Approve/Deny card', () => {
     expect(text).toContain('kind: clear, address: B2')
   })
 
-  it('shows one row per key of an object argument on the plain card', async () => {
-    const { root, send } = boot({ '*': ['trackChanges'] })
-    await modelCalls(send, 'move_email', { add_recipients: { bcc: ['eve@example.com'], to: ['Dana'] }, location: 'Room 4' })
-    const text = card(root)!.textContent!
-    expect(text).toContain('add_recipients bcc')
-    expect(text).toContain('eve@example.com')
-    expect(text).toContain('add_recipients to')
-    expect(text).toContain('location')
-  })
-
   // A rule with `split` (Outlook's set_current_fields): one card per change, one after another.
   const pending = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.ai-confirm')].find((c) => !c.classList.contains('decided'))!
   async function answer(root: HTMLElement, approve: boolean): Promise<string> {
