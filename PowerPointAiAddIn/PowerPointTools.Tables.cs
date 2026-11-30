@@ -84,34 +84,41 @@ namespace PowerPointAiAddIn
             string kind = input.GetProperty("kind").GetString();
             int index = input.GetProperty("index").GetInt32();
             bool before = ToolArgs.OptionalFlag(input, "before");
-            // index always addresses an EXISTING row/column (0-based); before/
-            // after decides which side of it the new one goes on - so the valid
-            // range is the same for insert and delete. Un-validated, an
-            // out-of-range index threw a raw, unhelpful COM error.
-            switch (kind)
+            // Delete: index addresses an existing row/column (0-based). Insert:
+            // also accepts index == count to append; see TableInsert.
+            try
             {
-                case "insert-row":
-                    if (index < 0 || index >= table.Rows.Count)
-                        throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Rows.Count - 1) + " for insert-row.");
-                    table.Rows.Add(before ? index + 1 : index + 2);
-                    break;
-                case "delete-row":
-                    if (index < 0 || index >= table.Rows.Count)
-                        throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Rows.Count - 1) + " for delete-row.");
-                    table.Rows[index + 1].Delete();
-                    break;
-                case "insert-col":
-                    if (index < 0 || index >= table.Columns.Count)
-                        throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Columns.Count - 1) + " for insert-col.");
-                    table.Columns.Add(before ? index + 1 : index + 2);
-                    break;
-                case "delete-col":
-                    if (index < 0 || index >= table.Columns.Count)
-                        throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Columns.Count - 1) + " for delete-col.");
-                    table.Columns[index + 1].Delete();
-                    break;
-                default:
-                    throw new ArgumentException("edit_table: unknown structure kind '" + kind + "'.");
+                switch (kind)
+                {
+                    case "insert-row":
+                    {
+                        int? at = TableInsert.InsertBefore(index, before, table.Rows.Count, kind);
+                        if (at.HasValue) table.Rows.Add(at.Value); else table.Rows.Add();
+                        break;
+                    }
+                    case "insert-col":
+                    {
+                        int? at = TableInsert.InsertBefore(index, before, table.Columns.Count, kind);
+                        if (at.HasValue) table.Columns.Add(at.Value); else table.Columns.Add();
+                        break;
+                    }
+                    case "delete-row":
+                        if (index < 0 || index >= table.Rows.Count)
+                            throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Rows.Count - 1) + " for delete-row.");
+                        table.Rows[index + 1].Delete();
+                        break;
+                    case "delete-col":
+                        if (index < 0 || index >= table.Columns.Count)
+                            throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Columns.Count - 1) + " for delete-col.");
+                        table.Columns[index + 1].Delete();
+                        break;
+                    default:
+                        throw new ArgumentException("edit_table: unknown structure kind '" + kind + "'.");
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException ex)
+            {
+                throw new InvalidOperationException("edit_table " + kind + " failed (index " + index + "): " + ex.Message, ex);
             }
             // Deleting/inserting a row or column shifts every later row/column's
             // index - the same trap manage_slide's delete action has. Callers doing more
