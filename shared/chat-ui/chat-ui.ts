@@ -1,5 +1,6 @@
 import './chat-ui.css'
 import { AI_PROVIDERS, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
+import { continueList } from './list-continue'
 import { closestName, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, suggestTool, validateArgs, type PaletteState } from './tool-palette'
 
 export type EditingMode = 'readOnly' | 'commentOnly' | 'trackChanges' | 'fullAutonomy'
@@ -1442,6 +1443,26 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       e.preventDefault()
       doSend()
       return
+    }
+    if (e.key === 'Enter' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+      const r = continueList(textarea.value, textarea.selectionStart, textarea.selectionEnd)
+      if (r) {
+        e.preventDefault()
+        const old = textarea.value
+        let p = 0
+        while (p < old.length && p < r.value.length && old[p] === r.value[p]) p++
+        let q = 0
+        while (q < old.length - p && q < r.value.length - p && old[old.length - 1 - q] === r.value[r.value.length - 1 - q]) q++
+        // insertText keeps the browser undo stack; fall back to a plain assignment (no undo) if it is refused.
+        textarea.setSelectionRange(p, old.length - q)
+        if (!document.execCommand('insertText', false, r.value.slice(p, r.value.length - q))) {
+          textarea.value = r.value
+        }
+        textarea.setSelectionRange(r.caret, r.caret)
+        updateTextareaDir()
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+        return
+      }
     }
     const plainKey = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
     if (e.key === 'ArrowUp' && plainKey && caretCollapsedAtFirstLine()) {
