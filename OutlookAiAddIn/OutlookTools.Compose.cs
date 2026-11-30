@@ -10,7 +10,7 @@ namespace OutlookAiAddIn
     {
         // Draft-and-display only. These NEVER call .Send() - a native Outlook
         // compose/appointment window is opened for the user to review and send.
-        private const string Signature = "\n\n— Created with OpenDocs";
+        private const string Signature = "\n\n" + BodyInsert.SignatureText;
 
         private static string SeedSignature(string body)
         {
@@ -21,7 +21,7 @@ namespace OutlookAiAddIn
         private static string PrependHtml(string body, string existingHtml)
         {
             if (string.IsNullOrEmpty(body)) return existingHtml;
-            return MailHtml.ToHtml(body) + "<br>" + (existingHtml ?? "");
+            return MailHtml.ToHtml(SeedSignature(body)) + "<br>" + (existingHtml ?? "");
         }
 
         private static readonly Dictionary<string, Outlook.OlRecurrenceType> RecurrenceTypeMap = new Dictionary<string, Outlook.OlRecurrenceType>

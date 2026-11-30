@@ -209,7 +209,7 @@ namespace OfficeAi.Shared.Tests
         // BodyInsert.Plan over a fake body: position i is character i, no tables.
         private static InsertPlan PlanIn(string body, string at, string quoteMarker = null, string sigMarker = null) =>
             BodyInsert.Plan(at, quoteMarker == null ? -1 : body.IndexOf(quoteMarker), sigMarker == null ? -1 : body.IndexOf(sigMarker),
-                body.Length, (a, b) => body.Substring(a, b - a));
+                BodyInsert.SignatureStart(body, quoteMarker == null ? -1 : body.IndexOf(quoteMarker)), body.Length, (a, b) => body.Substring(a, b - a));
 
         [Fact]
         public void Plan_End_WithAnEmptyLineAboveTheQuote_GoesIntoThatLine()
@@ -259,6 +259,55 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal(body.IndexOf("-- Itay") - 1, PlanIn(body, "end", "From:", "-- Itay").Position);
             Assert.Equal(body.IndexOf("-- Itay") - 1, PlanIn(body, "end", sigMarker: "-- Itay").Position);
             Assert.Equal(body.IndexOf("From:") - 1, PlanIn(body, "end", "From:").Position);
+        }
+
+        private const string Sig = BodyInsert.SignatureText;
+
+        [Fact]
+        public void Plan_End_StaysAboveTheOpenDocsSignature()
+        {
+            string body = "Hi\r\r" + Sig + "\r";
+            var p = PlanIn(body, "end");
+            Assert.Equal(3, p.Position); // the empty line above the signature
+            Assert.Equal("", p.Prefix);
+            Assert.Equal("", p.Suffix);
+        }
+
+        [Fact]
+        public void Plan_End_WithTheOpenDocsSignatureAndAQuote_UsesTheSignature()
+        {
+            string body = "Hi\r\r" + Sig + "\r\rFrom: Dana\r";
+            Assert.Equal(3, PlanIn(body, "end", "From:").Position);
+        }
+
+        [Fact]
+        public void Plan_End_WithTheOpenDocsSignatureAndAnOutlookSignature_UsesTheEarlier()
+        {
+            string body = "Hi\r\r" + Sig + "\r\r-- Itay\r";
+            Assert.Equal(3, PlanIn(body, "end", sigMarker: "-- Itay").Position);
+            string other = "Hi\r\r-- Itay\r\r" + Sig + "\r";
+            Assert.Equal(3, PlanIn(other, "end", sigMarker: "-- Itay").Position);
+        }
+
+        [Fact]
+        public void SignatureStart_IsTheLastCopyAboveTheQuote_OrNone()
+        {
+            Assert.Equal(-1, BodyInsert.SignatureStart("Hi\r", -1));
+            string typedTwice = "Hi\r" + Sig + "\rmore\r" + Sig + "\r";
+            Assert.Equal(typedTwice.LastIndexOf(Sig), BodyInsert.SignatureStart(typedTwice, -1));
+            string quoted = "Hi\r\r" + Sig + "\r\rFrom: Dana\r" + Sig + "\r";
+            Assert.Equal(quoted.IndexOf(Sig), BodyInsert.SignatureStart(quoted, quoted.IndexOf("From:")));
+        }
+
+        [Fact]
+        public void Plan_End_WhenTheOpenDocsSignatureIsGone_UsesTheQuoteAndOutlookSignatureAsBefore()
+        {
+            const string withQuote = "Hi\r\rFrom: Dana\r"; // the user deleted the signature (or an older draft has none)
+            Assert.Equal(3, PlanIn(withQuote, "end", "From:").Position);
+            const string withOutlookSig = "Hi\r\r-- Itay\r\rFrom: Dana\r";
+            Assert.Equal(3, PlanIn(withOutlookSig, "end", "From:", "-- Itay").Position);
+            Assert.Equal(5, PlanIn("Hello\r", "end").Position);
+            Assert.Equal(0, PlanIn("Hi\r\r" + Sig + "\r", "start").Position);
         }
 
         [Fact]
