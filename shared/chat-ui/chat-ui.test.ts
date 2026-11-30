@@ -1723,3 +1723,48 @@ describe('confirmAction card', () => {
     expect(root.querySelector('.ai-confirm')!.getAttribute('aria-label')).toBe('Delete it?')
   })
 })
+
+describe('Shift+Enter list continuation', () => {
+  afterEach(() => {
+    delete (document as { execCommand?: unknown }).execCommand
+  })
+  function shiftEnter(text: string, exec: (t: HTMLTextAreaElement) => boolean) {
+    const { root } = setup()
+    const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    ;(document as { execCommand?: unknown }).execCommand = () => exec(textarea)
+    textarea.value = text
+    textarea.setSelectionRange(text.length, text.length)
+    const onInput = vi.fn()
+    textarea.addEventListener('input', onInput)
+    const e = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
+    textarea.dispatchEvent(e)
+    return { textarea, e, onInput }
+  }
+
+  it('continues a numbered list when execCommand is refused', () => {
+    const { textarea, e, onInput } = shiftEnter('1. a', () => false)
+    expect(e.defaultPrevented).toBe(true)
+    expect(textarea.value).toBe('1. a\n2. ')
+    expect(textarea.selectionStart).toBe(textarea.value.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('continues the list when execCommand returns true but does nothing', () => {
+    const { textarea } = shiftEnter('1. a', () => true)
+    expect(textarea.value).toBe('1. a\n2. ')
+  })
+
+  it('leaves the list on an empty item even when execCommand silently does nothing', () => {
+    const { textarea } = shiftEnter('1. a\n2. ', () => true)
+    expect(textarea.value).toBe('1. a\n')
+    expect(textarea.selectionStart).toBe(5)
+  })
+
+  it('fires no extra input event when execCommand did the edit', () => {
+    const { onInput } = shiftEnter('- a', (t) => {
+      t.setRangeText('\n- ', t.selectionStart, t.selectionEnd, 'end')
+      return true
+    })
+    expect(onInput).not.toHaveBeenCalled()
+  })
+})

@@ -1,6 +1,6 @@
 // Shift+Enter in the composer: continue a "1." / "1)" / "-" / "*" list.
 // Returns the new value and caret, or null when the caret line is not a list item.
-const ITEM = /^([ \t]*)(?:(\d+)([.)])|([-*]))[ \t]+/
+const ITEM = /^([ \t]*)(?:(\d{1,9})([.)])|([-*]))[ \t]+/
 
 export function continueList(value: string, start: number, end: number): { value: string; caret: number } | null {
   if (start !== end) return null
