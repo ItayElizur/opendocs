@@ -49,7 +49,7 @@ flat table.
 
 | Tool | Notes |
 |---|---|
-| `edit_table` | `kind` selects the operation: `create` (native `Shapes.AddTable`, optional pre-filled `cells`, `left`/`top`/`width`/`height` default 100/100/400/200), `set_cell` (replaces one cell's text), `insert-row`/`delete-row`/`insert-col`/`delete-col` (bounds-checked — an out-of-range `index` errors specifically rather than a raw COM error; shifts later indices), or `style` (firstRow/bandRow, shading, `borderPreset`: `all` (every cell edge) / `outline` (outer perimeter only) / `none`). Row/col index 0 is just the first physical row/column, including a header row — there's no separate header concept in the index space. `create` takes `rows` and `cols`; `set_cell` takes the cell text as `paragraphs`; `style` also takes `shadingColor`, `borderColor` and `borderWidthPt`. |
+| `edit_table` | `kind` selects the operation: `create` (native `Shapes.AddTable`, optional pre-filled `cells`, `left`/`top`/`width`/`height` default 100/100/400/200), `set_cell` (replaces one cell's text), `insert-row`/`delete-row`/`insert-col`/`delete-col` (bounds-checked — an out-of-range `index` errors with the valid range rather than a raw COM error; inserts also accept `index` == count to append after the last row/column; shifts later indices), or `style` (firstRow/bandRow, shading, `borderPreset`: `all` (every cell edge) / `outline` (outer perimeter only) / `none`). Row/col index 0 is just the first physical row/column, including a header row — there's no separate header concept in the index space. `create` takes `rows` and `cols`; `set_cell` takes the cell text as `paragraphs`; `style` also takes `shadingColor`, `borderColor` and `borderWidthPt`. |
 
 **Charts**
 

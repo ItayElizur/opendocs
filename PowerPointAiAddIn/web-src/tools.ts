@@ -334,7 +334,7 @@ const MUTATION_TOOLS = [
       'Creates or edits a native table. kind: ' +
       '"create" (rows, cols; optional cells = row-major array of arrays of text; optional left/top/width/height; returns its shapeIndex), ' +
       '"set_cell" (shapeIndex, 0-based row/col, paragraphs = the cell text), ' +
-      '"insert-row"/"delete-row"/"insert-col"/"delete-col" (shapeIndex, index = a 0-based EXISTING row/column; before picks the side for inserts), ' +
+      '"insert-row"/"delete-row"/"insert-col"/"delete-col" (shapeIndex, index = a 0-based existing row/column, before picks the side for inserts; inserts also accept index == count to append after the last), ' +
       '"style" (firstRow/bandRow, shadingColor for all cells, borderColor/borderWidthPt, borderPreset "all"/"outline"/"none"). ' +
       'Row 0 is simply the first physical row, even if it holds headers; firstRow only changes its look, not its index. Inserts and deletes shift later indices - re-read the table before another structural edit.',
     inputSchema: {
