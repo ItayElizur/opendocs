@@ -288,34 +288,34 @@ namespace WordAiAddIn
             switch (preset)
             {
                 case "BULLET_DISC_CIRCLE_SQUARE":
-                    range.ListFormat.ApplyBulletDefault();
+                    ApplyListIfNeeded(range, ListWant.Bullet);
                     break;
                 case "BULLET_DIAMOND_X":
-                    range.ListFormat.ApplyBulletDefault();
+                    ApplyListIfNeeded(range, ListWant.Bullet);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberFormat = "¨"; // Wingdings diamond-ish glyph
                     range.ListFormat.ListTemplate.ListLevels[1].Font.Name = "Wingdings";
                     break;
                 case "BULLET_CHECKBOX":
-                    range.ListFormat.ApplyBulletDefault();
+                    ApplyListIfNeeded(range, ListWant.Bullet);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberFormat = "£"; // Wingdings empty-box glyph
                     range.ListFormat.ListTemplate.ListLevels[1].Font.Name = "Wingdings";
                     break;
                 case "NUMBERED_DECIMAL":
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     break;
                 case "NUMBERED_DECIMAL_ALPHA_ROMAN":
                     // Alpha/roman sub-levels need real multi-level nesting, which this
                     // flat per-paragraph model has none of, so level 1 stays plain decimal -
                     // a known limitation, documented in the
                     // schema description.
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     break;
                 case "NUMBERED_UPPERALPHA":
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberStyle = Word.WdListNumberStyle.wdListNumberStyleUppercaseLetter;
                     break;
                 case "NUMBERED_UPPERROMAN":
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberStyle = Word.WdListNumberStyle.wdListNumberStyleUppercaseRoman;
                     break;
                 default:
@@ -343,7 +343,7 @@ namespace WordAiAddIn
                 string styleName = range.get_Style().NameLocal;
                 if (styleName.StartsWith("Heading", StringComparison.OrdinalIgnoreCase)) { skippedHeadings++; continue; } // headings are matched but left unchanged
                 if (preset != null) ApplyBulletPreset(range, preset);
-                else range.ListFormat.ApplyBulletDefault(); // absent bulletPreset keeps the pre-existing default behavior
+                else ApplyListIfNeeded(range, ListWant.Bullet); // absent bulletPreset keeps the pre-existing default behavior
                 applied++;
             }
 

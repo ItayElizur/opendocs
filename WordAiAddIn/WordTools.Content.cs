@@ -383,7 +383,7 @@ namespace WordAiAddIn
 
                     string styleName = p.Range.get_Style().NameLocal;
                     bool isListItem = p.Range.ListFormat.ListType != Word.WdListType.wdListNoNumbering;
-                    bool isNumbered = isListItem && p.Range.ListFormat.ListType != Word.WdListType.wdListBullet;
+                    bool isNumbered = isListItem && !IsBulletItem(p.Range);
                     string content = ReadBlockAsHtml(p);
 
                     if (isListItem)

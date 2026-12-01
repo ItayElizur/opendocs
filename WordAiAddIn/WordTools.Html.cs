@@ -12,7 +12,7 @@ namespace WordAiAddIn
     public static partial class WordTools
     {
         // Restricted-HTML insertion: a fixed, small supported set (no tables, images,
-        // attributes, or nested lists). Parsed via XElement.Parse rather than a regex/
+        // or attributes; lists may nest to Word's 9 levels). Parsed via XElement.Parse rather than a regex/
         // hand scanner for well-formedness checking, and validated against the
         // supported tag set before any Word write happens, so a bad fragment can't
         // leave a partial insert.
@@ -34,13 +34,13 @@ namespace WordAiAddIn
             {
                 throw new ArgumentException("Malformed HTML fragment (must be well-formed XHTML - closed tags, <br/> not <br>): " + ex.Message);
             }
-            ValidateHtmlTags(root, true);
+            ValidateHtmlTags(root.Elements(), true);
             return root;
         }
 
-        private static void ValidateHtmlTags(System.Xml.Linq.XElement el, bool isBlockContext)
+        private static void ValidateHtmlTags(IEnumerable<System.Xml.Linq.XElement> elements, bool isBlockContext)
         {
-            foreach (System.Xml.Linq.XElement child in el.Elements())
+            foreach (System.Xml.Linq.XElement child in elements)
             {
                 string tag = child.Name.LocalName.ToLowerInvariant();
                 if (isBlockContext)
@@ -51,16 +51,12 @@ namespace WordAiAddIn
                             string.Join(", ", HtmlBlockTags) + ", li (inside ul/ol), " + string.Join(", ", HtmlInlineTags) + ".");
                     if (tag == "ul" || tag == "ol")
                     {
-                        foreach (System.Xml.Linq.XElement liOrOther in child.Elements())
-                        {
-                            if (liOrOther.Name.LocalName.ToLowerInvariant() != "li")
-                                throw new ArgumentException("<" + tag + "> may only contain <li> children, found <" + liOrOther.Name.LocalName + ">.");
-                            ValidateHtmlTags(liOrOther, false);
-                        }
+                        foreach (HtmlListItem item in HtmlLists.Flatten(child))
+                            ValidateHtmlTags(item.Inline.OfType<System.Xml.Linq.XElement>(), false);
                     }
                     else
                     {
-                        ValidateHtmlTags(child, false);
+                        ValidateHtmlTags(child.Elements(), false);
                     }
                 }
                 else
@@ -68,7 +64,7 @@ namespace WordAiAddIn
                     if (!HtmlInlineTags.Contains(tag))
                         throw new ArgumentException("Unsupported HTML tag '<" + tag + ">' in inline content. Supported inline: " +
                             string.Join(", ", HtmlInlineTags) + ".");
-                    if (tag != "br") ValidateHtmlTags(child, false);
+                    if (tag != "br") ValidateHtmlTags(child.Elements(), false);
                 }
             }
         }
@@ -110,6 +106,73 @@ namespace WordAiAddIn
             }
         }
 
+        // The new paragraph inherits the previous one's list, and Apply*Default toggles an
+        // existing list off, so only apply when the paragraph is not already the wanted kind.
+        internal static void ApplyListIfNeeded(Word.Range range, ListWant want)
+        {
+            ListStep step = ListToggle.Decide((int)range.ListFormat.ListType, want);
+            if (step == ListStep.None) return;
+            if (step == ListStep.RemoveThenApply) range.ListFormat.RemoveNumbers();
+            if (want == ListWant.Bullet) range.ListFormat.ApplyBulletDefault();
+            else range.ListFormat.ApplyNumberDefault();
+        }
+
+        // Word's default bullet/number templates have ONE level, and ListLevelNumber throws
+        // (0x800A1200) on them, so list items use a nine-level outline template of our own, one per
+        // kind, kept in the document by name. Apply*Default is never called here, so there is no
+        // toggle-off to guard against (see ApplyListIfNeeded for the flat tools that still use it).
+        private static Word.ListTemplate GetHtmlListTemplate(Word.Document doc, bool ordered)
+        {
+            string name = ordered ? "OpenDocsAi_ol" : "OpenDocsAi_ul";
+            foreach (Word.ListTemplate existing in doc.ListTemplates)
+                if (existing.Name == name) return existing;
+            object outline = true, nameArg = name;
+            Word.ListTemplate t = doc.ListTemplates.Add(ref outline, ref nameArg);
+            for (int l = 1; l <= HtmlLists.MaxDepth; l++)
+            {
+                Word.ListLevel lv = t.ListLevels[l];
+                if (ordered)
+                {
+                    lv.NumberStyle = l % 3 == 1 ? Word.WdListNumberStyle.wdListNumberStyleArabic
+                        : l % 3 == 2 ? Word.WdListNumberStyle.wdListNumberStyleLowercaseLetter
+                        : Word.WdListNumberStyle.wdListNumberStyleLowercaseRoman;
+                    lv.NumberFormat = "%" + l + ".";
+                }
+                else
+                {
+                    lv.NumberFormat = l % 3 == 1 ? "" : l % 3 == 2 ? "o" : "";
+                    lv.NumberStyle = Word.WdListNumberStyle.wdListNumberStyleBullet;
+                    lv.Font.Name = l % 3 == 1 ? "Symbol" : l % 3 == 2 ? "Courier New" : "Wingdings";
+                }
+                lv.NumberPosition = 18f * (l - 1);
+                lv.TextPosition = 18f * (l + 1);
+                lv.TabPosition = 18f * (l + 1);
+                lv.TrailingCharacter = Word.WdTrailingCharacter.wdTrailingTab;
+                lv.StartAt = 1;
+                if (l > 1) lv.ResetOnHigher = l - 1;
+            }
+            return t;
+        }
+
+        // The outline templates above report ListType wdListOutlineNumbering even for bullets, so ask the level.
+        private static bool IsBulletItem(Word.Range range)
+        {
+            Word.ListFormat lf = range.ListFormat;
+            return lf.ListType == Word.WdListType.wdListBullet ||
+                (lf.ListTemplate != null && lf.ListTemplate.ListLevels[lf.ListLevelNumber].NumberStyle == Word.WdListNumberStyle.wdListNumberStyleBullet);
+        }
+
+        // A new top-level list must not continue the previous list's numbering; every other
+        // item continues it, so 1. / a. / 2. numbers across an inner list.
+        private static void ApplyHtmlListItem(Word.Range range, HtmlListItem item)
+        {
+            object cont = !item.StartsList;
+            object applyTo = Word.WdListApplyTo.wdListApplyToSelection;
+            object behavior = Word.WdDefaultListBehavior.wdWord10ListBehavior;
+            range.ListFormat.ApplyListTemplate(GetHtmlListTemplate(range.Document, item.Ordered), ref cont, ref applyTo, ref behavior);
+            range.ListFormat.ListLevelNumber = item.Depth;
+        }
+
         // Inserts a validated HTML fragment (see ParseHtmlFragment) starting at `at`.
         // Each block element becomes its own new paragraph (same InsertParagraphAfter
         // idiom InsertContent uses) - the paragraph `at` points into is never merged
@@ -123,15 +186,14 @@ namespace WordAiAddIn
                 string tag = block.Name.LocalName.ToLowerInvariant();
                 if (tag == "ul" || tag == "ol")
                 {
-                    foreach (System.Xml.Linq.XElement li in block.Elements())
+                    foreach (HtmlListItem item in HtmlLists.Flatten(block))
                     {
                         cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
                         cursor.InsertParagraphAfter();
                         cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
                         Word.Paragraph para = cursor.Paragraphs[1];
-                        WriteInlineNodes(cursor, li.Nodes(), false, false, false);
-                        if (tag == "ul") para.Range.ListFormat.ApplyBulletDefault();
-                        else para.Range.ListFormat.ApplyNumberDefault();
+                        WriteInlineNodes(cursor, item.Inline, false, false, false);
+                        ApplyHtmlListItem(para.Range, item);
                         ApplyAutoDirection(para.Range);
                     }
                 }
@@ -142,6 +204,8 @@ namespace WordAiAddIn
                     cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
                     Word.Paragraph para = cursor.Paragraphs[1];
                     WriteInlineNodes(cursor, block.Nodes(), false, false, false);
+                    // A new paragraph inherits the previous list item's list; a heading/paragraph is not a list item.
+                    if (para.Range.ListFormat.ListType != Word.WdListType.wdListNoNumbering) para.Range.ListFormat.RemoveNumbers();
                     if (tag.Length == 2 && tag[0] == 'h')
                     {
                         para.Range.set_Style("Heading " + tag[1]);

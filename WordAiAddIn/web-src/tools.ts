@@ -261,7 +261,7 @@ export const ALL_WORD_TOOLS = [
       name: 'insert_content',
       description:
         'Inserts content into the active Word document. Supply exactly one of text (plain; newlines create separate paragraphs) ' +
-        'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes, no nesting of lists). ' +
+        'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes). Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
         'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior).',
       inputSchema: {
         type: 'object',
