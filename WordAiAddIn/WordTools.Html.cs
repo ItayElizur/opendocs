@@ -110,6 +110,17 @@ namespace WordAiAddIn
             }
         }
 
+        // The new paragraph inherits the previous one's list, and Apply*Default toggles an
+        // existing list off, so only apply when the paragraph is not already the wanted kind.
+        internal static void ApplyListIfNeeded(Word.Range range, ListWant want)
+        {
+            ListStep step = ListToggle.Decide((int)range.ListFormat.ListType, want);
+            if (step == ListStep.None) return;
+            if (step == ListStep.RemoveThenApply) range.ListFormat.RemoveNumbers();
+            if (want == ListWant.Bullet) range.ListFormat.ApplyBulletDefault();
+            else range.ListFormat.ApplyNumberDefault();
+        }
+
         // Inserts a validated HTML fragment (see ParseHtmlFragment) starting at `at`.
         // Each block element becomes its own new paragraph (same InsertParagraphAfter
         // idiom InsertContent uses) - the paragraph `at` points into is never merged
@@ -130,8 +141,7 @@ namespace WordAiAddIn
                         cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
                         Word.Paragraph para = cursor.Paragraphs[1];
                         WriteInlineNodes(cursor, li.Nodes(), false, false, false);
-                        if (tag == "ul") para.Range.ListFormat.ApplyBulletDefault();
-                        else para.Range.ListFormat.ApplyNumberDefault();
+                        ApplyListIfNeeded(para.Range, tag == "ul" ? ListWant.Bullet : ListWant.Number);
                         ApplyAutoDirection(para.Range);
                     }
                 }
