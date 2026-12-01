@@ -55,6 +55,15 @@ namespace PowerPointAiAddIn
             return "";
         }
 
+        private static string TableShapeText(PowerPoint.Table table)
+        {
+            var cells = new string[table.Rows.Count, table.Columns.Count];
+            for (int r = 0; r < cells.GetLength(0); r++)
+                for (int c = 0; c < cells.GetLength(1); c++)
+                    cells[r, c] = table.Cell(r + 1, c + 1).Shape.TextFrame.TextRange.Text;
+            return TableText.Format(cells);
+        }
+
         private static ToolResult GetDeckContext()
         {
             var sb = new StringBuilder();
@@ -129,7 +138,9 @@ namespace PowerPointAiAddIn
                 }
                 else
                 {
-                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: {ShapeText(shape)}");
+                    // A table is shown as indexed rows/cells (TableText); ShapeText's flat form stays for find_text and previews.
+                    bool isTable = shape.HasTable == Microsoft.Office.Core.MsoTriState.msoTrue;
+                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: {(isTable ? TableShapeText(shape.Table) : ShapeText(shape))}");
                 }
                 shapeIndex++;
             }
