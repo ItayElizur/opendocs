@@ -1,4 +1,10 @@
 const SLIDE_INDEX = { type: 'number' };
+// Numbered-list options shared by set_element_text and add_shape (text boxes). bulletStyle wins over bulleted.
+const BULLET_STYLE_PROPS = {
+  bulletStyle: { type: 'string', enum: ['none', 'bullet', 'numbered'], description: 'Overrides bulleted. "numbered" makes a real numbered list; numbering restarts when the nesting level changes.' },
+  numberStyle: { type: 'string', enum: ['arabic', 'alphaLower', 'alphaUpper', 'romanLower', 'romanUpper'], description: 'Only with bulletStyle "numbered". Default arabic (1. 2. 3.).' },
+  startAt: { type: 'integer', minimum: 1, description: 'Only with bulletStyle "numbered". First number, default 1.' },
+};
 const createRect = (defaultHeight: number) => ({
   left: { type: 'number', description: 'create only. Default 100.' },
   top: { type: 'number', description: 'create only. Default 100.' },
@@ -87,7 +93,8 @@ const MUTATION_TOOLS = [
     description:
       'Replaces the text content of one shape (0-based slideIndex, 0-based shapeIndex within that slide). ' +
       'Never type a literal bullet character ("•", "-", "*") at the start of a line - many placeholders (e.g. a "Title and Content" layout\'s body) already render their own native bullet per paragraph, so a literal one produces two bullets per line. ' +
-      'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way; use "\\v" only for a deliberate soft line break within a paragraph).',
+      'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way; use "\\v" only for a deliberate soft line break within a paragraph). ' +
+      'For a real numbered list pass bulletStyle:"numbered" (optionally numberStyle and startAt) instead of typing "1." yourself.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -95,6 +102,7 @@ const MUTATION_TOOLS = [
         shapeIndex: SHAPE_PATH,
         text: { type: 'string' },
         bulleted: { type: 'boolean' },
+        ...BULLET_STYLE_PROPS,
       },
       required: ['slideIndex', 'shapeIndex', 'text'],
     },
@@ -205,7 +213,7 @@ const MUTATION_TOOLS = [
     description:
       'Creates a shape or a text box on the given slide. ' +
       'With shapeType, creates that preset shape with optional text; shapeType is one of the names below - "rect"/"ellipse" (canonical) or "rectangle"/"oval" (aliases, same shapes) plus 24 more presets. ' +
-      'Without shapeType, creates a plain text box and text is required; a text box has no bullets by default (unlike a layout\'s content placeholder) - pass bulleted:true for a real bulleted list instead of typing a literal "•"/"-"/"*" at the start of each line. ' +
+      'Without shapeType, creates a plain text box and text is required; a text box has no bullets by default (unlike a layout\'s content placeholder) - pass bulleted:true for a real bulleted list instead of typing a literal "•"/"-"/"*" at the start of each line; bulletStyle:"numbered" makes a real numbered list. ' +
       'No fill/line parameters here - use format_element afterward for those.',
     inputSchema: {
       type: 'object',
@@ -226,6 +234,7 @@ const MUTATION_TOOLS = [
         height: { type: 'number' },
         text: { type: 'string' },
         bulleted: { type: 'boolean', description: 'Text boxes only (no shapeType).' },
+        ...BULLET_STYLE_PROPS,
         name: { type: 'string', description: 'Shape name, shown by read_slide; use a short, meaningful label.' },
       },
       required: ['slideIndex', 'left', 'top', 'width', 'height'],

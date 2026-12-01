@@ -197,19 +197,49 @@ namespace PowerPointAiAddIn
             }
         }
 
-        // Gives the model an explicit bulleted on/off switch instead of typing a
-        // literal bullet character (which double-bullets against a placeholder's
-        // own native bullet). Omitted `bulleted` leaves the existing setting
-        // untouched. See PowerPointTools.Elements.cs.md for the full bug report.
+        // Gives the model an explicit bullet switch instead of typing a literal bullet character (which
+        // double-bullets against a placeholder's own native bullet). `bulletStyle` (none/bullet/numbered) wins
+        // over `bulleted`; numberStyle/startAt apply to numbered only. Nothing given leaves the existing setting
+        // untouched. Callers run it AFTER SetText so it covers every paragraph, whatever its level.
+        // See PowerPointTools.Elements.cs.md for the full bug report.
         private static void ApplyBulletSetting(PowerPoint.TextRange range, JsonElement input)
         {
-            if (!input.TryGetProperty("bulleted", out var el)) return;
-            if (el.ValueKind != JsonValueKind.True && el.ValueKind != JsonValueKind.False) return;
-            bool bulleted = el.ValueKind == JsonValueKind.True;
-            range.ParagraphFormat.Bullet.Visible = bulleted
-                ? Microsoft.Office.Core.MsoTriState.msoTrue
-                : Microsoft.Office.Core.MsoTriState.msoFalse;
-            if (bulleted) range.ParagraphFormat.Bullet.Type = PowerPoint.PpBulletType.ppBulletUnnumbered;
+            bool? bulleted = null;
+            if (input.TryGetProperty("bulleted", out var el) && (el.ValueKind == JsonValueKind.True || el.ValueKind == JsonValueKind.False))
+                bulleted = el.ValueKind == JsonValueKind.True;
+            string bulletStyle = input.TryGetProperty("bulletStyle", out var bs) && bs.ValueKind == JsonValueKind.String ? bs.GetString() : null;
+            string numberStyle = input.TryGetProperty("numberStyle", out var ns) && ns.ValueKind == JsonValueKind.String ? ns.GetString() : null;
+            int? startAt = null;
+            if (input.TryGetProperty("startAt", out var sa) && sa.ValueKind != JsonValueKind.Null)
+            {
+                if (sa.ValueKind != JsonValueKind.Number || !sa.TryGetInt32(out int n))
+                    throw new ArgumentException("startAt must be an integer >= 1.");
+                startAt = n;
+            }
+
+            BulletSpec spec = BulletSpec.Parse(bulletStyle, bulleted, numberStyle, startAt);
+            if (spec.Kind == BulletKind.Unchanged) return;
+            var bullet = range.ParagraphFormat.Bullet;
+            bullet.Visible = spec.Kind == BulletKind.None
+                ? Microsoft.Office.Core.MsoTriState.msoFalse
+                : Microsoft.Office.Core.MsoTriState.msoTrue;
+            if (spec.Kind == BulletKind.Bullet) bullet.Type = PowerPoint.PpBulletType.ppBulletUnnumbered;
+            if (spec.Kind != BulletKind.Numbered) return;
+            bullet.Type = PowerPoint.PpBulletType.ppBulletNumbered;
+            bullet.Style = ToPpNumberedStyle(spec.Style);
+            bullet.StartValue = spec.StartAt;
+        }
+
+        private static PowerPoint.PpNumberedBulletStyle ToPpNumberedStyle(NumberStyle style)
+        {
+            switch (style)
+            {
+                case NumberStyle.AlphaLower: return PowerPoint.PpNumberedBulletStyle.ppBulletAlphaLCPeriod;
+                case NumberStyle.AlphaUpper: return PowerPoint.PpNumberedBulletStyle.ppBulletAlphaUCPeriod;
+                case NumberStyle.RomanLower: return PowerPoint.PpNumberedBulletStyle.ppBulletRomanLCPeriod;
+                case NumberStyle.RomanUpper: return PowerPoint.PpNumberedBulletStyle.ppBulletRomanUCPeriod;
+                default: return PowerPoint.PpNumberedBulletStyle.ppBulletArabicPeriod;
+            }
         }
 
         private static ToolResult SetElementText(JsonElement input)
