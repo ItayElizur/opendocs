@@ -342,22 +342,8 @@ namespace WordAiAddIn
                 Word.Range range = p.Range;
                 string styleName = range.get_Style().NameLocal;
                 if (styleName.StartsWith("Heading", StringComparison.OrdinalIgnoreCase)) { skippedHeadings++; continue; } // headings are matched but left unchanged
-                // Leading tabs (4 spaces = 1) are the nesting level: strip them, then set the list level below.
-                int level = 1;
-                string paraText = range.Text.TrimEnd('\r', '\a');
-                int[] levels;
-                string stripped = TextUtil.ParseIndentLevels(paraText, 9, out levels);
-                if (levels != null)
-                {
-                    level = levels[0];
-                    var lead = p.Range;
-                    lead.SetRange(range.Start, range.Start + (paraText.Length - stripped.Length));
-                    lead.Delete();
-                    range = p.Range;
-                }
                 if (preset != null) ApplyBulletPreset(range, preset);
                 else range.ListFormat.ApplyBulletDefault(); // absent bulletPreset keeps the pre-existing default behavior
-                if (level > 1) range.ListFormat.ListLevelNumber = level;
                 applied++;
             }
 

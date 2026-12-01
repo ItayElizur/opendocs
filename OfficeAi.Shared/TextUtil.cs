@@ -38,10 +38,10 @@ namespace OfficeAi.Shared
         public static string NormalizeParagraphBreaks(string text)
             => text?.Replace("\r\n", "\r").Replace('\n', '\r');
 
-        // Nesting is a paragraph's list level (PowerPoint IndentLevel 1-5, Word ListLevelNumber 1-9), not leading
-        // whitespace. Takes text already split into paragraphs by \r: each leading tab is one level, each 4 leading
-        // spaces one more, that whitespace is stripped, level = 1 + count clamped to maxLevel. levels is null when
-        // no paragraph is indented (text returned as-is).
+        // Nesting is a paragraph's list level (PowerPoint IndentLevel 1-5), not leading whitespace. Takes text already
+        // split into paragraphs by \r: each leading tab is one level, each run of 4 leading spaces one more; those
+        // are stripped, level = 1 + count clamped to maxLevel. A remainder of 1-3 spaces is kept as text. levels is
+        // null (text returned as-is) when no paragraph has a whole level.
         public static string ParseIndentLevels(string text, int maxLevel, out int[] levels)
         {
             levels = null;
@@ -51,14 +51,16 @@ namespace OfficeAi.Shared
             bool any = false;
             for (int i = 0; i < paras.Length; i++)
             {
-                int tabs = 0, spaces = 0, pos = 0;
-                while (pos < paras[i].Length && (paras[i][pos] == '\t' || paras[i][pos] == ' '))
+                int n = 0, pos = 0;
+                while (pos < paras[i].Length)
                 {
-                    if (paras[i][pos] == '\t') tabs++; else spaces++;
-                    pos++;
+                    if (paras[i][pos] == '\t') pos++;
+                    else if (string.CompareOrdinal(paras[i], pos, "    ", 0, 4) == 0) pos += 4;
+                    else break;
+                    n++;
                 }
-                found[i] = Math.Min(1 + tabs + spaces / 4, maxLevel);
-                if (pos > 0) { any = true; paras[i] = paras[i].Substring(pos); }
+                found[i] = Math.Min(1 + n, maxLevel);
+                if (n > 0) { any = true; paras[i] = paras[i].Substring(pos); }
             }
             if (!any) return text;
             levels = found;

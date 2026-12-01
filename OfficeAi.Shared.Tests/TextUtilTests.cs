@@ -29,8 +29,26 @@ public class TextUtilTests
     public void ParseIndentLevels_TabsSpacesAndMixed_BecomeLevels()
     {
         string text = TextUtil.ParseIndentLevels("a\r\tb\r    c\r\t    d\r   e", 5, out var levels);
-        Assert.Equal("a\rb\rc\rd\re", text);
+        Assert.Equal("a\rb\rc\rd\r   e", text);
         Assert.Equal(new[] { 1, 2, 2, 3, 1 }, levels);
+    }
+
+    [Fact]
+    public void ParseIndentLevels_PartialSpaces_KeptAsText()
+    {
+        Assert.Equal("   e", TextUtil.ParseIndentLevels("   e", 5, out var levels));
+        Assert.Null(levels);
+        Assert.Equal("  x", TextUtil.ParseIndentLevels("\t  x", 5, out levels));
+        Assert.Equal(new[] { 2 }, levels);
+        Assert.Equal("  x", TextUtil.ParseIndentLevels("      x", 5, out levels));
+        Assert.Equal(new[] { 2 }, levels);
+    }
+
+    [Fact]
+    public void ParseIndentLevels_WhitespaceOnlyParagraph_BecomesEmptyAtLevel()
+    {
+        Assert.Equal("\rx", TextUtil.ParseIndentLevels("\t\r\tx", 5, out var levels));
+        Assert.Equal(new[] { 2, 2 }, levels);
     }
 
     [Fact]
