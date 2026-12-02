@@ -173,7 +173,13 @@ export function toModelMessages(messages: AgentMessage[]): ModelMessage[] {
       }
     }
     if (m.role === 'assistant') {
-      const calls = (m.toolCalls ?? []).map((c) => ({ type: 'tool-call' as const, toolCallId: c.id, toolName: c.name, input: c.input }))
+      const calls = (m.toolCalls ?? []).map((c) => ({
+        type: 'tool-call' as const,
+        toolCallId: c.id,
+        toolName: c.name,
+        input: c.input,
+        ...(c.providerMetadata ? { providerOptions: c.providerMetadata as Record<string, Record<string, JSONValue>> } : {}),
+      }))
       // Providers reject or drop an empty assistant turn, which poisons every follow-up.
       const text = m.text || (calls.length ? '' : '(no content)')
       return { role: 'assistant', content: [...(text ? [{ type: 'text' as const, text }] : []), ...calls] }
@@ -188,6 +194,11 @@ export function toModelMessages(messages: AgentMessage[]): ModelMessage[] {
       })),
     }
   })
+}
+
+/** The SDK's per-call provider data (Gemini 3's thought signature rides here) in the shape toModelMessages sends back. */
+function metadataOf(metadata: unknown): Pick<AgentToolCall, 'providerMetadata'> {
+  return metadata ? { providerMetadata: metadata as Record<string, Record<string, unknown>> } : {}
 }
 
 /** Raised from inside fetch so the reply body survives the SDK's own error wrapping. */
@@ -306,8 +317,9 @@ export async function streamForProvider(
                   name: part.toolName,
                   input: {},
                   inputError: `${errorText(part.error, label)}; raw: ${String(part.input).slice(0, 500)}`,
+                  ...metadataOf(part.providerMetadata),
                 }
-              : { id: part.toolCallId, name: part.toolName, input: part.input as Record<string, unknown> },
+              : { id: part.toolCallId, name: part.toolName, input: part.input as Record<string, unknown>, ...metadataOf(part.providerMetadata) },
           )
           break
         case 'finish-step':
