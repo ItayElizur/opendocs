@@ -155,7 +155,7 @@ namespace WordAiAddIn
         }
 
         // The outline templates above report ListType wdListOutlineNumbering even for bullets, so ask the level.
-        private static bool IsBulletItem(Word.Range range)
+        internal static bool IsBulletItem(Word.Range range)
         {
             Word.ListFormat lf = range.ListFormat;
             return lf.ListType == Word.WdListType.wdListBullet ||

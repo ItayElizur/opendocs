@@ -76,6 +76,7 @@ namespace WordAiAddIn
             // model can target replace_blocks on exactly what's selected instead
             // of falling back to insert_content. See TaskPaneHost.cs.md.
             int startBlockIndex = -1, endBlockIndex = -1;
+            string listItems = null;
             if (hasSelection)
             {
                 Word.Paragraphs paragraphs = selection.Document.Paragraphs;
@@ -88,6 +89,7 @@ namespace WordAiAddIn
                 }
                 if (startBlockIndex == -1) startBlockIndex = count - 1;
                 if (endBlockIndex == -1) endBlockIndex = count - 1;
+                listItems = DescribeListItems(paragraphs, startBlockIndex, endBlockIndex);
             }
 
             // Detects a selected table/chart/SmartArt and reports the same 0-based
@@ -144,9 +146,25 @@ namespace WordAiAddIn
                 fullText,
                 startBlockIndex,
                 endBlockIndex,
+                listItems,
                 objectKind,
                 objectIndex,
             }, signature);
+        }
+
+        // "3 bullet L1, 4 bullet L2, 5 number L1" for the list paragraphs in a small selection, so the model
+        // can tell a selected list from plain text. Capped: this runs on every selection change.
+        private static string DescribeListItems(Word.Paragraphs paragraphs, int start, int end)
+        {
+            if (end - start >= 30) return null;
+            var parts = new System.Collections.Generic.List<string>();
+            for (int i = start; i <= end; i++)
+            {
+                Word.Range r = paragraphs[i + 1].Range;
+                if (r.ListFormat.ListType == Word.WdListType.wdListNoNumbering) continue;
+                parts.Add(i + " " + (WordTools.IsBulletItem(r) ? "bullet" : "number") + " L" + r.ListFormat.ListLevelNumber);
+            }
+            return parts.Count == 0 ? null : string.Join(", ", parts);
         }
 
         // Matches a selected shape against WordTools.ListChartShapes/ListSmartArtShapes

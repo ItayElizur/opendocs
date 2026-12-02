@@ -262,7 +262,9 @@ export const ALL_WORD_TOOLS = [
       description:
         'Inserts content into the active Word document. Supply exactly one of text (plain; newlines create separate paragraphs) ' +
         'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes). Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
-        'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior).',
+        'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). ' +
+        'Like typing in Word, text inserted right after a list item continues that list (another bullet or number). ' +
+        'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -353,6 +355,7 @@ export const ALL_WORD_TOOLS = [
         'Reads paragraphs [startIndex, endIndex] (0-based, inclusive) of the active document, one per line prefixed with its index - capped at 1000 paragraphs per call. ' +
         'format:"html" emits the same restricted HTML subset insert_content/replace_blocks accept (headings/bold/italic/underline/list membership survive; ' +
         'anything outside that subset, e.g. font color, does not) - capped lower, at 100 paragraphs per call (per-paragraph formatting reads are slower); strip the leading "[i] " markers before feeding the fragment back into html. ' +
+        'Lists come out nested (a child <ul>/<ol> inside its parent <li>) with the real kind (bullet vs number) and level of each item. ' +
         'A paragraph that holds or anchors a non-body object ends with "{table#0, shape \"TextBox 3\" textbox hasText, footnote#2, ...}" - that is not part of the paragraph text. ' +
         'To read one with read_object: a tag with a number (table#0, content_control#1, footnote#2, endnote#0, toc#0, chart#1 or smartart#0 for inline ones) is kind#index; a tag with a quoted name (shape, chart or smartart) is read with kind and name. ' +
         'Prefer find_text to locate the paragraph indices you actually need instead of reading a large range blindly.',

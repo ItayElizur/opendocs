@@ -343,7 +343,7 @@ namespace WordAiAddIn
             }
 
             var sb = new System.Text.StringBuilder();
-            string openList = null; // null | "ul" | "ol"
+            var lists = new ListHtmlWriter(sb);
 
             // Walks forward via Paragraph.Next(), not positional indexing - same
             // O(n^2) trap as ParagraphIndexResolver above (and find_text/get_headings/
@@ -388,17 +388,10 @@ namespace WordAiAddIn
 
                     if (isListItem)
                     {
-                        string wantList = isNumbered ? "ol" : "ul";
-                        if (openList != wantList)
-                        {
-                            if (openList != null) sb.AppendLine($"</{openList}>");
-                            sb.AppendLine($"<{wantList}>");
-                            openList = wantList;
-                        }
-                        sb.AppendLine($"[{i}] <li>{content}</li>{objs}");
+                        lists.Item(isNumbered ? "ol" : "ul", p.Range.ListFormat.ListLevelNumber, i, content + objs);
                         continue;
                     }
-                    if (openList != null) { sb.AppendLine($"</{openList}>"); openList = null; }
+                    lists.End();
 
                     int headingLevel = 0;
                     if (styleName.StartsWith("Heading", StringComparison.OrdinalIgnoreCase))
@@ -414,7 +407,7 @@ namespace WordAiAddIn
                     p = p.Next();
                 }
             }
-            if (format == "html" && openList != null) sb.AppendLine($"</{openList}>");
+            lists.End();
 
             return new ToolResult { Output = sb.ToString(), Summary = "read_blocks" };
         }
