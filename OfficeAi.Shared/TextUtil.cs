@@ -33,6 +33,11 @@ namespace OfficeAi.Shared
             return result;
         }
 
+        // PowerPoint ends a paragraph with \r; a bare \n (or \r\n) would become a soft line break (Shift+Enter),
+        // which breaks bullets. A deliberate \v (vertical tab) is kept as the soft break.
+        public static string NormalizeParagraphBreaks(string text)
+            => text?.Replace("\r\n", "\r").Replace('\n', '\r');
+
         // .NET Framework 4.8 has no String.Replace(string, string, StringComparison)
         // overload - hence the hand-rolled scan.
         public static string ReplaceAllOccurrences(string input, string find, string replace, StringComparison comparison)

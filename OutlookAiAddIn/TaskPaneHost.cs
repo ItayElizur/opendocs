@@ -29,9 +29,13 @@ namespace OutlookAiAddIn
             // Per-mailbox: one rolling chat keyed by the primary SMTP address.
             // No file-path / provisional-id / Migrate lifecycle - a mailbox has
             // a stable identity from the first call, so the id is final once set.
-            if (_chatId != null) return _chatId;
-            _chatId = "mbx-" + ChatStore.ChatIdForKey(PrimarySmtpAddress() ?? "");
-            return _chatId;
+            return _chatId ?? (_chatId = MailboxChatId());
+        }
+
+        // The main window's chat id, also read by an item window's read_main_chat.
+        internal static string MailboxChatId()
+        {
+            return "mbx-" + ChatStore.ChatIdForKey(PrimarySmtpAddress() ?? "");
         }
 
         protected override void SetEditingMode(EditingMode mode)
@@ -44,9 +48,48 @@ namespace OutlookAiAddIn
             return Globals.ThisAddIn.GetOfficeUiLanguageId();
         }
 
-        private string _smtp;
+        protected override Task<string> GetPromptContextAsync()
+        {
+            return MailboxPromptContextAsync();
+        }
 
-        private string PrimarySmtpAddress()
+        // What the model's prompt says about this mailbox: who the user is, then the work week (the same Exchange
+        // lookup find_meeting_slots uses, cached once it succeeds; a failed lookup tells the model to ask rather than
+        // assume).
+        internal static async Task<string> MailboxPromptContextAsync()
+        {
+            string identity = UserIdentity();
+            OutlookEws.WorkWeekInfo? week = await OutlookTools.ResolveWorkWeekAsync();
+            string workWeek = week.HasValue
+                ? WorkWeekPrompt.Describe(week.Value.Days, week.Value.StartHour, week.Value.EndHour)
+                : WorkWeekPrompt.Unknown();
+            return identity == null ? workWeek : identity + "\n\n" + workWeek;
+        }
+
+        // The user's display name and every account's address, primary first, so the model knows its own user's
+        // address without reading a message sent to them.
+        private static string UserIdentity()
+        {
+            try
+            {
+                Outlook.NameSpace ns = Globals.ThisAddIn.Application.Session;
+                var addresses = new List<string> { PrimarySmtpAddress() };
+                foreach (Outlook.Account account in ns.Accounts)
+                {
+                    try { addresses.Add(account.SmtpAddress); } catch { }
+                }
+                return UserIdentityPrompt.Describe(ns.CurrentUser?.Name, addresses);
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("UserIdentity", ex);
+                return null;
+            }
+        }
+
+        private static string _smtp;
+
+        private static string PrimarySmtpAddress()
         {
             if (_smtp != null) return _smtp;
             try

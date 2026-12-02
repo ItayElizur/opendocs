@@ -15,10 +15,12 @@ import {
   requestHistory,
   requestOfficeLanguage,
   requestOfficeTheme,
+  requestPromptContext,
   saveDocSettings,
   type RawSelectionPayload,
 } from './bridge'
 import { getSettings, makeTransport, setSettings } from './settings'
+import { mergeInputs } from './mergeInputs'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -33,6 +35,9 @@ export interface ConfirmRule {
   preview?: boolean
   /** Extra rows taken from the call's own arguments, for a call with no existing item (a new email, a new event). */
   fields?: (input: Record<string, unknown>) => Array<{ key: string; value: string }>
+  /** Splits one call into independent changes, each asked about on its own card (title and `fields` apply to each part).
+   * The call then runs once with only the approved parts merged back together, and the model is told what was declined. */
+  split?: (input: Record<string, unknown>) => Array<Record<string, unknown>>
 }
 
 export interface ToolDisplayInfo {
@@ -78,6 +83,22 @@ export type SelectionContext =
       folderName: string
       conversationTopic: string | null
     }
+  | { kind: 'outlookMailItem'; entryId: string; subject: string; to: string; cc: string; bcc: string; bodyPreview: string }
+  | {
+      kind: 'outlookAppointment'
+      entryId: string
+      subject: string
+      location: string
+      start: string
+      end: string
+      allDay: boolean
+      isMeeting: boolean
+      isOrganizer: boolean
+      requiredAttendees: string
+      optionalAttendees: string
+      resources: string
+      bodyPreview: string
+    }
 
 function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
   if (!raw.hasSelection) return { kind: 'none' }
@@ -93,6 +114,34 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       entireRows: raw.entireRows ?? false,
       effectiveAddress: raw.effectiveAddress ?? null,
       effectiveCellCount: raw.effectiveCellCount ?? 0,
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'mail') {
+    return {
+      kind: 'outlookMailItem',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      to: raw.to ?? '',
+      cc: raw.cc ?? '',
+      bcc: raw.bcc ?? '',
+      bodyPreview: raw.bodyPreview ?? '',
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'appointment') {
+    return {
+      kind: 'outlookAppointment',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      location: raw.location ?? '',
+      start: raw.start ?? '',
+      end: raw.end ?? '',
+      allDay: raw.allDay ?? false,
+      isMeeting: raw.isMeeting ?? false,
+      isOrganizer: raw.isOrganizer ?? true,
+      requiredAttendees: raw.requiredAttendees ?? '',
+      optionalAttendees: raw.optionalAttendees ?? '',
+      resources: raw.resources ?? '',
+      bodyPreview: raw.bodyPreview ?? '',
     }
   }
   if (raw.app === 'outlook') {
@@ -225,6 +274,34 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
         `. Their message_ids (Outlook EntryIDs) are: ${ctx.entryIds.join(', ')}.`
       )
     }
+    case 'outlookMailItem':
+      return (
+        `This chat belongs to the email the user is writing in its own Outlook window.` +
+        ` Subject: "${ctx.subject}". To: ${ctx.to || '(nobody yet)'}.` +
+        (ctx.cc ? ` Cc: ${ctx.cc}.` : '') +
+        (ctx.bcc ? ` Bcc: ${ctx.bcc}.` : '') +
+        (ctx.bodyPreview ? ` The body so far begins: "${ctx.bodyPreview}"` : ' The body is empty so far.') +
+        (ctx.entryId ? ` Its message_id (Outlook EntryID) is ${ctx.entryId}.` : '') +
+        ` get_current_item reads it in full; edit_current_body and set_current_fields change it in its window when the` +
+        ` mode allows, and otherwise you suggest the changes. Nothing is sent: the user presses Send.`
+      )
+    case 'outlookAppointment': {
+      const what = ctx.isMeeting ? 'meeting' : 'appointment'
+      return (
+        `This chat belongs to the ${what} the user has open in its own Outlook window.` +
+        ` Subject: "${ctx.subject}". ` +
+        (ctx.allDay ? `All day, from ${ctx.start} to ${ctx.end}.` : `From ${ctx.start} to ${ctx.end}.`) +
+        (ctx.location ? ` Location: ${ctx.location}.` : '') +
+        (ctx.requiredAttendees ? ` Required attendees: ${ctx.requiredAttendees}.` : '') +
+        (ctx.optionalAttendees ? ` Optional attendees: ${ctx.optionalAttendees}.` : '') +
+        (ctx.resources ? ` Rooms and resources: ${ctx.resources}.` : '') +
+        (ctx.isMeeting && !ctx.isOrganizer ? ' The user is an attendee, not the organizer, so they cannot change it.' : '') +
+        (ctx.bodyPreview ? ` Its description begins: "${ctx.bodyPreview}"` : '') +
+        (ctx.entryId ? ` Its event_id (Outlook EntryID) is ${ctx.entryId}.` : ' It is not saved yet.') +
+        ` get_current_item reads it in full; edit_current_body and set_current_fields change it in its window when the` +
+        ` mode allows, and otherwise you suggest the changes. find_meeting_slots suggests times.`
+      )
+    }
     default:
       return ''
   }
@@ -278,6 +355,9 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
       return { hasSelection: true, extent: { kind: 'cell', address: raw.address ?? '' } }
     }
     return { hasSelection: true, extent: { kind: 'range', address: raw.address ?? '', rows: raw.rows ?? 0, cols: raw.cols ?? 0 } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind) {
+    return { hasSelection: true, extent: { kind: 'outlookItem', itemKind: raw.itemKind, subject: raw.subject ?? '' } }
   }
   if (raw.app === 'outlook') {
     const count = (raw.entryIds ?? []).length
@@ -449,6 +529,8 @@ export function startAddIn(config: AddInConfig): void {
   // (see `bootstrap.ts.md`).
   let savedDocMessage = ''
   let activeDocMessage = ''
+  // Host-supplied system-prompt text (Outlook: the work week); see onPromptContextLoaded.
+  let promptContext = ''
   function beginConversation(): void {
     activeDocMessage = savedDocMessage
   }
@@ -485,6 +567,7 @@ export function startAddIn(config: AddInConfig): void {
     if (needsApproval(call.name)) {
       const rule = config.confirmActions?.find((r) => r.name === call.name && (r.when?.(call.input) ?? true))
       const lang = effectiveLang(currentLangPref)
+      if (rule?.split) return executeSplit(call, rule, lang, signal)
       const rows: Array<{ label: string; value: string }> = []
       if (rule?.preview) {
         try {
@@ -513,6 +596,27 @@ export function startAddIn(config: AddInConfig): void {
       if (!approved) return { output: DECLINED_TEXT, isError: true, summary: call.name }
     }
     return callDotNetTool(call.name, call.input)
+  }
+
+  // A rule with `split`: one card per change, one after another, then one call with only the approved changes. Denying a
+  // change leaves the others; denying all of them is the same as denying the call. The declined changes are named in the
+  // result so the model does not try them again.
+  async function executeSplit(call: AgentToolCall, rule: ConfirmRule, lang: 'en' | 'he', signal?: AbortSignal): Promise<ToolExecution> {
+    const parts = rule.split!(call.input)
+    const approved: Array<Record<string, unknown>> = []
+    const declined: string[] = []
+    for (const part of parts) {
+      const rows = (rule.fields?.(part) ?? []).filter((f) => f.value).map((f) => ({ label: ui.translate(`confirmField_${f.key}`), value: f.value }))
+      const ok = await ui.confirmAction({ title: rule.title[lang], rows, danger: rule.danger === true }, signal)
+      if (signal?.aborted) return { output: DECLINED_TEXT, isError: true, summary: call.name }
+      if (ok) approved.push(part)
+      else declined.push(rows.map((r) => r.value).join('; '))
+    }
+    if (parts.length > 0 && approved.length === 0) return { output: DECLINED_TEXT, isError: true, summary: call.name }
+    const result = await callDotNetTool(call.name, parts.length === 0 ? call.input : mergeInputs(approved))
+    return declined.length === 0
+      ? result
+      : { ...result, output: `${result.output} The user declined these changes, so they were not made. Do not retry them: ${declined.join(' | ')}.` }
   }
 
   // The plain card's argument rows: one per argument, and one per item of a list argument (e.g. Excel's
@@ -849,7 +953,7 @@ export function startAddIn(config: AddInConfig): void {
     // only changes at conversation-start boundaries - see beginConversation()
     // above - and is labeled explicitly as user-supplied so the model treats
     // it as standing instructions from the user, not as system policy.
-    systemSuffix: () => '\n\n' + todayContextLine() + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : ''),
+    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : ''),
     events: {
       onText: (text) => {
         textStreamedSinceGroup = true
@@ -948,6 +1052,11 @@ export function startAddIn(config: AddInConfig): void {
       lastKnownOfficeLanguage = officeLanguage
       if (currentLangPref === 'default') ui.setLang(officeLanguage)
     },
+    // Arrives when the host's lookup finishes (Outlook asks Exchange), possibly after the first turn; every later
+    // turn's system prompt carries it.
+    onPromptContextLoaded: (text) => {
+      promptContext = text
+    },
   })
 
   // Task 4: push the initial (scope-default, no override) tool registration
@@ -958,4 +1067,5 @@ export function startAddIn(config: AddInConfig): void {
   requestDocSettings()
   requestOfficeTheme()
   requestOfficeLanguage()
+  requestPromptContext()
 }

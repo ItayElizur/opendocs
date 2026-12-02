@@ -30,7 +30,7 @@ flat table.
 
 | Tool | Notes |
 |---|---|
-| `set_element_text` | Replaces one shape's text. `bulleted:true/false` controls real PowerPoint bullets — the model is instructed never to type a literal "•"/"-"/"*". |
+| `set_element_text` | Replaces one shape's text. `bulleted:true/false` controls real PowerPoint bullets — the model is instructed never to type a literal "•"/"-"/"*". All text writes (and `replace_text`'s `find`) convert `\n`/`\r\n` to `\r`, a real paragraph break; `\v` is kept as a soft line break. **NOT VERIFIED AGAINST LIVE POWERPOINT** (build + unit tests only). |
 | `format_element` | One kind of formatting per call (mixing groups errors): text style (bold/italic/underline/shadow/fontSize/fontName/`color`/alignment/baselineOffset), `fill` (hex or `"none"`), stroke (`strokeColor`/`strokeWidthPt` or `removeStroke`), or `opacity` (via `Fill.Transparency`). **Strikethrough deliberately not implemented** — this PIA has no `TextFrame2` member on `Shape` at all (confirmed via a `CS0234` compile failure), unlike Excel's newer text model. |
 | `set_element_transform` | One of: left/top/width/height/rotation, or `order` (z-order: `bringToFront`/`sendToBack`/`bringForward`/`sendBackward`). Changing the order shifts other shapes' `shapeIndex` on the slide — re-read before addressing another shape by index in the same run. Top-level shapes only. |
 | `delete_element` | Deletes one shape. |
@@ -49,7 +49,7 @@ flat table.
 
 | Tool | Notes |
 |---|---|
-| `edit_table` | `kind` selects the operation: `create` (native `Shapes.AddTable`, optional pre-filled `cells`, `left`/`top`/`width`/`height` default 100/100/400/200), `set_cell` (replaces one cell's text), `insert-row`/`delete-row`/`insert-col`/`delete-col` (bounds-checked — an out-of-range `index` errors specifically rather than a raw COM error; shifts later indices), or `style` (firstRow/bandRow, shading, `borderPreset`: `all` (every cell edge) / `outline` (outer perimeter only) / `none`). Row/col index 0 is just the first physical row/column, including a header row — there's no separate header concept in the index space. `create` takes `rows` and `cols`; `set_cell` takes the cell text as `paragraphs`; `style` also takes `shadingColor`, `borderColor` and `borderWidthPt`. |
+| `edit_table` | `kind` selects the operation: `create` (native `Shapes.AddTable`, optional pre-filled `cells`, `left`/`top`/`width`/`height` default 100/100/400/200), `set_cell` (replaces one cell's text), `insert-row`/`delete-row`/`insert-col`/`delete-col` (bounds-checked — an out-of-range `index` errors with the valid range rather than a raw COM error; inserts also accept `index` == count to append after the last row/column; shifts later indices), or `style` (firstRow/bandRow, shading, `borderPreset`: `all` (every cell edge) / `outline` (outer perimeter only) / `none`). Row/col index 0 is just the first physical row/column, including a header row — there's no separate header concept in the index space. `create` takes `rows` and `cols`; `set_cell` takes the cell text as `paragraphs`; `style` also takes `shadingColor`, `borderColor` and `borderWidthPt`. |
 
 **Charts**
 

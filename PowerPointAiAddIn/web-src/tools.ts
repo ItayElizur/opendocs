@@ -87,7 +87,7 @@ const MUTATION_TOOLS = [
     description:
       'Replaces the text content of one shape (0-based slideIndex, 0-based shapeIndex within that slide). ' +
       'Never type a literal bullet character ("•", "-", "*") at the start of a line - many placeholders (e.g. a "Title and Content" layout\'s body) already render their own native bullet per paragraph, so a literal one produces two bullets per line. ' +
-      'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way).',
+      'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way; use "\\v" only for a deliberate soft line break within a paragraph).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -334,7 +334,7 @@ const MUTATION_TOOLS = [
       'Creates or edits a native table. kind: ' +
       '"create" (rows, cols; optional cells = row-major array of arrays of text; optional left/top/width/height; returns its shapeIndex), ' +
       '"set_cell" (shapeIndex, 0-based row/col, paragraphs = the cell text), ' +
-      '"insert-row"/"delete-row"/"insert-col"/"delete-col" (shapeIndex, index = a 0-based EXISTING row/column; before picks the side for inserts), ' +
+      '"insert-row"/"delete-row"/"insert-col"/"delete-col" (shapeIndex, index = a 0-based existing row/column, before picks the side for inserts; inserts also accept index == count to append after the last), ' +
       '"style" (firstRow/bandRow, shadingColor for all cells, borderColor/borderWidthPt, borderPreset "all"/"outline"/"none"). ' +
       'Row 0 is simply the first physical row, even if it holds headers; firstRow only changes its look, not its index. Inserts and deletes shift later indices - re-read the table before another structural edit.',
     inputSchema: {

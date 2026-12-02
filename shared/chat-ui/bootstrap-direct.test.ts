@@ -7,11 +7,12 @@ const h = vi.hoisted(() => ({
   persisted: [] as Array<{ role: string; text: string }>,
   streams: [] as Array<{ req: any; cb: any }>,
   disabledModes: [] as string[],
+  bridge: null as any,
 }))
 
 vi.mock('../web-src/app-shell/bridge', () => ({
   callDotNetTool: (name: string, input: unknown) => new Promise((resolve) => h.toolCalls.push({ name, input, resolve })),
-  initBridge: () => {},
+  initBridge: (handlers: unknown) => { h.bridge = handlers },
   persistMessage: (role: string, text: string) => { h.persisted.push({ role, text }) },
   postCollapse: () => {},
   postMode: () => {},
@@ -22,6 +23,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   requestDocSettings: () => {},
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
+  requestPromptContext: () => {},
   requestOfficeTheme: () => {},
   saveDocSettings: () => {},
 }))
@@ -46,7 +48,7 @@ import { startAddIn } from '../web-src/app-shell/bootstrap'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-function boot() {
+function boot(extra: Record<string, unknown> = {}) {
   document.body.innerHTML = '<div id="root"></div>'
   h.toolCalls.length = 0
   h.persisted.length = 0
@@ -57,6 +59,7 @@ function boot() {
     systemPrompt: 'sys',
     starters: [],
     readOnlyTools: ['read_doc'],
+    ...extra,
   })
   const root = document.getElementById('root')!
   const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
@@ -157,6 +160,38 @@ describe('direct tool call in the app shell', () => {
   })
 })
 
+describe('an Outlook item window', () => {
+  it('tells the model about the draft the pane belongs to, even before its first save', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'mail', entryId: '',
+      subject: 'Budget for Q3', to: 'dana@example.com', cc: '', bcc: '', bodyPreview: 'Hi Dana,',
+    })
+    send('make it shorter')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('This chat belongs to the email the user is writing')
+    expect(sent).toContain('Budget for Q3')
+    expect(sent).toContain('dana@example.com')
+    expect(sent).not.toContain('message_id')
+  })
+
+  it('says when the user only attends the meeting', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'appointment', entryId: 'E1', subject: 'Sync',
+      start: '2026-12-01T10:00', end: '2026-12-01T10:30', isMeeting: true, isOrganizer: false,
+      requiredAttendees: 'Dana', optionalAttendees: 'Noa',
+    })
+    send('move it')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('Optional attendees: Noa')
+    expect(sent).toContain('cannot change it')
+    expect(sent).toContain('event_id (Outlook EntryID) is E1')
+  })
+})
+
 describe('editing modes switched off by policy.json', () => {
   beforeEach(() => { h.disabledModes = [] })
 
@@ -175,6 +210,21 @@ describe('editing modes switched off by policy.json', () => {
     send('hello')
     await flush()
     expect(h.streams[0]!.req.tools.map((t: { name: string }) => t.name)).toEqual(['read_doc'])
+  })
+
+  it('adds the host prompt context (Outlook: the work week) to the system prompt once it arrives', async () => {
+    const { send } = boot()
+    send('first')
+    await flush()
+    expect(h.streams[0]!.req.system).not.toContain('Work days')
+    h.streams[0]!.cb.onDelta('ok')
+    h.streams[0]!.cb.onDone()
+    await flush()
+
+    h.bridge.onPromptContextLoaded("Work days from the user's mailbox: Sunday, Monday.")
+    send('second')
+    await flush()
+    expect(h.streams.at(-1)!.req.system).toContain("Work days from the user's mailbox: Sunday, Monday.")
   })
 
   it('with every mode disabled, grays them all, hides the menu, says why and offers no tools', async () => {
