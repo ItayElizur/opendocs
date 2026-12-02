@@ -411,7 +411,10 @@ async function anthropicTurn(
 
 // ---- Gemini ----
 
-function geminiContents(messages: AgentMessage[]): unknown[] {
+// Google's documented bypass for calls that have no signature (history from another model, synthetic calls).
+const GEMINI_SKIP_SIGNATURE = 'skip_thought_signature_validator'
+
+export function geminiContents(messages: AgentMessage[]): unknown[] {
   return messages.map((m) => {
     if (m.role === 'user') {
       if (!m.images?.length) return { role: 'user', parts: [{ text: m.text }] }
@@ -427,7 +430,10 @@ function geminiContents(messages: AgentMessage[]): unknown[] {
       const parts: unknown[] = []
       if (m.text) parts.push({ text: m.text })
       for (const call of m.toolCalls ?? []) {
-        parts.push({ functionCall: { name: call.name, args: call.input } })
+        parts.push({
+          functionCall: { name: call.name, args: call.input },
+          thoughtSignature: call.thoughtSignature ?? GEMINI_SKIP_SIGNATURE,
+        })
       }
       // Gemini rejects model turns with empty parts lists.
       if (parts.length === 0) parts.push({ text: '(no content)' })
@@ -463,6 +469,7 @@ function emitGeminiJsonMessage(bodyText: string, cb: StreamCallbacks): void {
         parts?: Array<{
           text?: string
           functionCall?: { name?: string; args?: Record<string, unknown> }
+          thoughtSignature?: string
         }>
       }
       finishReason?: string
@@ -492,6 +499,7 @@ function emitGeminiJsonMessage(bodyText: string, cb: StreamCallbacks): void {
           id: randomId(),
           name: part.functionCall.name,
           input: part.functionCall.args ?? {},
+          thoughtSignature: part.thoughtSignature,
         })
       }
     }
@@ -596,6 +604,7 @@ async function geminiTurn(
           parts?: Array<{
             text?: string
             functionCall?: { name?: string; args?: Record<string, unknown> }
+            thoughtSignature?: string
           }>
         }
         finishReason?: string
@@ -623,6 +632,7 @@ async function geminiTurn(
           id: randomId(),
           name: part.functionCall.name,
           input: part.functionCall.args ?? {},
+          thoughtSignature: part.thoughtSignature,
         })
       }
     }

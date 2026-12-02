@@ -14,6 +14,8 @@ export interface AgentToolCall {
   inputError?: string | undefined
   /** The argument stream was cut off by the token limit (stop_reason max_tokens); the loop asks the model to split the call instead of "fixing JSON" */
   truncated?: boolean | undefined
+  /** Gemini 3 returns this on the function call part and requires it back unchanged on that call in the history */
+  thoughtSignature?: string | undefined
 }
 
 export interface AgentToolResult {
