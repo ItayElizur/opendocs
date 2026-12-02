@@ -259,11 +259,10 @@ namespace WordAiAddIn
                 // text previously produced one paragraph with literal line
                 // breaks, mangling the model's own formatting intent.
                 string[] lines = text.Split('\n');
+                bool openBefore = StartsParagraph(at);
                 foreach (string line in lines)
                 {
-                    at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-                    at.InsertParagraphAfter();
-                    at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+                    NewParagraphAt(at, ref openBefore);
                     at.Text = line.TrimEnd('\r');
                     ApplyAutoDirection(at);
                 }
@@ -445,12 +444,24 @@ namespace WordAiAddIn
 
             if (hasHtml)
             {
+                // The document's last paragraph mark cannot be deleted, so when the range reaches the end
+                // the emptied last paragraph stays: insert before it, then merge it away.
+                bool toEnd = endIndex == paragraphs.Count - 1;
+                if (toEnd) range.End -= 1;
                 range.Delete();
-                InsertHtmlFragment(range, htmlEl.GetString());
+                InsertHtmlFragment(range, htmlEl.GetString(), toEnd);
+                if (toEnd)
+                {
+                    Word.Range last = doc.Paragraphs.Last.Range;
+                    if (last.Text == "\r" && last.Start > 0) doc.Range(last.Start - 1, last.Start).Delete();
+                }
                 return new ToolResult { Output = $"Replaced paragraphs {startIndex}-{endIndex} with HTML fragment.", Mutated = true, Summary = "replace_blocks" };
             }
 
             string text = textEl.GetString() ?? "";
+            // Keep the last paragraph's mark unless the new text brings its own line break or deletes the
+            // range, so the replacement does not merge into the next paragraph.
+            if (text.Length > 0 && !text.EndsWith("\n") && !text.EndsWith("\r")) range.End -= 1;
             range.Text = text;
 
             string preservedNote = "";

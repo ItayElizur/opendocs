@@ -173,14 +173,33 @@ namespace WordAiAddIn
             range.ListFormat.ListLevelNumber = item.Depth;
         }
 
-        // Inserts a validated HTML fragment (see ParseHtmlFragment) starting at `at`.
-        // Each block element becomes its own new paragraph (same InsertParagraphAfter
-        // idiom InsertContent uses) - the paragraph `at` points into is never merged
-        // into, only new paragraphs after it are created.
-        private static void InsertHtmlFragment(Word.Range at, string html)
+        // Opens the next new empty paragraph at `cursor` and leaves it collapsed inside it. The first one goes
+        // BEFORE the paragraph `cursor` sits at the start of (InsertParagraphAfter there put the text into that
+        // paragraph and left an empty one behind); later ones split after the text just written.
+        private static void NewParagraphAt(Word.Range cursor, ref bool openBefore)
+        {
+            if (openBefore)
+            {
+                cursor.InsertParagraphBefore();
+                cursor.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+                openBefore = false;
+                return;
+            }
+            cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+            cursor.InsertParagraphAfter();
+            cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+        }
+
+        // At the end of the document there is no paragraph after `at` to go before, so new paragraphs append.
+        private static bool StartsParagraph(Word.Range at) => at.Start < at.Document.Content.End - 1;
+
+        // Inserts a validated HTML fragment (see ParseHtmlFragment) as new paragraphs at `at`. `insertBeforeAt`
+        // forces the first one before the paragraph `at` is in (replace_blocks at the end of the document).
+        private static void InsertHtmlFragment(Word.Range at, string html, bool insertBeforeAt = false)
         {
             System.Xml.Linq.XElement root = ParseHtmlFragment(html);
             Word.Range cursor = at;
+            bool openBefore = insertBeforeAt || StartsParagraph(at);
             foreach (System.Xml.Linq.XElement block in root.Elements())
             {
                 string tag = block.Name.LocalName.ToLowerInvariant();
@@ -188,9 +207,7 @@ namespace WordAiAddIn
                 {
                     foreach (HtmlListItem item in HtmlLists.Flatten(block))
                     {
-                        cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-                        cursor.InsertParagraphAfter();
-                        cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+                        NewParagraphAt(cursor, ref openBefore);
                         Word.Paragraph para = cursor.Paragraphs[1];
                         WriteInlineNodes(cursor, item.Inline, false, false, false);
                         ApplyHtmlListItem(para.Range, item);
@@ -199,9 +216,7 @@ namespace WordAiAddIn
                 }
                 else
                 {
-                    cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-                    cursor.InsertParagraphAfter();
-                    cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+                    NewParagraphAt(cursor, ref openBefore);
                     Word.Paragraph para = cursor.Paragraphs[1];
                     WriteInlineNodes(cursor, block.Nodes(), false, false, false);
                     // A new paragraph inherits the previous list item's list; a heading/paragraph is not a list item.
