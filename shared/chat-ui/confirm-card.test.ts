@@ -68,7 +68,6 @@ function boot(approvals: Record<string, string[]> = POLICY) {
     tools: ['get_email', 'delete_email', 'move_email', 'send_email', 'set_current_fields'].map((name) => ({ name, description: name, inputSchema: schema })) as any,
     toolDisplay: { get_email: display('get'), delete_email: display('delete'), move_email: display('move'), send_email: display('send'), set_current_fields: display('fields') },
     systemPrompt: 'sys',
-    skillId: 'test',
     starters: [],
     readOnlyTools: ['get_email'],
     confirmActions: [...rules, ...OUTLOOK_CONFIRM_ACTIONS.filter((r) => r.name === 'set_current_fields')],
