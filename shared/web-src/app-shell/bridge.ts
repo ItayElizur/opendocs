@@ -51,6 +51,8 @@ export interface RawSelectionPayload {
   // address it with replace_blocks.
   startBlockIndex?: number
   endBlockIndex?: number
+  // Word: "3 bullet L1, 4 number L2" for the list paragraphs in a small selection.
+  listItems?: string | null
   // Word: set when the selection is a table/chart/SmartArt object rather than
   // plain text - the 0-based index read_object (kind table/chart/smartart) would
   // use to address it.

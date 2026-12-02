@@ -56,6 +56,7 @@ export type SelectionContext =
       fullText: string
       startBlockIndex: number
       endBlockIndex: number
+      listItems: string | null
       objectKind: 'table' | 'chart' | 'smartart' | null
       objectIndex: number
     }
@@ -181,6 +182,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
     fullText: raw.fullText ?? '',
     startBlockIndex: raw.startBlockIndex ?? -1,
     endBlockIndex: raw.endBlockIndex ?? -1,
+    listItems: raw.listItems ?? null,
     objectKind: raw.objectKind ?? null,
     objectIndex: raw.objectIndex ?? -1,
   }
@@ -211,6 +213,9 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
       if (ctx.startBlockIndex < 0) return `Content selected by the user:\n${ctx.fullText}`
       return (
         `The user has selected paragraphs [${ctx.startBlockIndex}-${ctx.endBlockIndex}] (0-based, inclusive):\n${ctx.fullText}\n` +
+        (ctx.listItems
+          ? `List paragraphs in the selection (index, kind, level): ${ctx.listItems}. Use read_blocks with format:"html" to see the nesting.\n`
+          : '') +
         `To replace or transform this selection in place, use replace_blocks with startIndex:${ctx.startBlockIndex}, endIndex:${ctx.endBlockIndex} rather than insert_content.`
       )
     case 'range': {
