@@ -182,6 +182,9 @@ namespace WordAiAddIn
             {
                 cursor.InsertParagraphBefore();
                 cursor.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+                // The new paragraph copies the one it went before: a heading must not turn body text or list items
+                // into headings. A heading tag sets its own style afterwards.
+                cursor.set_Style(Word.WdBuiltinStyle.wdStyleNormal);
                 openBefore = false;
                 return;
             }
