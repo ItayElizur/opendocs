@@ -193,16 +193,13 @@ namespace WordAiAddIn
             cursor.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
         }
 
-        // At the end of the document there is no paragraph after `at` to go before, so new paragraphs append.
-        private static bool StartsParagraph(Word.Range at) => at.Start < at.Document.Content.End - 1;
-
-        // Inserts a validated HTML fragment (see ParseHtmlFragment) as new paragraphs at `at`. `insertBeforeAt`
-        // forces the first one before the paragraph `at` is in (replace_blocks at the end of the document).
-        private static void InsertHtmlFragment(Word.Range at, string html, bool insertBeforeAt = false)
+        // Inserts a validated HTML fragment (see ParseHtmlFragment) as new paragraphs at `at`. `openBefore` is true when
+        // `at` is the start of a paragraph the first new one goes before, false to append after the last paragraph.
+        // The caller knows which: a position cannot tell "start of an empty last paragraph" from "end of the document".
+        private static void InsertHtmlFragment(Word.Range at, string html, bool openBefore)
         {
             System.Xml.Linq.XElement root = ParseHtmlFragment(html);
             Word.Range cursor = at;
-            bool openBefore = insertBeforeAt || StartsParagraph(at);
             foreach (System.Xml.Linq.XElement block in root.Elements())
             {
                 string tag = block.Name.LocalName.ToLowerInvariant();

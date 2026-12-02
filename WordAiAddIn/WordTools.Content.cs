@@ -246,10 +246,14 @@ namespace WordAiAddIn
                 at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
             }
 
+            // After the last paragraph (or no anchor) the text appends; anywhere else it goes before the next paragraph,
+            // even when that one is an empty last paragraph.
+            bool openBefore = afterBlockIndex.HasValue && afterBlockIndex.Value < paragraphsBefore - 1;
+
             string reportedText;
             if (hasHtml)
             {
-                InsertHtmlFragment(at, htmlEl.GetString());
+                InsertHtmlFragment(at, htmlEl.GetString(), openBefore);
                 reportedText = "(HTML fragment)";
             }
             else
@@ -259,7 +263,6 @@ namespace WordAiAddIn
                 // text previously produced one paragraph with literal line
                 // breaks, mangling the model's own formatting intent.
                 string[] lines = text.Split('\n');
-                bool openBefore = StartsParagraph(at);
                 foreach (string line in lines)
                 {
                     NewParagraphAt(at, ref openBefore);
@@ -448,8 +451,11 @@ namespace WordAiAddIn
                 // the emptied last paragraph stays: insert before it, then merge it away.
                 bool toEnd = endIndex == paragraphs.Count - 1;
                 if (toEnd) range.End -= 1;
+                // With Track Changes on the deleted text stays and Word leaves the range after it: insert at the
+                // start instead, so the new paragraphs come before the struck-through old ones, not inside them.
+                int start = range.Start;
                 range.Delete();
-                InsertHtmlFragment(range, htmlEl.GetString(), toEnd);
+                InsertHtmlFragment(doc.Range(start, start), htmlEl.GetString(), true);
                 if (toEnd)
                 {
                     Word.Range last = doc.Paragraphs.Last.Range;
