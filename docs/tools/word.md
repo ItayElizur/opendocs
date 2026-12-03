@@ -47,7 +47,7 @@ the COM level in a separate Word instance, not re-run through the add-in.
 
 ## `apply_commands` command kinds (15)
 
-8 core kinds, 2 additional kinds (`copyBlocks`, `copyFormat`), and 5 shorthand aliases
+9 core kinds (including `setListLevel`), 2 additional kinds (`copyBlocks`, `copyFormat`), and 5 shorthand aliases
 (`set_bold`, `set_italic`, `set_heading`, `find_replace`, `set_bullet`) — all cross-checked
 exhaustively against `WORD_COMMAND_SCHEMAS` in `tools.ts` (a structural per-kind schema;
 no bare `{:'object'}` items left).
@@ -66,6 +66,7 @@ no bare `{:'object'}` items left).
 | `set_bold` / `set_italic` | Alias for `updateTextStyle`'s bold/italic fields, addressed by paragraph-index range rather than a `Target`. |
 | `set_heading` | Alias for setting a heading level. |
 | `find_replace` | Alias for replacing all text. Loops and counts replacements accurately. |
+| `setListLevel` | Moves list items to another list level like Tab / Shift+Tab: `target` plus exactly one of `level` (1-9) or `delta` (+1 / -1), using `ListFormat.ListIndent` / `ListOutdent` one level at a time. The report counts moved, already-at-level, could-not-reach and skipped non-list paragraphs; a list whose template has one level (Word's default bullet) does not move, because `ListIndent` leaves it at level 1. Verified in a hidden Word with the same COM calls on a nine-level list (level 1 to 2 and back); not through the add-in's own call path. |
 | `set_bullet` | Alias turning bullets on/off in one command (`value:true/false`, default true), matching the `set_bold`/`set_italic`/`set_heading` shape — shorthand for `createParagraphBullets`/`deleteParagraphBullets`. |
 
 A malformed command fails only itself (per-command try/catch) and the batch result is a

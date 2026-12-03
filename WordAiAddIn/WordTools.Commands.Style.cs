@@ -370,6 +370,42 @@ namespace WordAiAddIn
             return $"deleteParagraphBullets: {removed} removed, {skippedNonList} non-list paragraph(s) skipped.";
         }
 
+        // Tab / Shift+Tab on list items: moves each matched list paragraph to `level` (1-9) or by `delta` levels, one
+        // ListIndent/ListOutdent at a time, and reports how many moved. A list whose template has a single level (Word's
+        // default bullet) does not move: ListIndent leaves it at level 1, so that is counted, not claimed as done.
+        private static string SetListLevel(JsonElement cmd)
+        {
+            var matches = ResolveTargetParagraphs(cmd.GetProperty("target"));
+            if (matches.Count == 0)
+            {
+                throw new InvalidOperationException("setListLevel: no paragraphs matched target.");
+            }
+            bool hasLevel = cmd.TryGetProperty("level", out var levelEl) && levelEl.ValueKind == JsonValueKind.Number;
+            bool hasDelta = cmd.TryGetProperty("delta", out var deltaEl) && deltaEl.ValueKind == JsonValueKind.Number;
+            if (hasLevel == hasDelta)
+            {
+                throw new ArgumentException("setListLevel: pass exactly one of level (1-9) or delta (for example 1 or -1).");
+            }
+            int moved = 0, unchanged = 0, stuck = 0, skippedNonList = 0;
+            foreach (var (_, p) in matches)
+            {
+                if (p.Range.ListFormat.ListType == Word.WdListType.wdListNoNumbering) { skippedNonList++; continue; }
+                int current = p.Range.ListFormat.ListLevelNumber;
+                int wanted = Math.Max(1, Math.Min(HtmlLists.MaxDepth, hasLevel ? levelEl.GetInt32() : current + deltaEl.GetInt32()));
+                for (int step = 0; step < HtmlLists.MaxDepth && p.Range.ListFormat.ListLevelNumber != wanted; step++)
+                {
+                    int before = p.Range.ListFormat.ListLevelNumber;
+                    if (wanted > before) p.Range.ListFormat.ListIndent(); else p.Range.ListFormat.ListOutdent();
+                    if (p.Range.ListFormat.ListLevelNumber == before) break; // no further level to go to
+                }
+                int reached = p.Range.ListFormat.ListLevelNumber;
+                if (reached != wanted) stuck++;
+                else if (reached == current) unchanged++;
+                else moved++;
+            }
+            return $"setListLevel: {moved} moved, {unchanged} already at that level, {stuck} could not reach it (the list has fewer levels), {skippedNonList} non-list paragraph(s) skipped.";
+        }
+
     }
 }
 

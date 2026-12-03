@@ -227,7 +227,8 @@ namespace WordAiAddIn
         // Opens the next new empty paragraph at `cursor` and leaves it collapsed inside it. The first one goes
         // BEFORE the paragraph `cursor` sits at the start of (InsertParagraphAfter there put the text into that
         // paragraph and left an empty one behind); later ones split after the text just written.
-        private static void NewParagraphAt(Word.Range cursor, ref bool openBefore)
+        // `continueList`: plain text typed after a list item continues that list (as Enter does); html tags decide for themselves.
+        private static void NewParagraphAt(Word.Range cursor, ref bool openBefore, bool continueList)
         {
             if (openBefore)
             {
@@ -238,10 +239,22 @@ namespace WordAiAddIn
                 // a heading is followed by Normal); at the start of the document there is none, so Normal. A heading tag
                 // sets its own style afterwards.
                 Word.Paragraph previous = cursor.Paragraphs[1].Previous();
-                object style = previous != null
-                    ? ((Word.Style)previous.get_Style()).get_NextParagraphStyle()
-                    : (object)Word.WdBuiltinStyle.wdStyleNormal;
+                Word.ListFormat previousList = previous == null ? null : previous.Range.ListFormat;
+                bool afterListItem = previousList != null && previousList.ListType != Word.WdListType.wdListNoNumbering;
+                // After a list item the "next style" is List Paragraph, and a style set by hand survives RemoveNumbers (an
+                // indented paragraph without a bullet), so use Normal; a list item gets List Paragraph when its list is applied.
+                object style = previous == null || afterListItem
+                    ? (object)Word.WdBuiltinStyle.wdStyleNormal
+                    : ((Word.Style)previous.get_Style()).get_NextParagraphStyle();
                 cursor.set_Style(style);
+                if (afterListItem && continueList && previousList.ListTemplate != null)
+                {
+                    object cont = true;
+                    object applyTo = Word.WdListApplyTo.wdListApplyToSelection;
+                    object behavior = Word.WdDefaultListBehavior.wdWord10ListBehavior;
+                    cursor.ListFormat.ApplyListTemplate(previousList.ListTemplate, ref cont, ref applyTo, ref behavior);
+                    cursor.ListFormat.ListLevelNumber = previousList.ListLevelNumber;
+                }
                 openBefore = false;
                 return;
             }
@@ -264,7 +277,7 @@ namespace WordAiAddIn
                 {
                     foreach (HtmlListItem item in HtmlLists.Flatten(block))
                     {
-                        NewParagraphAt(cursor, ref openBefore);
+                        NewParagraphAt(cursor, ref openBefore, false);
                         Word.Paragraph para = cursor.Paragraphs[1];
                         WriteInlineNodes(cursor, item.Inline, false, false, false);
                         ApplyHtmlListItem(para.Range, item);
@@ -273,7 +286,7 @@ namespace WordAiAddIn
                 }
                 else
                 {
-                    NewParagraphAt(cursor, ref openBefore);
+                    NewParagraphAt(cursor, ref openBefore, false);
                     Word.Paragraph para = cursor.Paragraphs[1];
                     WriteInlineNodes(cursor, block.Nodes(), false, false, false);
                     // A new paragraph inherits the previous list item's list; a heading/paragraph is not a list item.

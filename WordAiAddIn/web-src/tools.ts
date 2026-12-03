@@ -205,6 +205,20 @@ const WORD_COMMAND_SCHEMAS = [
   },
   {
     type: 'object',
+    description:
+      'Moves list items to another list level, like Tab (deeper) and Shift+Tab (shallower): pass either level (1-9, absolute) or delta (for example 1 or -1). ' +
+      'Typical use: insert_content text after an item (it continues the list at the same level), then setListLevel with delta 1 on the new paragraph to make it a sub-bullet. ' +
+      'Non-list paragraphs are skipped. A list that has only one level (Word default bullet) cannot change level; the result counts those as "could not reach it".',
+    properties: {
+      kind: { const: 'setListLevel' },
+      target: TARGET_SCHEMA,
+      level: { type: 'number', description: '1-9. Absolute list level. Pass this or delta, not both.' },
+      delta: { type: 'number', description: 'Levels to move: 1 = one level deeper, -1 = one level shallower. Pass this or level, not both.' },
+    },
+    required: ['kind', 'target'],
+  },
+  {
+    type: 'object',
     properties: {
       kind: { const: 'updateImageProperties' },
       imageIndex: { type: 'number', description: '0-based index into the document\'s inline images' },
@@ -263,7 +277,7 @@ export const ALL_WORD_TOOLS = [
         'Inserts content into the active Word document. Supply exactly one of text (plain; newlines create separate paragraphs) ' +
         'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes). Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
         'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). ' +
-        'Like typing in Word, text inserted right after a list item continues that list (another bullet or number). ' +
+        'Like typing in Word, text inserted right after a list item continues that list (another bullet or number) at the same level; to make it a sub-bullet, follow with apply_commands setListLevel (delta 1). ' +
         'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item. ' +
         'A paragraph inserted in the middle of the document takes the style Word gives after the previous paragraph (Body Text stays Body Text, a heading is followed by Normal). ' +
         'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',

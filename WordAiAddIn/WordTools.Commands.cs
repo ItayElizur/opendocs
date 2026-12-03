@@ -28,6 +28,7 @@ namespace WordAiAddIn
             ["createParagraphBullets"] = new[] { "target" },
             ["set_bullet"] = new[] { "target" },   // alias - see the switch case
             ["deleteParagraphBullets"] = new[] { "target" },
+            ["setListLevel"] = new[] { "target" },
             ["updateImageProperties"] = new[] { "imageIndex", "properties", "fields" },
             ["insertToc"] = new[] { "afterBlockIndex" },
             ["copyBlocks"] = new[] { "target", "afterBlockIndex" },
@@ -53,7 +54,7 @@ namespace WordAiAddIn
         {
             "set_bold", "set_italic", "set_heading", "set_bullet", "find_replace",
             "updateTextStyle", "updateParagraphStyle", "deleteBlocks", "moveBlocks",
-            "createParagraphBullets", "deleteParagraphBullets", "updateImageProperties", "insertToc",
+            "createParagraphBullets", "deleteParagraphBullets", "setListLevel", "updateImageProperties", "insertToc",
             "copyBlocks", "copyFormat",
         };
 
@@ -118,6 +119,13 @@ namespace WordAiAddIn
                             string report = DeleteParagraphBullets(cmd);
                             lines.AppendLine($"[{commandIndex}] {report}");
                             if (report.StartsWith("deleteParagraphBullets: 0 removed")) { /* nothing changed */ } else anyMutated = true;
+                            break;
+                        }
+                        case "setListLevel":
+                        {
+                            string report = SetListLevel(cmd);
+                            lines.AppendLine($"[{commandIndex}] {report}");
+                            if (!report.StartsWith("setListLevel: 0 moved")) anyMutated = true;
                             break;
                         }
                         // Accepted alias for createParagraphBullets/deleteParagraphBullets -

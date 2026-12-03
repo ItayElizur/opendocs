@@ -265,7 +265,7 @@ namespace WordAiAddIn
                 string[] lines = text.Split('\n');
                 foreach (string line in lines)
                 {
-                    NewParagraphAt(at, ref openBefore);
+                    NewParagraphAt(at, ref openBefore, true);
                     at.Text = line.TrimEnd('\r');
                     ApplyAutoDirection(at);
                 }
