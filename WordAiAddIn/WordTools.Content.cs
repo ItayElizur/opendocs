@@ -253,7 +253,7 @@ namespace WordAiAddIn
             string reportedText;
             if (hasHtml)
             {
-                InsertHtmlFragment(at, htmlEl.GetString(), openBefore);
+                InsertHtmlFragment(at, ParseHtmlFragment(htmlEl.GetString()), openBefore);
                 reportedText = "(HTML fragment)";
             }
             else
@@ -279,7 +279,7 @@ namespace WordAiAddIn
 
             return new ToolResult
             {
-                Output = $"Inserted paragraphs [{firstInserted}-{lastInserted}]: {reportedText}",
+                Output = $"Inserted paragraphs [{firstInserted}-{lastInserted}]: {reportedText}" + ReportNewParagraphs(ActiveDoc, firstInserted, insertedCount),
                 Mutated = true,
                 Summary = "insert_content",
             };
@@ -444,9 +444,12 @@ namespace WordAiAddIn
             string capturedStyle = (preserveFormatting && !hasHtml) ? paragraphs[startIndex + 1].Range.get_Style().NameLocal : null;
 
             Word.Range range = doc.Range(paragraphs[startIndex + 1].Range.Start, paragraphs[endIndex + 1].Range.End);
+            int countBefore = paragraphs.Count;
 
             if (hasHtml)
             {
+                // Parse and validate before the delete: a malformed fragment must not cost the user the paragraphs.
+                System.Xml.Linq.XElement root = ParseHtmlFragment(htmlEl.GetString());
                 // The document's last paragraph mark cannot be deleted, so when the range reaches the end
                 // the emptied last paragraph stays: insert before it, then merge it away.
                 bool toEnd = endIndex == paragraphs.Count - 1;
@@ -455,13 +458,18 @@ namespace WordAiAddIn
                 // start instead, so the new paragraphs come before the struck-through old ones, not inside them.
                 int start = range.Start;
                 range.Delete();
-                InsertHtmlFragment(doc.Range(start, start), htmlEl.GetString(), true);
+                InsertHtmlFragment(doc.Range(start, start), root, true);
                 if (toEnd)
                 {
                     Word.Range last = doc.Paragraphs.Last.Range;
                     if (last.Text == "\r" && last.Start > 0) doc.Range(last.Start - 1, last.Start).Delete();
                 }
-                return new ToolResult { Output = $"Replaced paragraphs {startIndex}-{endIndex} with HTML fragment.", Mutated = true, Summary = "replace_blocks" };
+                return new ToolResult
+                {
+                    Output = $"Replaced paragraphs {startIndex}-{endIndex} with HTML fragment." + ReportAfterReplace(doc, startIndex, endIndex, countBefore),
+                    Mutated = true,
+                    Summary = "replace_blocks",
+                };
             }
 
             string text = textEl.GetString() ?? "";
@@ -490,7 +498,20 @@ namespace WordAiAddIn
 
             ApplyAutoDirection(range);
 
-            return new ToolResult { Output = $"Replaced paragraphs {startIndex}-{endIndex} with: {text}{preservedNote}", Mutated = true, Summary = "replace_blocks" };
+            return new ToolResult
+            {
+                Output = $"Replaced paragraphs {startIndex}-{endIndex} with: {text}{preservedNote}" + ReportAfterReplace(doc, startIndex, endIndex, countBefore),
+                Mutated = true,
+                Summary = "replace_blocks",
+            };
+        }
+
+        // The replacement paragraphs start at startIndex. Their count is what the document gained over what the replaced
+        // range lost; with Track Changes on the old paragraphs stay (struck through), so only the gain counts.
+        private static string ReportAfterReplace(Word.Document doc, int startIndex, int endIndex, int countBefore)
+        {
+            int removed = doc.TrackRevisions ? 0 : endIndex - startIndex + 1;
+            return ReportNewParagraphs(doc, startIndex, doc.Paragraphs.Count - (countBefore - removed));
         }
 
     }

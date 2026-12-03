@@ -79,16 +79,13 @@ namespace WordAiAddIn
             string listItems = null;
             if (hasSelection)
             {
-                Word.Paragraphs paragraphs = selection.Document.Paragraphs;
-                int count = paragraphs.Count;
-                for (int i = 0; i < count; i++)
-                {
-                    Word.Range r = paragraphs[i + 1].Range;
-                    if (startBlockIndex == -1 && selection.Start < r.End) startBlockIndex = i;
-                    if (selection.End <= r.End) { endBlockIndex = i; break; }
-                }
-                if (startBlockIndex == -1) startBlockIndex = count - 1;
-                if (endBlockIndex == -1) endBlockIndex = count - 1;
+                // Counted in one call: Paragraphs[i] is not a direct lookup (it re-walks the document from its start), so
+                // looping over it cost O(n squared) on every selection change. Same answer as that loop (checked on every
+                // start/end pair of a small document). See TaskPaneHost.cs.md.
+                Word.Paragraphs selected = selection.Range.Paragraphs;
+                int firstStart = selected.First.Range.Start;
+                startBlockIndex = firstStart == 0 ? 0 : selection.Document.Range(0, firstStart).Paragraphs.Count;
+                endBlockIndex = startBlockIndex + selected.Count - 1;
                 listItems = DescribeListItems(selection, startBlockIndex, endBlockIndex);
             }
 

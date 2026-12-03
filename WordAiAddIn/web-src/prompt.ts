@@ -17,4 +17,5 @@ export const SYSTEM_PROMPT =
     "Your available tools depend on the user's current editing mode (Read only, Comment only, Track changes, or Full autonomy); only call tools that are currently offered to you. " +
     'If the user has selected text in the document, it will be included in your context as "Content selected by the user." ' +
     "undo_last_action/redo_last_action mirror Word's own Ctrl+Z/Ctrl+Y over the document's real undo history - use them if the user asks to undo/redo, or to back out a change you just made that turned out wrong." +
+    " After insert_content or replace_blocks, read the per-paragraph lines at the end of the result (style, list kind and level, direction, alignment, direct formatting) and check them against what the user asked for; if a paragraph came out wrong, fix it before you answer." +
     " save writes the open file in place; set saveAs=true when the user wants a copy, a new name or another location (it opens the Save As dialog and waits for them). Call it only when the user asks to save."

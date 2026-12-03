@@ -264,7 +264,9 @@ export const ALL_WORD_TOOLS = [
         'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes). Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
         'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). ' +
         'Like typing in Word, text inserted right after a list item continues that list (another bullet or number). ' +
-        'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item.',
+        'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item. ' +
+        'A paragraph inserted in the middle of the document takes the style Word gives after the previous paragraph (Body Text stays Body Text, a heading is followed by Normal). ' +
+        'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -370,7 +372,9 @@ export const ALL_WORD_TOOLS = [
       description:
         'Replaces paragraphs [startIndex, endIndex] (0-based, inclusive) with new content. Supply exactly one of text or html (same restricted subset as insert_content). ' +
         'Empty text deletes the range. preserveFormatting (default true) reapplies the first replaced paragraph\'s style (e.g. Heading 2) to the result - ' +
-        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style).',
+        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style). ' +
+        'The html is checked before anything is deleted, so a malformed fragment changes nothing. ' +
+        'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {
         type: 'object',
         properties: {

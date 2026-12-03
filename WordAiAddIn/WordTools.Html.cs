@@ -162,6 +162,51 @@ namespace WordAiAddIn
                 (lf.ListTemplate != null && lf.ListTemplate.ListLevels[lf.ListLevelNumber].NumberStyle == Word.WdListNumberStyle.wdListNumberStyleBullet);
         }
 
+        private const int MaxDescribedParagraphs = 20;
+        private const int WordUndefined = 9999999; // Word's "mixed" value for a numeric Font property
+
+        // What a write tool created, one line per paragraph from `first` (style, list, direction, alignment, formatting that
+        // differs from the style), so the model can check it against what it asked for. See ParagraphReport.
+        private static string DescribeParagraphs(Word.Document doc, int first, int count)
+        {
+            if (count <= 0) return "";
+            var lines = new List<string>();
+            Word.Paragraph p = doc.Paragraphs[first + 1];
+            for (int i = 0; i < Math.Min(count, MaxDescribedParagraphs) && p != null; i++, p = p.Next())
+            {
+                Word.Range r = p.Range;
+                Word.Style style = (Word.Style)r.get_Style();
+                string list = r.ListFormat.ListType == Word.WdListType.wdListNoNumbering ? null
+                    : (IsBulletItem(r) ? "bullet" : "number") + " L" + r.ListFormat.ListLevelNumber;
+                string align = p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphLeft ? null
+                    : p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphCenter ? "centered"
+                    : p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphRight ? "right-aligned" : "justified";
+                var direct = new List<string>();
+                bool mixed = false;
+                Word.Font f = r.Font, sf = style.Font;
+                string name = f.Name;
+                if (string.IsNullOrEmpty(name)) mixed = true; else if (name != sf.Name) direct.Add(name);
+                float size = f.Size;
+                if (size >= WordUndefined) mixed = true; else if (size != sf.Size) direct.Add(size.ToString("0.##"));
+                int underline = f.Underline == Word.WdUnderline.wdUnderlineNone ? 0 : (int)f.Underline == WordUndefined ? WordUndefined : 1;
+                AddEmphasis(direct, ref mixed, "bold", (int)f.Bold, (int)sf.Bold);
+                AddEmphasis(direct, ref mixed, "italic", (int)f.Italic, (int)sf.Italic);
+                AddEmphasis(direct, ref mixed, "underline", underline, sf.Underline == Word.WdUnderline.wdUnderlineNone ? 0 : 1);
+                lines.Add(ParagraphReport.Line(first + i, style.NameLocal, list, p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl, align, direct, mixed));
+            }
+            return ParagraphReport.Join(lines, count, MaxDescribedParagraphs);
+        }
+
+        private static void AddEmphasis(List<string> direct, ref bool mixed, string label, int value, int styleValue)
+        {
+            if (value >= WordUndefined) mixed = true;
+            else if ((value != 0) != (styleValue != 0)) direct.Add(label);
+        }
+
+        // Appended to a write tool's result: the new paragraphs and how they came out.
+        private static string ReportNewParagraphs(Word.Document doc, int first, int count) =>
+            count <= 0 ? "" : "\nFormat of the new paragraphs (index: style, list, direction, alignment, direct formatting):\n" + DescribeParagraphs(doc, first, count);
+
         // A new top-level list must not continue the previous list's numbering; every other
         // item continues it, so 1. / a. / 2. numbers across an inner list.
         private static void ApplyHtmlListItem(Word.Range range, HtmlListItem item)
@@ -182,9 +227,15 @@ namespace WordAiAddIn
             {
                 cursor.InsertParagraphBefore();
                 cursor.Collapse(Word.WdCollapseDirection.wdCollapseStart);
-                // The new paragraph copies the one it went before: a heading must not turn body text or list items
-                // into headings. A heading tag sets its own style afterwards.
-                cursor.set_Style(Word.WdBuiltinStyle.wdStyleNormal);
+                // The new paragraph copied the paragraph it went before, which could turn body text or list items into
+                // headings. Give it the style Word's Enter gives after the PREVIOUS paragraph (Body Text stays Body Text,
+                // a heading is followed by Normal); at the start of the document there is none, so Normal. A heading tag
+                // sets its own style afterwards.
+                Word.Paragraph previous = cursor.Paragraphs[1].Previous();
+                object style = previous != null
+                    ? ((Word.Style)previous.Range.get_Style()).get_NextParagraphStyle()
+                    : (object)Word.WdBuiltinStyle.wdStyleNormal;
+                cursor.set_Style(style);
                 openBefore = false;
                 return;
             }
@@ -196,9 +247,9 @@ namespace WordAiAddIn
         // Inserts a validated HTML fragment (see ParseHtmlFragment) as new paragraphs at `at`. `openBefore` is true when
         // `at` is the start of a paragraph the first new one goes before, false to append after the last paragraph.
         // The caller knows which: a position cannot tell "start of an empty last paragraph" from "end of the document".
-        private static void InsertHtmlFragment(Word.Range at, string html, bool openBefore)
+        // `root` comes from ParseHtmlFragment, which callers run BEFORE any write (replace_blocks deletes first).
+        private static void InsertHtmlFragment(Word.Range at, System.Xml.Linq.XElement root, bool openBefore)
         {
-            System.Xml.Linq.XElement root = ParseHtmlFragment(html);
             Word.Range cursor = at;
             foreach (System.Xml.Linq.XElement block in root.Elements())
             {
