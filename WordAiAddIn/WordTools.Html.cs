@@ -162,20 +162,22 @@ namespace WordAiAddIn
                 (lf.ListTemplate != null && lf.ListTemplate.ListLevels[lf.ListLevelNumber].NumberStyle == Word.WdListNumberStyle.wdListNumberStyleBullet);
         }
 
-        private const int MaxDescribedParagraphs = 20;
+        private const int MaxDescribedParagraphs = 50;
         private const int WordUndefined = 9999999; // Word's "mixed" value for a numeric Font property
 
-        // What a write tool created, one line per paragraph from `first` (style, list, direction, alignment, formatting that
-        // differs from the style), so the model can check it against what it asked for. See ParagraphReport.
+        // What a write tool created, per paragraph from `first` (style, list, direction, alignment, formatting that
+        // differs from the style), so the model can check it against what it asked for. Equal neighbours share a line.
+        // See ParagraphReport.
         private static string DescribeParagraphs(Word.Document doc, int first, int count)
         {
             if (count <= 0) return "";
-            var lines = new List<string>();
+            var descriptions = new List<string>();
             Word.Paragraph p = doc.Paragraphs[first + 1];
             for (int i = 0; i < Math.Min(count, MaxDescribedParagraphs) && p != null; i++, p = p.Next())
             {
                 Word.Range r = p.Range;
-                Word.Style style = (Word.Style)r.get_Style();
+                // The paragraph's own style: Range.get_Style() gives a character style when one covers the whole paragraph.
+                Word.Style style = (Word.Style)p.get_Style();
                 string list = r.ListFormat.ListType == Word.WdListType.wdListNoNumbering ? null
                     : (IsBulletItem(r) ? "bullet" : "number") + " L" + r.ListFormat.ListLevelNumber;
                 string align = p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphLeft ? null
@@ -184,17 +186,21 @@ namespace WordAiAddIn
                 var direct = new List<string>();
                 bool mixed = false;
                 Word.Font f = r.Font, sf = style.Font;
-                string name = f.Name;
-                if (string.IsNullOrEmpty(name)) mixed = true; else if (name != sf.Name) direct.Add(name);
-                float size = f.Size;
-                if (size >= WordUndefined) mixed = true; else if (size != sf.Size) direct.Add(size.ToString("0.##"));
+                // Hebrew text reads its font properties from the complex-script set: Font.Name says "Arial" for a Hebrew
+                // paragraph in a style whose font is Aptos, though nothing was applied. Compare the Bi set for it.
+                bool script = MailHtml.FirstStrongIsRtl(r.Text) == true;
+                string name = script ? f.NameBi : f.Name;
+                if (string.IsNullOrEmpty(name)) mixed = true; else if (name != (script ? sf.NameBi : sf.Name)) direct.Add(name);
+                float size = script ? f.SizeBi : f.Size;
+                if (size >= WordUndefined) mixed = true; else if (size != (script ? sf.SizeBi : sf.Size)) direct.Add(size.ToString("0.##"));
                 int underline = f.Underline == Word.WdUnderline.wdUnderlineNone ? 0 : (int)f.Underline == WordUndefined ? WordUndefined : 1;
-                AddEmphasis(direct, ref mixed, "bold", (int)f.Bold, (int)sf.Bold);
-                AddEmphasis(direct, ref mixed, "italic", (int)f.Italic, (int)sf.Italic);
+                AddEmphasis(direct, ref mixed, "bold", script ? (int)f.BoldBi : (int)f.Bold, script ? (int)sf.BoldBi : (int)sf.Bold);
+                AddEmphasis(direct, ref mixed, "italic", script ? (int)f.ItalicBi : (int)f.Italic, script ? (int)sf.ItalicBi : (int)sf.Italic);
                 AddEmphasis(direct, ref mixed, "underline", underline, sf.Underline == Word.WdUnderline.wdUnderlineNone ? 0 : 1);
-                lines.Add(ParagraphReport.Line(first + i, style.NameLocal, list, p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl, align, direct, mixed));
+                descriptions.Add(ParagraphReport.Describe(style.NameLocal, list, p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl, align, direct, mixed));
             }
-            return ParagraphReport.Join(lines, count, MaxDescribedParagraphs);
+            string text = ParagraphReport.Lines(first, descriptions);
+            return count > descriptions.Count ? text + "\n... and " + (count - descriptions.Count) + " more" : text;
         }
 
         private static void AddEmphasis(List<string> direct, ref bool mixed, string label, int value, int styleValue)
@@ -233,7 +239,7 @@ namespace WordAiAddIn
                 // sets its own style afterwards.
                 Word.Paragraph previous = cursor.Paragraphs[1].Previous();
                 object style = previous != null
-                    ? ((Word.Style)previous.Range.get_Style()).get_NextParagraphStyle()
+                    ? ((Word.Style)previous.get_Style()).get_NextParagraphStyle()
                     : (object)Word.WdBuiltinStyle.wdStyleNormal;
                 cursor.set_Style(style);
                 openBefore = false;

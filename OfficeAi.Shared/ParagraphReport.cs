@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace OfficeAi.Shared
 {
     /// <summary>
-    /// One line describing a paragraph a write tool just created, so the model can compare it with what it
-    /// asked for: "[7] Body Text, bullet L2, RTL, centered, Calibri 11, bold".
+    /// What a write tool reports about the paragraphs it created, so the model can compare them with what it asked
+    /// for: "[7] Body Text, bullet L2, RTL, centered, Calibri, bold". Consecutive paragraphs that read the same
+    /// share one line, "[8-27] Normal, bullet L1", so a long list costs one line and none of it is left unchecked.
     /// </summary>
     public static class ParagraphReport
     {
@@ -12,7 +13,7 @@ namespace OfficeAi.Shared
         /// <param name="alignment">null for the default (left or start), otherwise e.g. "centered".</param>
         /// <param name="direct">Formatting that differs from the style: font name, size, "bold", ...</param>
         /// <param name="mixed">Some formatting varies inside the paragraph.</param>
-        public static string Line(int index, string style, string list, bool rtl, string alignment, IEnumerable<string> direct, bool mixed)
+        public static string Describe(string style, string list, bool rtl, string alignment, IEnumerable<string> direct, bool mixed)
         {
             var parts = new List<string> { string.IsNullOrEmpty(style) ? "(no style)" : style };
             if (!string.IsNullOrEmpty(list)) parts.Add(list);
@@ -20,16 +21,22 @@ namespace OfficeAi.Shared
             if (!string.IsNullOrEmpty(alignment)) parts.Add(alignment);
             if (direct != null) parts.AddRange(direct);
             if (mixed) parts.Add("mixed formatting");
-            return "[" + index + "] " + string.Join(", ", parts);
+            return string.Join(", ", parts);
         }
 
-        /// <summary>The lines for a run of paragraphs, capped so a big insert stays short.</summary>
-        public static string Join(IReadOnlyList<string> lines, int total, int max)
+        /// <summary>One line per run of equal descriptions, starting at paragraph index <paramref name="first"/>.</summary>
+        public static string Lines(int first, IReadOnlyList<string> descriptions)
         {
-            var shown = new List<string>(lines);
-            if (shown.Count > max) shown.RemoveRange(max, shown.Count - max);
-            string text = string.Join("\n", shown);
-            return total > shown.Count ? text + "\n... and " + (total - shown.Count) + " more" : text;
+            var lines = new List<string>();
+            int i = 0;
+            while (i < descriptions.Count)
+            {
+                int j = i;
+                while (j + 1 < descriptions.Count && descriptions[j + 1] == descriptions[i]) j++;
+                lines.Add((j == i ? "[" + (first + i) + "]" : "[" + (first + i) + "-" + (first + j) + "]") + " " + descriptions[i]);
+                i = j + 1;
+            }
+            return string.Join("\n", lines);
         }
     }
 }

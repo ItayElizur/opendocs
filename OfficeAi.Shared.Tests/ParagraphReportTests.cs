@@ -5,22 +5,25 @@ public class ParagraphReportTests
 {
     [Fact]
     public void PlainParagraphIsJustItsStyle() =>
-        Assert.Equal("[3] Normal", ParagraphReport.Line(3, "Normal", null, false, null, null, false));
+        Assert.Equal("Normal", ParagraphReport.Describe("Normal", null, false, null, null, false));
 
     [Fact]
     public void EverythingThatDiffersIsListedInOrder() =>
-        Assert.Equal("[7] Body Text, bullet L2, RTL, centered, Calibri, 11, bold, mixed formatting",
-            ParagraphReport.Line(7, "Body Text", "bullet L2", true, "centered", new[] { "Calibri", "11", "bold" }, true));
+        Assert.Equal("Body Text, bullet L2, RTL, centered, Calibri, 11, bold, mixed formatting",
+            ParagraphReport.Describe("Body Text", "bullet L2", true, "centered", new[] { "Calibri", "11", "bold" }, true));
 
     [Fact]
-    public void MissingStyleNameIsStillAReadableLine() =>
-        Assert.Equal("[0] (no style)", ParagraphReport.Line(0, "", null, false, null, null, false));
+    public void MissingStyleNameIsStillAReadableDescription() =>
+        Assert.Equal("(no style)", ParagraphReport.Describe("", null, false, null, null, false));
 
     [Fact]
-    public void LongRunsAreCappedWithACount() =>
-        Assert.Equal("a\nb\n... and 3 more", ParagraphReport.Join(new[] { "a", "b" }, 5, 2));
+    public void EqualNeighboursShareOneRangeLine() =>
+        Assert.Equal("[8-10] Normal, bullet L1\n[11] Normal", ParagraphReport.Lines(8, new[] { "Normal, bullet L1", "Normal, bullet L1", "Normal, bullet L1", "Normal" }));
 
     [Fact]
-    public void ShortRunsAreNotTruncated() =>
-        Assert.Equal("a\nb", ParagraphReport.Join(new[] { "a", "b" }, 2, 20));
+    public void EqualParagraphsThatAreNotNeighboursStaySeparate() =>
+        Assert.Equal("[0] A\n[1] B\n[2] A", ParagraphReport.Lines(0, new[] { "A", "B", "A" }));
+
+    [Fact]
+    public void NothingGivesNoLines() => Assert.Equal("", ParagraphReport.Lines(0, new string[0]));
 }
