@@ -329,10 +329,19 @@ namespace OutlookAiAddIn
             }
         }
 
+        // A property the server did not return throws ServiceObjectPropertyException on access; that must read as "no phone",
+        // not break the whole contact search.
         private static string PhoneFrom(Ews.NameResolution nr, Ews.PhoneNumberKey key)
         {
-            string v;
-            return nr.Contact != null && nr.Contact.PhoneNumbers != null && nr.Contact.PhoneNumbers.TryGetValue(key, out v) ? v : null;
+            try
+            {
+                string v;
+                return nr.Contact != null && nr.Contact.PhoneNumbers != null && nr.Contact.PhoneNumbers.TryGetValue(key, out v) ? v : null;
+            }
+            catch (Ews.ServiceObjectPropertyException)
+            {
+                return null;
+            }
         }
 
         private static string SmtpFrom(Ews.NameResolution nr)
