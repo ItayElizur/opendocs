@@ -57,14 +57,12 @@ namespace WordAiAddIn
 
             if (useRegex)
             {
-                var regex = new System.Text.RegularExpressions.Regex(query, matchCase
-                    ? System.Text.RegularExpressions.RegexOptions.None
-                    : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var regex = SafeRegex.Create(query, !matchCase);
                 Word.Paragraph p = doc.Paragraphs.First;
                 while (p != null && found < maxResults)
                 {
                     string text = p.Range.Text.TrimEnd('\r', '\a', '\n');
-                    if (regex.IsMatch(text))
+                    if (SafeRegex.IsMatch(regex, text))
                     {
                         int index = resolver.IndexAt(p.Range.Start);
                         sb.AppendLine($"[{index}] {text}");

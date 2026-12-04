@@ -33,7 +33,7 @@ namespace PowerPointAiAddIn
                 try
                 {
                     ForgetSelectionSignature();
-                    OnSelectionChanged(_presentation.Application.ActiveWindow.Selection);
+                    OnSelectionChanged(_presentation.Windows[1].Selection); // this pane's own window, not whichever is in front
                 }
                 catch (System.Exception ex) { DebugLog.WriteException("ExecuteTool: refresh selection", ex); }
             }

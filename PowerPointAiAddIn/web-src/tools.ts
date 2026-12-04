@@ -154,7 +154,7 @@ const MUTATION_TOOLS = [
     name: 'format_element',
     description:
       'Changes the formatting of one shape, one kind of formatting per call: give fields from only ONE of the groups below (mixing groups errors - make a separate call for each). Only the fields you provide are changed. ' +
-      'Text style (the shape\'s whole text range, text itself unchanged): bold, italic, underline, shadow, fontSize, fontName (also sets the complex-script font, so Hebrew text changes too), color (the TEXT color), alignment, baselineOffset. ' +
+      'Text style (the shape\'s whole text range, text itself unchanged): bold, italic, underline, shadow, fontSize, fontName (for Hebrew or Arabic text it also sets the complex-script font, so that text changes too), color (the TEXT color), alignment, baselineOffset. ' +
       'The same group also takes level (1-5) or delta (+1/-1) to change the nesting level of bullets, and bulleted true/false. Add paragraphIndex (0-based, with an optional endParagraphIndex) to apply any field of this group to just those paragraphs instead of the whole text; read_slide and the selection show each paragraph\'s index and level. ' +
       'The result ends with one line per paragraph range (index within the shape: level, bullet, direction, alignment, font): compare it with what you asked for and fix any difference. ' +
       'Fill: fill = a solid hex color, or "none" to remove the fill. ' +

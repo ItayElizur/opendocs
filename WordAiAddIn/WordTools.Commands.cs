@@ -224,17 +224,7 @@ namespace WordAiAddIn
         // other special content shifts the offsets) is skipped and counted, not guessed at.
         private static int RegexReplace(string pattern, string replacement, bool matchCase, out int skipped)
         {
-            System.Text.RegularExpressions.Regex re;
-            try
-            {
-                re = new System.Text.RegularExpressions.Regex(pattern, matchCase
-                    ? System.Text.RegularExpressions.RegexOptions.None
-                    : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            }
-            catch (ArgumentException ex)
-            {
-                throw new ArgumentException("find_replace: invalid regular expression: " + ex.Message);
-            }
+            System.Text.RegularExpressions.Regex re = SafeRegex.Create(pattern, !matchCase);
             Word.Document doc = ActiveDoc;
             int count = 0;
             skipped = 0;
@@ -243,7 +233,7 @@ namespace WordAiAddIn
             {
                 int start = p.Range.Start;
                 string text = p.Range.Text.TrimEnd('\r', '\a');
-                var matches = re.Matches(text).Cast<System.Text.RegularExpressions.Match>().Where(m => m.Length > 0).Reverse().ToList();
+                var matches = SafeRegex.Matches(re, text).Cast<System.Text.RegularExpressions.Match>().Where(m => m.Length > 0).Reverse().ToList();
                 foreach (var m in matches)
                 {
                     Word.Range r = doc.Range(start + m.Index, start + m.Index + m.Length);

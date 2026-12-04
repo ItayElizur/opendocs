@@ -198,7 +198,7 @@ namespace PowerPointAiAddIn
 
             System.Text.RegularExpressions.Regex regex = BuildRegex(query, useRegex, matchCase);
             StringComparison comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            bool IsMatch(string text) => regex != null ? regex.IsMatch(text) : text.IndexOf(query, comparison) >= 0;
+            bool IsMatch(string text) => regex != null ? SafeRegex.IsMatch(regex, text) : text.IndexOf(query, comparison) >= 0;
 
             var sb = new StringBuilder();
             int found = 0;
@@ -235,9 +235,7 @@ namespace PowerPointAiAddIn
         private static System.Text.RegularExpressions.Regex BuildRegex(string pattern, bool useRegex, bool matchCase)
         {
             if (!useRegex) return null;
-            return new System.Text.RegularExpressions.Regex(pattern, matchCase
-                ? System.Text.RegularExpressions.RegexOptions.None
-                : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return SafeRegex.Create(pattern, !matchCase);
         }
 
         // Scoped to simple text-frame shapes (title/body placeholders, text
@@ -261,8 +259,8 @@ namespace PowerPointAiAddIn
             {
                 if (regex != null)
                 {
-                    count = regex.Matches(text).Count;
-                    return count > 0 ? regex.Replace(text, replace) : text;
+                    count = SafeRegex.Matches(regex, text).Count;
+                    return count > 0 ? SafeRegex.Replace(regex, text, replace) : text;
                 }
                 count = TextUtil.CountOccurrences(text, find, comparison);
                 return count > 0 ? TextUtil.ReplaceAllOccurrences(text, find, replace, comparison) : text;
