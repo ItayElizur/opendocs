@@ -49,4 +49,13 @@ public class TableTextTests
         Assert.Equal("[table 0x0]", TableText.Format(null));
         Assert.Equal("[table 0x0]", TableText.Format(new string[0, 0]));
     }
+
+    [Fact]
+    public void LeadingPartOfABigTable_ShowsTheRealSizeAndTheMoreNotes()
+    {
+        string s = TableText.Format(new string[50, 20], 300, 30);
+        Assert.StartsWith("[table 300x30]", s);
+        Assert.Contains("(+10 more columns)", s);
+        Assert.EndsWith("(+250 more rows)", s);
+    }
 }

@@ -11,8 +11,13 @@ namespace OfficeAi.Shared
 
         public static string Format(string[,] cells)
         {
-            int rows = cells?.GetLength(0) ?? 0;
-            int cols = cells?.GetLength(1) ?? 0;
+            return Format(cells, cells?.GetLength(0) ?? 0, cells?.GetLength(1) ?? 0);
+        }
+
+        // cells may hold only the leading (up to MaxRows x MaxCols) part of a larger table, so a huge table
+        // need not be read in full; rows/cols are the real size shown in the header.
+        public static string Format(string[,] cells, int rows, int cols)
+        {
             var sb = new StringBuilder("[table " + rows + "x" + cols + "]");
             int shownRows = System.Math.Min(rows, MaxRows), shownCols = System.Math.Min(cols, MaxCols);
             for (int r = 0; r < shownRows; r++)

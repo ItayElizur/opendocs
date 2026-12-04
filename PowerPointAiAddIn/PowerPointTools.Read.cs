@@ -64,13 +64,19 @@ namespace PowerPointAiAddIn
             return "";
         }
 
+        // Reads only the part TableText shows (a big table is thousands of COM calls), and a cell that cannot be
+        // read (merged regions are unconfirmed) becomes empty instead of failing the whole slide.
         private static string TableShapeText(PowerPoint.Table table)
         {
-            var cells = new string[table.Rows.Count, table.Columns.Count];
+            int rows = table.Rows.Count, cols = table.Columns.Count;
+            var cells = new string[System.Math.Min(rows, TableText.MaxRows), System.Math.Min(cols, TableText.MaxCols)];
             for (int r = 0; r < cells.GetLength(0); r++)
                 for (int c = 0; c < cells.GetLength(1); c++)
-                    cells[r, c] = table.Cell(r + 1, c + 1).Shape.TextFrame.TextRange.Text;
-            return TableText.Format(cells);
+                {
+                    try { cells[r, c] = table.Cell(r + 1, c + 1).Shape.TextFrame.TextRange.Text; }
+                    catch { cells[r, c] = ""; }
+                }
+            return TableText.Format(cells, rows, cols);
         }
 
         private static ToolResult GetDeckContext()
