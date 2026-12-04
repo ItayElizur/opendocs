@@ -202,7 +202,8 @@ namespace PowerPointAiAddIn
         // over `bulleted`; numberStyle/startAt apply to numbered only. Nothing given leaves the existing setting
         // untouched. Callers run it AFTER SetText so it covers every paragraph, whatever its level.
         // See PowerPointTools.Elements.cs.md for the full bug report.
-        private static void ApplyBulletSetting(PowerPoint.TextRange range, JsonElement input)
+        // Reads and validates the arguments. Callers run it BEFORE any change, so a bad argument leaves nothing half done.
+        private static BulletSpec ReadBulletSpec(JsonElement input)
         {
             bool? bulleted = null;
             if (input.TryGetProperty("bulleted", out var el) && (el.ValueKind == JsonValueKind.True || el.ValueKind == JsonValueKind.False))
@@ -217,7 +218,11 @@ namespace PowerPointAiAddIn
                 startAt = n;
             }
 
-            BulletSpec spec = BulletSpec.Parse(bulletStyle, bulleted, numberStyle, startAt);
+            return BulletSpec.Parse(bulletStyle, bulleted, numberStyle, startAt);
+        }
+
+        private static void ApplyBulletSpec(PowerPoint.TextRange range, BulletSpec spec)
+        {
             if (spec.Kind == BulletKind.Unchanged) return;
             var bullet = range.ParagraphFormat.Bullet;
             bullet.Visible = spec.Kind == BulletKind.None
@@ -229,6 +234,8 @@ namespace PowerPointAiAddIn
             bullet.Style = ToPpNumberedStyle(spec.Style);
             bullet.StartValue = spec.StartAt;
         }
+
+        private static readonly string[] BulletKeys = { "bulleted", "bulletStyle", "numberStyle", "startAt" };
 
         private static PowerPoint.PpNumberedBulletStyle ToPpNumberedStyle(NumberStyle style)
         {
@@ -246,8 +253,9 @@ namespace PowerPointAiAddIn
         {
             string text = input.GetProperty("text").GetString();
             PowerPoint.TextRange range = ResolveShape(input).TextFrame.TextRange;
+            BulletSpec bullets = ReadBulletSpec(input);
             SetText(range, text, withLevels: true);
-            ApplyBulletSetting(range, input);
+            ApplyBulletSpec(range, bullets);
             return new ToolResult { Output = "Text updated." + ReportTextParagraphs(range, 0), Mutated = true };
         }
 
@@ -341,8 +349,11 @@ namespace PowerPointAiAddIn
                         }
                     });
                 }
-                if (input.TryGetProperty("bulleted", out var bulletedEl) && (bulletedEl.ValueKind == JsonValueKind.True || bulletedEl.ValueKind == JsonValueKind.False))
-                    Apply("bulleted", () => ApplyBulletSetting(range, input));
+                if (BulletKeys.Any(k => input.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null))
+                {
+                    BulletSpec bullets = ReadBulletSpec(input);
+                    Apply("bulleted", () => ApplyBulletSpec(range, bullets));
+                }
                 if (input.TryGetProperty("baselineOffset", out var baseline) && baseline.ValueKind == JsonValueKind.String)
                 {
                     string b = baseline.GetString();
@@ -414,13 +425,14 @@ namespace PowerPointAiAddIn
         {
             if (!input.TryGetProperty("text", out _))
                 throw new ArgumentException("add_shape: a text box (no shapeType) needs text.");
+            BulletSpec bullets = ReadBulletSpec(input);
             PowerPoint.Slide slide = ResolveSlide(input);
             ReadRect(input, out float left, out float top, out float width, out float height);
             PowerPoint.Shape shape = slide.Shapes.AddTextbox(Microsoft.Office.Core.MsoTextOrientation.msoTextOrientationHorizontal, left, top, width, height);
             string text = input.GetProperty("text").GetString();
             PowerPoint.TextRange range = shape.TextFrame.TextRange;
             SetText(range, text, withLevels: true);
-            ApplyBulletSetting(range, input);
+            ApplyBulletSpec(range, bullets);
             string named = ApplyOptionalName(shape, input);
             return new ToolResult { Output = "Text box added" + (named != null ? " (\"" + named + "\")" : "") + "." + ReportTextParagraphs(range, 0), Mutated = true };
         }
