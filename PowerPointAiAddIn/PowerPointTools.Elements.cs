@@ -175,8 +175,19 @@ namespace PowerPointAiAddIn
 
         // A COM text write never auto-flips direction/alignment for RTL text (typing
         // in the editor does) - decided per write from the text's own script
-        // mix via TextUtil.DetectDirection. See PowerPointTools.Elements.cs.md.
-        private static void ApplyAutoDirection(PowerPoint.TextRange range, string text)
+        // first strong letter via TextUtil.DetectDirection, per paragraph so a mixed
+        // Hebrew/English text box gets each paragraph's own direction. See PowerPointTools.Elements.cs.md.
+        private static void ApplyAutoDirection(PowerPoint.TextRange range)
+        {
+            int count = range.Paragraphs().Count;
+            for (int i = 1; i <= count; i++)
+            {
+                PowerPoint.TextRange paragraph = range.Paragraphs(i);
+                ApplyParagraphDirection(paragraph, paragraph.Text);
+            }
+        }
+
+        private static void ApplyParagraphDirection(PowerPoint.TextRange range, string text)
         {
             switch (TextUtil.DetectDirection(text))
             {

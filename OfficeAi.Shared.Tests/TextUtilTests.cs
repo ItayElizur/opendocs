@@ -115,62 +115,19 @@ public class TextUtilTests
         Assert.Equal(4, TextUtil.CountOccurrences("Aa aA", "a", StringComparison.OrdinalIgnoreCase));
     }
 
-    // ---- IsRtlMajority ----
-
-    [Fact]
-    public void IsRtlMajority_PureHebrew_IsTrue()
-    {
-        Assert.True(TextUtil.IsRtlMajority("שלום עולם"));
-    }
-
-    [Fact]
-    public void IsRtlMajority_PureEnglish_IsFalse()
-    {
-        Assert.False(TextUtil.IsRtlMajority("Hello world"));
-    }
-
-    [Fact]
-    public void IsRtlMajority_EmptyOrNull_IsFalse()
-    {
-        Assert.False(TextUtil.IsRtlMajority(""));
-        Assert.False(TextUtil.IsRtlMajority(null));
-    }
-
-    [Fact]
-    public void IsRtlMajority_DigitsAndPunctuationOnly_IsFalse()
-    {
-        // No letters at all, RTL or LTR - rtl stays 0, so the "rtl > 0" guard
-        // keeps this false rather than vacuously true.
-        Assert.False(TextUtil.IsRtlMajority("123 - 456 !"));
-    }
-
-    [Fact]
-    public void IsRtlMajority_FiftyFiftyMix_TiesGoRtl()
-    {
-        // The rule is "rtl >= ltr", so an exact tie resolves to RTL - pinned
-        // deliberately, not incidentally.
-        Assert.True(TextUtil.IsRtlMajority("aב"));
-    }
-
-    [Fact]
-    public void IsRtlMajority_HebrewWithLatinPunctuation_IsTrue()
-    {
-        // 4 Hebrew letters vs 2 Latin ("hi") - RTL majority, punctuation
-        // counted as neither.
-        Assert.True(TextUtil.IsRtlMajority("שלום, hi!"));
-    }
-
     // ---- DetectDirection ----
 
     [Theory]
     [InlineData("שלום עולם", TextDirection.Rtl)]
     [InlineData("Hello world", TextDirection.Ltr)]
-    [InlineData("aב", TextDirection.Rtl)]
-    [InlineData("שלום world and more words", TextDirection.Ltr)]
+    [InlineData("aב", TextDirection.Ltr)]
+    [InlineData("שלום world and more words", TextDirection.Rtl)]
+    [InlineData("123 - שלום", TextDirection.Rtl)]
+    [InlineData("(Q3) report ועוד", TextDirection.Ltr)]
     [InlineData("123 - 456 !", TextDirection.Neutral)]
     [InlineData("", TextDirection.Neutral)]
     [InlineData(null, TextDirection.Neutral)]
-    public void DetectDirection_ClassifiesByScriptMix(string text, TextDirection expected)
+    public void DetectDirection_FirstStrongLetterDecides(string text, TextDirection expected)
     {
         Assert.Equal(expected, TextUtil.DetectDirection(text));
     }

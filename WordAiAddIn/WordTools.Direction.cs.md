@@ -7,8 +7,8 @@ box) comes out left-to-right and left-aligned. Word's editor flips direction whi
 person types, but a COM write does not. Confirmed by hand with the mock server:
 Hebrew into a body paragraph, a table cell, a text box and a SmartArt node all
 stayed left-to-right. The direction is therefore decided per write from the
-paragraph's own text with `TextUtil.DetectDirection`, the same detector PowerPoint
-uses.
+paragraph's own text with `TextUtil.DetectDirection` (first strong letter, #110), the same detector
+PowerPoint uses.
 
 ## Why only `ReadingOrder`, never `Alignment`
 

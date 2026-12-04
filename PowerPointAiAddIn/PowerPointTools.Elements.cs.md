@@ -25,8 +25,10 @@ object model behaves the same, checked by hand) - every write here
 always came out left-to-right/left-aligned, even for Hebrew. Same bidi mismatch class as
 chat-ui.ts's dir="auto" fix, but PowerPoint's COM object model has
 no built-in "auto" direction - it has to be decided per write from
-the text's own script mix. The detection (TextUtil.DetectDirection)
-lives in TextUtil since it's free of COM types.
+the text's own first strong letter, per paragraph (#110: a script-majority
+count made a Hebrew sentence with many English words come out left-to-right).
+The detection (TextUtil.DetectDirection) lives in TextUtil since it's free of
+COM types.
 
 Left-to-right text used to leave an earlier Hebrew write in place: a
 Hebrew text box overwritten with English stayed right-to-left and

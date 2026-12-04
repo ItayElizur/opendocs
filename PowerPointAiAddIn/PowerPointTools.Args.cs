@@ -53,7 +53,7 @@ namespace PowerPointAiAddIn
         private static void SetText(PowerPoint.TextRange range, string text)
         {
             range.Text = text;
-            ApplyAutoDirection(range, text);
+            ApplyAutoDirection(range);
         }
 
         // A call changes one kind of thing, so it is one edit and one undo step. Each group is a name plus the
