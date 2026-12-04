@@ -96,17 +96,17 @@ namespace WordAiAddIn
         }
 
         // " {table#N row R, col C}" for a hit inside a table (0-based, as read_object and edit_table number them; Word
-        // numbers a row's cells in order), else "". A few COM calls, and only for a hit.
+        // numbers a row's cells in order), else "". A handful of COM calls, and only for a hit.
         private static string TableTag(Word.Document doc, Word.Range range)
         {
             try
             {
-                if (!(bool)range.get_Information(Word.WdInformation.wdWithInTable)) return "";
+                Word.Tables tables = range.Tables;
+                if (tables.Count == 0) return "";
                 // A nested table is not in doc.Tables, so edit_table cannot address it: no tag rather than a wrong one.
-                if (range.Tables.NestingLevel > 1) return "";
+                if (tables.NestingLevel > 1) return "";
                 Word.Cell cell = range.Cells[1];
-                int table = doc.Range(0, range.Tables[1].Range.Start).Tables.Count;
-                return " {table#" + table + " row " + (cell.RowIndex - 1) + ", col " + (cell.ColumnIndex - 1) + "}";
+                return " {table#" + TableIndexAt(doc, tables[1].Range.Start) + " row " + (cell.RowIndex - 1) + ", col " + (cell.ColumnIndex - 1) + "}";
             }
             catch { return ""; }
         }
