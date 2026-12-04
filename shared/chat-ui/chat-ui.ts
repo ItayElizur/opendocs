@@ -1448,15 +1448,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       const r = continueList(textarea.value, textarea.selectionStart, textarea.selectionEnd)
       if (r) {
         e.preventDefault()
-        const old = textarea.value
-        let p = 0
-        while (p < old.length && p < r.value.length && old[p] === r.value[p]) p++
-        let q = 0
-        while (q < old.length - p && q < r.value.length - p && old[old.length - 1 - q] === r.value[r.value.length - 1 - q]) q++
         // insertText keeps the browser undo stack. It can return true yet do nothing (empty text), so compare the
         // result and assign plainly (no undo, plus the input event the native path would have fired) if it differs.
-        textarea.setSelectionRange(p, old.length - q)
-        document.execCommand('insertText', false, r.value.slice(p, r.value.length - q))
+        textarea.setSelectionRange(r.from, r.to)
+        document.execCommand('insertText', false, r.text)
         if (textarea.value !== r.value) {
           textarea.value = r.value
           textarea.dispatchEvent(new Event('input', { bubbles: true }))
