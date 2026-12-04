@@ -395,6 +395,14 @@ namespace WordAiAddIn
         // milliseconds. Tables, content controls and notes keep their document-wide index (table#0, footnote#2 ...);
         // floating shapes/charts/SmartArt are tagged by NAME, because a shape's index would mean touching every shape
         // before it. See WordTools.Objects.cs.md.
+        // Document-wide 0-based index of the table that starts at `start`: the tables before it. A range that ends at
+        // `start` does not count that table, but the empty range at 0 sits inside a table that starts there (confirmed
+        // live: it counted 1, so the first table of a document that opens with one was tagged table#1).
+        private static int TableIndexAt(Word.Document doc, int start)
+        {
+            return start <= 0 ? 0 : doc.Range(0, start).Tables.Count;
+        }
+
         private static List<ObjectAnchor> CollectObjectAnchorsInRange(Word.Document doc, int spanStart, int spanEnd)
         {
             var anchors = new List<ObjectAnchor>();
@@ -405,7 +413,7 @@ namespace WordAiAddIn
                 foreach (Word.Table table in span.Tables)
                 {
                     int start = table.Range.Start;
-                    anchors.Add(new ObjectAnchor(start, "table#" + doc.Range(0, start).Tables.Count));
+                    anchors.Add(new ObjectAnchor(start, "table#" + TableIndexAt(doc, start)));
                 }
             }
 

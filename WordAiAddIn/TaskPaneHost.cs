@@ -22,7 +22,19 @@ namespace WordAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
-            return Task.FromResult(WordTools.Execute(GetChatId(), name, input));
+            ToolResult result = WordTools.Execute(GetChatId(), name, input);
+            // The write may have changed list levels or text without moving the selection, so Word raises no event: send
+            // the selection context again, or the next turn starts from the old one.
+            if (result.Mutated)
+            {
+                try
+                {
+                    ForgetSelectionSignature();
+                    OnSelectionChanged(_document.ActiveWindow.Selection);
+                }
+                catch (System.Exception ex) { DebugLog.WriteException("ExecuteTool: refresh selection", ex); }
+            }
+            return Task.FromResult(result);
         }
 
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
@@ -76,18 +88,17 @@ namespace WordAiAddIn
             // model can target replace_blocks on exactly what's selected instead
             // of falling back to insert_content. See TaskPaneHost.cs.md.
             int startBlockIndex = -1, endBlockIndex = -1;
+            string listItems = null;
             if (hasSelection)
             {
-                Word.Paragraphs paragraphs = selection.Document.Paragraphs;
-                int count = paragraphs.Count;
-                for (int i = 0; i < count; i++)
-                {
-                    Word.Range r = paragraphs[i + 1].Range;
-                    if (startBlockIndex == -1 && selection.Start < r.End) startBlockIndex = i;
-                    if (selection.End <= r.End) { endBlockIndex = i; break; }
-                }
-                if (startBlockIndex == -1) startBlockIndex = count - 1;
-                if (endBlockIndex == -1) endBlockIndex = count - 1;
+                // Counted in one call: Paragraphs[i] is not a direct lookup (it re-walks the document from its start), so
+                // looping over it cost O(n squared) on every selection change. Same answer as that loop (checked on every
+                // start/end pair of a small document). See TaskPaneHost.cs.md.
+                Word.Paragraphs selected = selection.Range.Paragraphs;
+                int firstStart = selected.First.Range.Start;
+                startBlockIndex = firstStart == 0 ? 0 : selection.Document.Range(0, firstStart).Paragraphs.Count;
+                endBlockIndex = startBlockIndex + selected.Count - 1;
+                listItems = DescribeListItems(selection, startBlockIndex, endBlockIndex);
             }
 
             // Detects a selected table/chart/SmartArt and reports the same 0-based
@@ -135,7 +146,9 @@ namespace WordAiAddIn
 
             // Routed through the shared debounce - WindowSelectionChange fires on
             // every caret move, same as Excel/PowerPoint's selection events.
-            string signature = "word:" + selection.Start + "-" + selection.End;
+            // listItems is in the signature: demoting a list item changes it without moving the selection, and an unchanged
+            // signature is dropped as a repeat, which would leave the model with the old levels.
+            string signature = "word:" + selection.Start + "-" + selection.End + ":" + (listItems ?? "").GetHashCode();
             PostSelection(new
             {
                 kind = "selection-changed",
@@ -144,9 +157,29 @@ namespace WordAiAddIn
                 fullText,
                 startBlockIndex,
                 endBlockIndex,
+                listItems,
                 objectKind,
                 objectIndex,
             }, signature);
+        }
+
+        // "3 bullet L1, 4 bullet L2, 5 number L1" for the list paragraphs in a small selection, so the model
+        // can tell a selected list from plain text. Capped: this runs on every selection change.
+        private static string DescribeListItems(Word.Selection selection, int start, int end)
+        {
+            if (end - start >= 30) return null;
+            var parts = new System.Collections.Generic.List<string>();
+            int i = start;
+            // The selection's own paragraphs, walked forward: Paragraphs[i] re-walks the document from its start.
+            foreach (Word.Paragraph p in selection.Paragraphs)
+            {
+                if (i > end) break;
+                Word.Range r = p.Range;
+                if (r.ListFormat.ListType != Word.WdListType.wdListNoNumbering)
+                    parts.Add(i + " " + (WordTools.IsBulletItem(r) ? "bullet" : "number") + " L" + r.ListFormat.ListLevelNumber);
+                i++;
+            }
+            return parts.Count == 0 ? null : string.Join(", ", parts);
         }
 
         // Matches a selected shape against WordTools.ListChartShapes/ListSmartArtShapes

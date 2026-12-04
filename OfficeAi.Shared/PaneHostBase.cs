@@ -84,6 +84,11 @@ namespace OfficeAi.Shared
         // Coalesces bursts of selection-change events and drops exact repeats
         // (by `signature`, e.g. "Sheet1!B2:D40") before even restarting the
         // timer. See PaneHostBase.cs.md.
+        // A write tool can change what the selection context says (list levels, shape text) without moving the selection,
+        // so no host event follows. The host forgets the last signature and posts the selection again, which is not
+        // dropped as a repeat.
+        protected void ForgetSelectionSignature() { _lastSelectionSignature = null; }
+
         protected void PostSelection(object payload, string signature)
         {
             if (signature == _lastSelectionSignature) return;

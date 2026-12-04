@@ -120,7 +120,7 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'search_contacts',
     description:
-      'Resolves a name or email fragment against Exchange via server-side ambiguous-name resolution (EWS ResolveName): your personal Contacts first, then the Global Address List. Each result line is "- Name <email>", or "- Name (Directory Label) <email>" when the directory\'s own display name differs from the person\'s actual name (e.g. an org-formatted label like "Department/Unit/Title") - the leading name is always the one to match against your query; the parenthesized label is just extra context, not a second candidate. A result with no parenthesized label and only a label-like name (e.g. a shared/role mailbox like "IT Helpdesk") has no separate person name available. On-prem Exchange only; returns a clear error if Exchange cannot be reached.',
+      'Resolves a name or email fragment against Exchange via server-side ambiguous-name resolution (EWS ResolveName): your personal Contacts first, then the Global Address List. Each result line is "- Name <email>", or "- Name (Directory Label) <email>" when the directory\'s own display name differs from the person\'s actual name (e.g. an org-formatted label like "Department/Unit/Title") - the leading name is always the one to match against your query; the parenthesized label is just extra context, not a second candidate. A result with no parenthesized label and only a label-like name (e.g. a shared/role mailbox like "IT Helpdesk") has no separate person name available. Work, mobile and home phone numbers are appended as "[work ..., mobile ..., home ...]" when the directory has them. A query shaped like org/unit/person is a hierarchy: search the person (last segment) first, then org/unit/person, then org/unit, then org, stopping at the first query that returns at least one clear match (or once you have as many matches as the result limit). On-prem Exchange only; returns a clear error if Exchange cannot be reached.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -381,7 +381,7 @@ export const ALL_OUTLOOK_TOOLS = [
         event_id: { type: 'string', description: 'For reply/reply_all/forward of a calendar meeting instead of an email: a calendar event_id, or the id of a meeting invitation from search_emails (type: meeting). If the invitation email is gone (deleted, archived), reply and reply_all go as a new message to the organizer (and attendees) quoting the event, and forward attaches the event as iCalendar; replying to a meeting the user organizes fails.' },
         to: { type: 'string', description: 'Recipients, comma-separated. For new emails and forwards.' },
         subject: { type: 'string', description: 'New emails only.' },
-        body: { type: 'string', description: 'Message text. For reply/forward it goes above the quoted original.' },
+        body: { type: 'string', description: 'Message text. Blank line = new paragraph. Write lists as lines starting "- " or "1. " (indent two spaces to nest) and they become real bullets/numbering; no markdown or HTML. For reply/forward it goes above the quoted original.' },
         folder: FOLDER,
         store_id: { type: 'string', description: 'Only needed for an event_id from a shared calendar (see list_events\' store_id field).' },
       },
@@ -406,7 +406,7 @@ export const ALL_OUTLOOK_TOOLS = [
         event_id: { type: 'string', description: 'For reply/reply_all/forward of a calendar meeting instead of an email: a calendar event_id, or the id of a meeting invitation from search_emails (type: meeting). If the invitation email is gone (deleted, archived), reply and reply_all go as a new message to the organizer (and attendees) quoting the event, and forward attaches the event as iCalendar; replying to a meeting the user organizes fails.' },
         to: { type: 'string', description: 'Recipients, comma-separated. For new emails and forwards.' },
         subject: { type: 'string', description: 'New emails only.' },
-        body: { type: 'string', description: 'Message text. For reply/forward it goes above the quoted original.' },
+        body: { type: 'string', description: 'Message text. Blank line = new paragraph. Write lists as lines starting "- " or "1. " (indent two spaces to nest) and they become real bullets/numbering; no markdown or HTML. For reply/forward it goes above the quoted original.' },
         folder: FOLDER,
         store_id: { type: 'string', description: 'Only needed for an event_id from a shared calendar (see list_events\' store_id field).' },
       },

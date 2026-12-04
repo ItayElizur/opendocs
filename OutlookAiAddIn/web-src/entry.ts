@@ -11,7 +11,6 @@ import { ITEM_SYSTEM_PROMPT, SYSTEM_PROMPT } from './prompt'
 
 function startMainWindow(): void {
   startAddIn({
-    skillId: 'outlook-tools',
     tools: ALL_OUTLOOK_TOOLS,
     toolDisplay: OUTLOOK_TOOL_DISPLAY,
     systemPrompt: SYSTEM_PROMPT,
@@ -111,7 +110,6 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
   const offered = new Set([...itemReadOnlyTools, ...itemEditExtraTools])
   const meeting = kind === 'appointment'
   startAddIn({
-    skillId: 'outlook-item-tools',
     tools: [...ITEM_WINDOW_TOOLS, ...ALL_OUTLOOK_TOOLS].filter((t) => offered.has(t.name)),
     toolDisplay: OUTLOOK_TOOL_DISPLAY,
     systemPrompt: ITEM_SYSTEM_PROMPT,

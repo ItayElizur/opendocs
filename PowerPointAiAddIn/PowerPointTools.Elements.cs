@@ -174,22 +174,20 @@ namespace PowerPointAiAddIn
         }
 
         // A COM text write never auto-flips direction/alignment for RTL text (typing
-        // in the editor does) - decided per write from the text's own script
-        // first strong letter via TextUtil.DetectDirection, per paragraph so a mixed
-        // Hebrew/English text box gets each paragraph's own direction. See PowerPointTools.Elements.cs.md.
+        // in the editor does) - decided per write from each paragraph's first strong
+        // letter (TextUtil.DetectDirection), so a mixed Hebrew/English text box gets each paragraph's own direction. See PowerPointTools.Elements.cs.md.
         private static void ApplyAutoDirection(PowerPoint.TextRange range)
         {
             int count = range.Paragraphs().Count;
             for (int i = 1; i <= count; i++)
             {
-                PowerPoint.TextRange paragraph = range.Paragraphs(i);
-                ApplyParagraphDirection(paragraph, paragraph.Text);
+                ApplyParagraphDirection(range.Paragraphs(i, 1));
             }
         }
 
-        private static void ApplyParagraphDirection(PowerPoint.TextRange range, string text)
+        private static void ApplyParagraphDirection(PowerPoint.TextRange range)
         {
-            switch (TextUtil.DetectDirection(text))
+            switch (TextUtil.DetectDirection(range.Text))
             {
                 case TextDirection.Rtl:
                     range.ParagraphFormat.TextDirection = PowerPoint.PpDirection.ppDirectionRightToLeft;
@@ -208,28 +206,66 @@ namespace PowerPointAiAddIn
             }
         }
 
-        // Gives the model an explicit bulleted on/off switch instead of typing a
-        // literal bullet character (which double-bullets against a placeholder's
-        // own native bullet). Omitted `bulleted` leaves the existing setting
-        // untouched. See PowerPointTools.Elements.cs.md for the full bug report.
-        private static void ApplyBulletSetting(PowerPoint.TextRange range, JsonElement input)
+        // Gives the model an explicit bullet switch instead of typing a literal bullet character (which
+        // double-bullets against a placeholder's own native bullet). `bulletStyle` (none/bullet/numbered) wins
+        // over `bulleted`; numberStyle/startAt apply to numbered only. Nothing given leaves the existing setting
+        // untouched. Callers run it AFTER SetText so it covers every paragraph, whatever its level.
+        // See PowerPointTools.Elements.cs.md for the full bug report.
+        // Reads and validates the arguments. Callers run it BEFORE any change, so a bad argument leaves nothing half done.
+        private static BulletSpec ReadBulletSpec(JsonElement input)
         {
-            if (!input.TryGetProperty("bulleted", out var el)) return;
-            if (el.ValueKind != JsonValueKind.True && el.ValueKind != JsonValueKind.False) return;
-            bool bulleted = el.ValueKind == JsonValueKind.True;
-            range.ParagraphFormat.Bullet.Visible = bulleted
-                ? Microsoft.Office.Core.MsoTriState.msoTrue
-                : Microsoft.Office.Core.MsoTriState.msoFalse;
-            if (bulleted) range.ParagraphFormat.Bullet.Type = PowerPoint.PpBulletType.ppBulletUnnumbered;
+            bool? bulleted = null;
+            if (input.TryGetProperty("bulleted", out var el) && (el.ValueKind == JsonValueKind.True || el.ValueKind == JsonValueKind.False))
+                bulleted = el.ValueKind == JsonValueKind.True;
+            string bulletStyle = input.TryGetProperty("bulletStyle", out var bs) && bs.ValueKind == JsonValueKind.String ? bs.GetString() : null;
+            string numberStyle = input.TryGetProperty("numberStyle", out var ns) && ns.ValueKind == JsonValueKind.String ? ns.GetString() : null;
+            int? startAt = null;
+            if (input.TryGetProperty("startAt", out var sa) && sa.ValueKind != JsonValueKind.Null)
+            {
+                if (sa.ValueKind != JsonValueKind.Number || !sa.TryGetInt32(out int n))
+                    throw new ArgumentException("startAt must be an integer >= 1.");
+                startAt = n;
+            }
+
+            return BulletSpec.Parse(bulletStyle, bulleted, numberStyle, startAt);
+        }
+
+        private static void ApplyBulletSpec(PowerPoint.TextRange range, BulletSpec spec)
+        {
+            if (spec.Kind == BulletKind.Unchanged) return;
+            var bullet = range.ParagraphFormat.Bullet;
+            bullet.Visible = spec.Kind == BulletKind.None
+                ? Microsoft.Office.Core.MsoTriState.msoFalse
+                : Microsoft.Office.Core.MsoTriState.msoTrue;
+            if (spec.Kind == BulletKind.Bullet) bullet.Type = PowerPoint.PpBulletType.ppBulletUnnumbered;
+            if (spec.Kind != BulletKind.Numbered) return;
+            bullet.Type = PowerPoint.PpBulletType.ppBulletNumbered;
+            bullet.Style = ToPpNumberedStyle(spec.Style);
+            bullet.StartValue = spec.StartAt;
+        }
+
+        private static readonly string[] BulletKeys = { "bulleted", "bulletStyle", "numberStyle", "startAt" };
+
+        private static PowerPoint.PpNumberedBulletStyle ToPpNumberedStyle(NumberStyle style)
+        {
+            switch (style)
+            {
+                case NumberStyle.AlphaLower: return PowerPoint.PpNumberedBulletStyle.ppBulletAlphaLCPeriod;
+                case NumberStyle.AlphaUpper: return PowerPoint.PpNumberedBulletStyle.ppBulletAlphaUCPeriod;
+                case NumberStyle.RomanLower: return PowerPoint.PpNumberedBulletStyle.ppBulletRomanLCPeriod;
+                case NumberStyle.RomanUpper: return PowerPoint.PpNumberedBulletStyle.ppBulletRomanUCPeriod;
+                default: return PowerPoint.PpNumberedBulletStyle.ppBulletArabicPeriod;
+            }
         }
 
         private static ToolResult SetElementText(JsonElement input)
         {
             string text = input.GetProperty("text").GetString();
             PowerPoint.TextRange range = ResolveShape(input).TextFrame.TextRange;
-            SetText(range, text);
-            ApplyBulletSetting(range, input);
-            return new ToolResult { Output = "Text updated.", Mutated = true };
+            BulletSpec bullets = ReadBulletSpec(input);
+            SetText(range, text, withLevels: true);
+            ApplyBulletSpec(range, bullets);
+            return new ToolResult { Output = "Text updated." + ReportTextParagraphs(range, 0), Mutated = true };
         }
 
         private static string ApplySlideNotes(PowerPoint.Slide slide, int slideIndex, JsonElement input)
@@ -259,6 +295,18 @@ namespace PowerPointAiAddIn
                 throw new ArgumentException("format_element: this shape has no text to style (a table, picture, chart or group). " +
                                             "Use the fill, stroke or opacity fields, or edit_table for a table.");
             PowerPoint.TextRange range = shape.TextFrame.TextRange;
+            // paragraphIndex (0-based, with an optional endParagraphIndex) scopes every field of the call to those paragraphs;
+            // without it the whole text is styled, as before.
+            int firstParagraph = 0;
+            if (input.TryGetProperty("paragraphIndex", out var paraEl) && paraEl.ValueKind == JsonValueKind.Number)
+            {
+                int total = range.Paragraphs().Count;
+                firstParagraph = paraEl.GetInt32();
+                int lastParagraph = input.TryGetProperty("endParagraphIndex", out var endEl) && endEl.ValueKind == JsonValueKind.Number ? endEl.GetInt32() : firstParagraph;
+                if (firstParagraph < 0 || lastParagraph < firstParagraph || lastParagraph >= total)
+                    throw new ArgumentException("format_element: paragraphIndex/endParagraphIndex must be within 0-" + (total - 1) + " (this shape has " + total + " paragraph(s)).");
+                range = range.Paragraphs(firstParagraph + 1, lastParagraph - firstParagraph + 1);
+            }
             var applied = new List<string>();
             string field = null; // the parameter being applied, so a COM failure can name it
             void Apply(string name, Action set) { field = name; set(); applied.Add(name); }
@@ -274,7 +322,13 @@ namespace PowerPointAiAddIn
                 if (input.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String)
                     Apply("color", () => range.Font.Color.RGB = ColorUtil.HexToOle(color.GetString()));
                 if (input.TryGetProperty("fontName", out var fontName) && fontName.ValueKind == JsonValueKind.String)
-                    Apply("fontName", () => range.Font.Name = fontName.GetString());
+                    // Font.Name is only the Latin font; Hebrew and Arabic text is drawn with the complex-script font, so set that
+                    // one too, but only when there is such text: a Latin display font has no Hebrew letters.
+                    Apply("fontName", () =>
+                    {
+                        range.Font.Name = fontName.GetString();
+                        if (MailHtml.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
+                    });
                 if (input.TryGetProperty("underline", out var underline))
                     Apply("underline", () => range.Font.Underline = Tri(underline.ValueKind == JsonValueKind.True));
                 if (input.TryGetProperty("shadow", out var shadow))
@@ -285,6 +339,29 @@ namespace PowerPointAiAddIn
                         throw new ArgumentException("format_element: unknown alignment '" + align.GetString() +
                                                     "'. Valid: " + string.Join(", ", AlignmentMap.Keys) + ".");
                     Apply("alignment", () => range.ParagraphFormat.Alignment = a);
+                }
+                bool hasLevel = input.TryGetProperty("level", out var levelEl) && levelEl.ValueKind == JsonValueKind.Number;
+                bool hasDelta = input.TryGetProperty("delta", out var deltaEl) && deltaEl.ValueKind == JsonValueKind.Number;
+                if (hasLevel && hasDelta) throw new ArgumentException("format_element: pass level or delta, not both.");
+                if (hasLevel || hasDelta)
+                {
+                    // Per paragraph: the nesting level of a bullet list (1-5), absolute or relative to what each paragraph has now.
+                    Apply(hasLevel ? "level" : "delta", () =>
+                    {
+                        int count = range.Paragraphs().Count;
+                        for (int i = 1; i <= count; i++)
+                        {
+                            PowerPoint.TextRange p = range.Paragraphs(i, 1);
+                            if (p.Text.Trim().Length == 0) continue; // an empty paragraph shows no bullet, so its level is not worth changing
+                            int wanted = hasLevel ? levelEl.GetInt32() : p.IndentLevel + deltaEl.GetInt32();
+                            p.IndentLevel = Math.Max(1, Math.Min(5, wanted));
+                        }
+                    });
+                }
+                if (BulletKeys.Any(k => input.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null))
+                {
+                    BulletSpec bullets = ReadBulletSpec(input);
+                    Apply("bullets", () => ApplyBulletSpec(range, bullets));
                 }
                 if (input.TryGetProperty("baselineOffset", out var baseline) && baseline.ValueKind == JsonValueKind.String)
                 {
@@ -310,7 +387,7 @@ namespace PowerPointAiAddIn
             return new ToolResult
             {
                 Output = applied.Count > 0
-                    ? "Style updated: " + string.Join(", ", applied) + "."
+                    ? "Style updated: " + string.Join(", ", applied) + "." + ReportTextParagraphs(range, firstParagraph)
                     : "No recognized style properties were provided - nothing changed.",
                 Mutated = applied.Count > 0,
             };
@@ -357,15 +434,16 @@ namespace PowerPointAiAddIn
         {
             if (!input.TryGetProperty("text", out _))
                 throw new ArgumentException("add_shape: a text box (no shapeType) needs text.");
+            BulletSpec bullets = ReadBulletSpec(input);
             PowerPoint.Slide slide = ResolveSlide(input);
             ReadRect(input, out float left, out float top, out float width, out float height);
             PowerPoint.Shape shape = slide.Shapes.AddTextbox(Microsoft.Office.Core.MsoTextOrientation.msoTextOrientationHorizontal, left, top, width, height);
             string text = input.GetProperty("text").GetString();
             PowerPoint.TextRange range = shape.TextFrame.TextRange;
-            SetText(range, text);
-            ApplyBulletSetting(range, input);
+            SetText(range, text, withLevels: true);
+            ApplyBulletSpec(range, bullets);
             string named = ApplyOptionalName(shape, input);
-            return new ToolResult { Output = "Text box added" + (named != null ? " (\"" + named + "\")" : "") + ".", Mutated = true };
+            return new ToolResult { Output = "Text box added" + (named != null ? " (\"" + named + "\")" : "") + "." + ReportTextParagraphs(range, 0), Mutated = true };
         }
 
         // Shape-name lookup now lives in OfficeAi.Shared.ShapeTypes (Phase 0) -
@@ -384,9 +462,10 @@ namespace PowerPointAiAddIn
             Microsoft.Office.Core.MsoAutoShapeType autoShapeType = (Microsoft.Office.Core.MsoAutoShapeType)autoShapeTypeInt;
             ReadRect(input, out float left, out float top, out float width, out float height);
             PowerPoint.Shape shape = slide.Shapes.AddShape(autoShapeType, left, top, width, height);
-            if (input.TryGetProperty("text", out var text)) SetText(shape.TextFrame.TextRange, text.GetString());
+            bool hasText = input.TryGetProperty("text", out var text);
+            if (hasText) SetText(shape.TextFrame.TextRange, text.GetString());
             string named = ApplyOptionalName(shape, input);
-            return new ToolResult { Output = "Shape added" + (named != null ? " (\"" + named + "\")" : "") + ".", Mutated = true };
+            return new ToolResult { Output = "Shape added" + (named != null ? " (\"" + named + "\")" : "") + "." + (hasText ? ReportTextParagraphs(shape.TextFrame.TextRange, 0) : ""), Mutated = true };
         }
 
         private static ToolResult DeleteElement(JsonElement input)

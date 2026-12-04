@@ -1,5 +1,6 @@
 import './chat-ui.css'
 import { AI_PROVIDERS, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
+import { continueList } from './list-continue'
 import { closestName, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, suggestTool, validateArgs, type PaletteState } from './tool-palette'
 
 export type EditingMode = 'readOnly' | 'commentOnly' | 'trackChanges' | 'fullAutonomy'
@@ -1442,6 +1443,23 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       e.preventDefault()
       doSend()
       return
+    }
+    if (e.key === 'Enter' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+      const r = continueList(textarea.value, textarea.selectionStart, textarea.selectionEnd)
+      if (r) {
+        e.preventDefault()
+        // insertText keeps the browser undo stack. It can return true yet do nothing (empty text), so compare the
+        // result and assign plainly (no undo, plus the input event the native path would have fired) if it differs.
+        textarea.setSelectionRange(r.from, r.to)
+        document.execCommand('insertText', false, r.text)
+        if (textarea.value !== r.value) {
+          textarea.value = r.value
+          textarea.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        textarea.setSelectionRange(r.caret, r.caret)
+        updateTextareaDir()
+        return
+      }
     }
     const plainKey = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
     if (e.key === 'ArrowUp' && plainKey && caretCollapsedAtFirstLine()) {
