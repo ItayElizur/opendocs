@@ -49,16 +49,10 @@ public class TableTextTests
     [Fact]
     public void LeadingPartOfABigTable_ShowsTheRealSizeAndTheMoreNotes()
     {
-        string s = TableText.Format(new string[50, 20].Fill("x"), 300, 30, null);
+        string s = TableText.Format(new string[50, 20].Fill("x"), 300, 30);
         Assert.StartsWith("[table 300x30]", s);
         Assert.Contains("(+10 more columns)", s);
         Assert.EndsWith("(+250 more rows)", s);
-    }
-
-    [Fact]
-    public void CustomHeader_ReplacesTheDefault()
-    {
-        Assert.StartsWith("Table 0 of 1 (1 rows x 1 cols):\n[0] x", TableText.Format(new string[,] { { "x" } }, 1, 1, "Table 0 of 1 (1 rows x 1 cols):"));
     }
 
     [Fact]

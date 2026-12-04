@@ -87,7 +87,7 @@ namespace PowerPointAiAddIn
                     }
                     catch { cells[r, c] = ""; }
                 }
-            return TableText.Format(cells, rows, cols, null);
+            return TableText.Format(cells, rows, cols);
         }
 
         private static ToolResult GetDeckContext()

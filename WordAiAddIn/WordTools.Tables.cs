@@ -244,7 +244,7 @@ namespace WordAiAddIn
                     try { cells[r, c] = table.Cell(r + 1, c + 1).Range.Text.TrimEnd('\r', '\a'); }
                     catch { cells[r, c] = null; }
                 }
-            return TableText.Format(cells, rows, cols, "Table " + tableIndex + " of " + tables.Count + " (" + rows + " rows x " + cols + " cols):");
+            return TableText.Format(cells, rows, cols);
         }
 
         // See WordTools.Tables.cs.md for a historical note on SmartArtLayouts.ByName.
