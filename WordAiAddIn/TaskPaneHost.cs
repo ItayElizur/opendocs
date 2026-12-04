@@ -134,7 +134,9 @@ namespace WordAiAddIn
 
             // Routed through the shared debounce - WindowSelectionChange fires on
             // every caret move, same as Excel/PowerPoint's selection events.
-            string signature = "word:" + selection.Start + "-" + selection.End;
+            // listItems is in the signature: demoting a list item changes it without moving the selection, and an unchanged
+            // signature is dropped as a repeat, which would leave the model with the old levels.
+            string signature = "word:" + selection.Start + "-" + selection.End + ":" + (listItems ?? "").GetHashCode();
             PostSelection(new
             {
                 kind = "selection-changed",

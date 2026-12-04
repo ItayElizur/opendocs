@@ -14,11 +14,14 @@ namespace PowerPointAiAddIn
 
         private static ToolResult FormatElement(JsonElement input)
         {
-            switch (RequireOneGroup("format_element", input,
+            string group = RequireOneGroup("format_element", input,
                 Group("text style", TextStyleKeys),
                 Group("fill", "fill"),
                 Group("stroke", "strokeColor", "strokeWidthPt", "removeStroke"),
-                Group("opacity", "opacity")))
+                Group("opacity", "opacity"));
+            if (group != "text style" && (input.TryGetProperty("paragraphIndex", out _) || input.TryGetProperty("endParagraphIndex", out _)))
+                throw new ArgumentException("format_element: paragraphIndex/endParagraphIndex only apply to the text style fields, not to " + group + ".");
+            switch (group)
             {
                 case "text style": return SetElementStyle(input);
                 case "fill": return SetElementFill(input);

@@ -275,8 +275,13 @@ namespace PowerPointAiAddIn
                 if (input.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String)
                     Apply("color", () => range.Font.Color.RGB = ColorUtil.HexToOle(color.GetString()));
                 if (input.TryGetProperty("fontName", out var fontName) && fontName.ValueKind == JsonValueKind.String)
-                    // Font.Name is only the Latin font; Hebrew and Arabic text is drawn with the complex-script font.
-                    Apply("fontName", () => { range.Font.Name = fontName.GetString(); range.Font.NameComplexScript = fontName.GetString(); });
+                    // Font.Name is only the Latin font; Hebrew and Arabic text is drawn with the complex-script font, so set that
+                    // one too, but only when there is such text: a Latin display font has no Hebrew letters.
+                    Apply("fontName", () =>
+                    {
+                        range.Font.Name = fontName.GetString();
+                        if (MailHtml.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
+                    });
                 if (input.TryGetProperty("underline", out var underline))
                     Apply("underline", () => range.Font.Underline = Tri(underline.ValueKind == JsonValueKind.True));
                 if (input.TryGetProperty("shadow", out var shadow))
@@ -300,6 +305,7 @@ namespace PowerPointAiAddIn
                         for (int i = 1; i <= count; i++)
                         {
                             PowerPoint.TextRange p = range.Paragraphs(i, 1);
+                            if (p.Text.Trim().Length == 0) continue; // an empty paragraph shows no bullet, so its level is not worth changing
                             int wanted = hasLevel ? levelEl.GetInt32() : p.IndentLevel + deltaEl.GetInt32();
                             p.IndentLevel = Math.Max(1, Math.Min(5, wanted));
                         }

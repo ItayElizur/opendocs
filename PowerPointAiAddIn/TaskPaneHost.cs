@@ -195,7 +195,9 @@ namespace PowerPointAiAddIn
                 }
             }
             catch { /* best-effort */ }
-            string signature = "ppt:text:" + slideIndex + ":" + shapeIndex + ":" + text.GetHashCode();
+            // paragraphs is in the signature: changing a level or a bullet leaves the text as it was, and an unchanged
+            // signature is dropped as a repeat, which would leave the model with the old levels.
+            string signature = "ppt:text:" + slideIndex + ":" + shapeIndex + ":" + text.GetHashCode() + ":" + (paragraphs ?? "").GetHashCode();
             PostSelection(new
             {
                 kind = "selection-changed",
