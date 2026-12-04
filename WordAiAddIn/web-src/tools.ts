@@ -328,7 +328,9 @@ export const ALL_WORD_TOOLS = [
         '"content_control" | "header_footer" | "footnote" | "endnote" | "toc". Each kind has its own 0-based index space (the same indices edit_table/edit_chart/edit_smartart use: ' +
         'tables in document order, charts and SmartArt inline-first then floating). Omit index to list every object of that kind, one summary line each (with the paragraph it is anchored in); ' +
         'pass index to read one in full (for kind "shape"/"chart"/"smartart" you may pass name instead - the name read_blocks shows). Long text (a text box, note, header, TOC) comes back in parts of about 4000 characters; the reply ends with the offset to pass for the next part. A "chart" read returns its title, type, categories and per-series values - call it before an incremental edit_chart change, ' +
-        'since edit_chart REPLACES the whole dataset when categories/series is given. read_blocks marks these objects next to the paragraph they sit in.',
+        'since edit_chart REPLACES the whole dataset when categories/series is given. read_blocks marks these objects next to the paragraph they sit in. ' +
+        'A table read with index is "[row] cell | cell | cell" lines (long tables stop with a "+N more" note): rows and columns are numbered from 0 like edit_table (the first row is row 0, there is no separate header row; a cell\'s column is its position in the line), empty cells stay empty. ' +
+        'A person\'s "row 3, column 3" is row 2, column 2. Word numbers the cells of a row in order, so a row with a horizontally merged cell has fewer cells and ends with "(merged)" for the missing positions; a vertically merged cell is "(merged)" in the rows below it.',
       inputSchema: {
         type: 'object',
         properties: {

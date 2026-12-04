@@ -233,22 +233,18 @@ namespace WordAiAddIn
             Word.Tables tables = ActiveDoc.Tables;
             Word.Table table = tables[tableIndex + 1];
 
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("Table " + tableIndex + " of " + tables.Count + " (" + table.Rows.Count + " rows x " + table.Columns.Count + " cols):");
-            for (int r = 0; r < table.Rows.Count; r++)
-            {
-                var cellsOut = new List<string>();
-                for (int c = 0; c < table.Columns.Count; c++)
+            // Word numbers the cells of a row in order, and edit_table's row/col use that numbering too. A merge
+            // leaves a position with no cell (Cell throws): it is reported as covered (null). Only the part that
+            // TableText shows is read, since each cell is a COM call.
+            int rows = table.Rows.Count, cols = table.Columns.Count;
+            var cells = new string[System.Math.Min(rows, TableText.MaxRows), System.Math.Min(cols, TableText.MaxCols)];
+            for (int r = 0; r < cells.GetLength(0); r++)
+                for (int c = 0; c < cells.GetLength(1); c++)
                 {
-                    // A merged cell can make Cell(r,c) throw for the cells it no
-                    // longer owns - report a placeholder rather than failing the
-                    // whole read over one merged region.
-                    try { cellsOut.Add(table.Cell(r + 1, c + 1).Range.Text.TrimEnd('\r', '\a')); }
-                    catch { cellsOut.Add("(merged)"); }
+                    try { cells[r, c] = table.Cell(r + 1, c + 1).Range.Text.TrimEnd('\r', '\a'); }
+                    catch { cells[r, c] = null; }
                 }
-                sb.AppendLine("[" + r + "] " + string.Join(" | ", cellsOut));
-            }
-            return sb.ToString().TrimEnd();
+            return TableText.Format(cells, rows, cols, "Table " + tableIndex + " of " + tables.Count + " (" + rows + " rows x " + cols + " cols):");
         }
 
         // See WordTools.Tables.cs.md for a historical note on SmartArtLayouts.ByName.

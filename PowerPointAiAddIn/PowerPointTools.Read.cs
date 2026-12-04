@@ -64,19 +64,30 @@ namespace PowerPointAiAddIn
             return "";
         }
 
-        // Reads only the part TableText shows (a big table is thousands of COM calls), and a cell that cannot be
-        // read (merged regions are unconfirmed) becomes empty instead of failing the whole slide.
+        // Reads only the part TableText shows (a big table is thousands of COM calls). A cell that cannot be read
+        // becomes empty instead of failing the whole slide. PowerPoint answers Cell(r,c) for every position a merge
+        // covers with the merged cell itself (same text, same Left/Top), so a position that shares its Left/Top with
+        // the one above or to the left is reported as covered (null) rather than as a repeat of the text.
         private static string TableShapeText(PowerPoint.Table table)
         {
             int rows = table.Rows.Count, cols = table.Columns.Count;
-            var cells = new string[System.Math.Min(rows, TableText.MaxRows), System.Math.Min(cols, TableText.MaxCols)];
-            for (int r = 0; r < cells.GetLength(0); r++)
-                for (int c = 0; c < cells.GetLength(1); c++)
+            int shownRows = System.Math.Min(rows, TableText.MaxRows), shownCols = System.Math.Min(cols, TableText.MaxCols);
+            var cells = new string[shownRows, shownCols];
+            var origin = new float[shownRows, shownCols, 2];
+            for (int r = 0; r < shownRows; r++)
+                for (int c = 0; c < shownCols; c++)
                 {
-                    try { cells[r, c] = table.Cell(r + 1, c + 1).Shape.TextFrame.TextRange.Text; }
+                    try
+                    {
+                        PowerPoint.Shape cell = table.Cell(r + 1, c + 1).Shape;
+                        origin[r, c, 0] = cell.Left; origin[r, c, 1] = cell.Top;
+                        bool covered = (c > 0 && origin[r, c - 1, 0] == origin[r, c, 0] && origin[r, c - 1, 1] == origin[r, c, 1])
+                                    || (r > 0 && origin[r - 1, c, 0] == origin[r, c, 0] && origin[r - 1, c, 1] == origin[r, c, 1]);
+                        cells[r, c] = covered ? null : cell.TextFrame.TextRange.Text;
+                    }
                     catch { cells[r, c] = ""; }
                 }
-            return TableText.Format(cells, rows, cols);
+            return TableText.Format(cells, rows, cols, null);
         }
 
         private static ToolResult GetDeckContext()
