@@ -17,7 +17,7 @@ export const READER_TOOLS = [
     name: 'read_slide',
     description:
       'Reads one slide (0-based slideIndex); view picks what: "slide" (default), "group", "animations", or "smartart". ' +
-      '"slide": the text of every shape (a shape with several paragraphs is followed by their level, bullet and direction, indexed within the shape) plus the layout, transition, animation count and speaker notes. Shapes are listed back-to-front (z-order); change it with set_element_transform order. A group appears as one line with a child count. ' +
+      '"slide": the text of every shape (a shape with several paragraphs is followed by their level, bullet and direction, indexed within the shape) plus the layout, transition, animation count and speaker notes. Shapes are listed back-to-front (z-order); change it with set_element_transform order. A group appears as one line with a child count. A table is shown as "[table RxC]" then one line per row, "[row] cell | cell | cell": rows and columns are numbered from 0 like edit_table (the first row is row 0, there is no separate header row; a cell\'s column is its position in the line), empty cells stay empty, a position covered by a merged cell is "(merged)", and long tables stop with a "+N more" note. A person\'s "row 3, column 3" is row 2, column 2. ' +
       '"group" (needs shapeIndex, a number or a dotted path like "3.1" for a nested group): lists the group\'s children recursively, each with its dotted path (e.g. "3.1.0") - pass that path as shapeIndex to set_element_text / format_element to edit a child in place. Moving, resizing, reordering, deleting or animating a child needs group_element with action "ungroup" first. ' +
       '"animations": the slide\'s animations in play order (shape, effect, entrance/exit, trigger, timing); animationIndex in edit_animation addresses this order, so read it first. ' +
       '"smartart" (optional smartArtIndex, omit for all): node text as "[i] text" lines; read it before an edit_smartart so the node indices are current.',
@@ -36,7 +36,7 @@ export const READER_TOOLS = [
     name: 'find_text',
     description:
       'Searches every slide\'s shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes for a substring, or with regex:true a .NET regular expression - read-only, never modifies the deck. ' +
-      'Returns each match as "[slide i, shape j] text" or "[slide i, notes] text", capped at max_results. Use this to find slideIndex/shapeIndex before set_element_text/replace_text instead of reading every slide via read_slide.',
+      'Returns each match as "[slide i, shape j] text" or "[slide i, notes] text", capped at max_results; a hit in a table cell is "[slide i, shape j, row r, col c] cell text" (0-based, as read_slide and edit_table number them). Use this to find slideIndex/shapeIndex before set_element_text/replace_text instead of reading every slide via read_slide.',
     inputSchema: {
       type: 'object',
       properties: {
