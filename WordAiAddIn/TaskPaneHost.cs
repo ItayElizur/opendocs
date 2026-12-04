@@ -22,7 +22,19 @@ namespace WordAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
-            return Task.FromResult(WordTools.Execute(GetChatId(), name, input));
+            ToolResult result = WordTools.Execute(GetChatId(), name, input);
+            // The write may have changed list levels or text without moving the selection, so Word raises no event: send
+            // the selection context again, or the next turn starts from the old one.
+            if (result.Mutated)
+            {
+                try
+                {
+                    ForgetSelectionSignature();
+                    OnSelectionChanged(_document.ActiveWindow.Selection);
+                }
+                catch (System.Exception ex) { DebugLog.WriteException("ExecuteTool: refresh selection", ex); }
+            }
+            return Task.FromResult(result);
         }
 
         // A saved id is cached permanently; an "unsaved-" id is re-checked against

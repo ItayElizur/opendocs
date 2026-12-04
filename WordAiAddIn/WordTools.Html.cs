@@ -180,6 +180,8 @@ namespace WordAiAddIn
                 Word.Style style = (Word.Style)p.get_Style();
                 string list = r.ListFormat.ListType == Word.WdListType.wdListNoNumbering ? null
                     : (IsBulletItem(r) ? "bullet" : "number") + " L" + r.ListFormat.ListLevelNumber;
+                // A paragraph in the list style that is not in a list (a bullet lost in an edit) would read as a plain one.
+                if (list == null && style.NameLocal == ListParagraphStyleName(doc)) list = "not a list item";
                 string align = p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphLeft ? null
                     : p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphCenter ? "centered"
                     : p.Alignment == Word.WdParagraphAlignment.wdAlignParagraphRight ? "right-aligned" : "justified";
@@ -201,6 +203,12 @@ namespace WordAiAddIn
             }
             string text = ParagraphReport.Lines(first, descriptions);
             return count > descriptions.Count ? text + "\n... and " + (count - descriptions.Count) + " more" : text;
+        }
+
+        private static string ListParagraphStyleName(Word.Document doc)
+        {
+            object id = Word.WdBuiltinStyle.wdStyleListParagraph;
+            return doc.Styles[ref id].NameLocal;
         }
 
         private static void AddEmphasis(List<string> direct, ref bool mixed, string label, int value, int styleValue)

@@ -487,7 +487,9 @@ namespace WordAiAddIn
                 Word.Range newRange = doc.Range(paragraphs[startIndex + 1].Range.Start, range.End);
                 foreach (Word.Paragraph p in newRange.Paragraphs)
                 {
-                    p.Range.set_Style(capturedStyle);
+                    // Setting a style, even the one the paragraph already has, drops its list membership (replacing list
+                    // items came back as an indented paragraph without a bullet), so only touch paragraphs that differ.
+                    if (((Word.Style)p.get_Style()).NameLocal != capturedStyle) p.Range.set_Style(capturedStyle);
                 }
                 preservedNote = $" (preserved '{capturedStyle}' style)";
             }
