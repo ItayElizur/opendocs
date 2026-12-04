@@ -56,6 +56,26 @@ public class TableTextTests
     }
 
     [Fact]
+    public void CellWithAPipe_DoesNotLookLikeTwoColumns()
+    {
+        Assert.Equal("[table 1x2]\n[0] Yes / No | x", TableText.Format(new string[,] { { "Yes | No", "x" } }));
+    }
+
+    // Positions measured live in PowerPoint: a 2x3 table whose row 0 has cols 1-2 merged and col 0 merged down.
+    [Fact]
+    public void IsCovered_FindsMergedPositions_ButNotNeighbours()
+    {
+        var lefts = new float[,] { { 50, 175, 175 }, { 50, 175, 300 } };
+        var tops = new float[,] { { 50, 50, 50 }, { 50, 90, 90 } };
+        Assert.False(TableText.IsCovered(lefts, tops, 0, 0));   // merged origin
+        Assert.False(TableText.IsCovered(lefts, tops, 0, 1));   // merged origin
+        Assert.True(TableText.IsCovered(lefts, tops, 0, 2));    // covered from the left
+        Assert.True(TableText.IsCovered(lefts, tops, 1, 0));    // covered from above
+        Assert.False(TableText.IsCovered(lefts, tops, 1, 1));
+        Assert.False(TableText.IsCovered(lefts, tops, 1, 2));
+    }
+
+    [Fact]
     public void NullOrEmpty_GivesAnEmptyHeaderOnly()
     {
         Assert.Equal("[table 0x0]", TableText.Format(null));

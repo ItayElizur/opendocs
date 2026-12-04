@@ -13,6 +13,14 @@ namespace OfficeAi.Shared
         public const int MaxCols = 20;
         public const string Merged = "(merged)";
 
+        // PowerPoint answers Cell(r,c) for a position a merge covers with the merged cell itself, so the position
+        // reports the same Left/Top as the cell above or to its left. lefts/tops hold what Cell(r,c) reported.
+        public static bool IsCovered(float[,] lefts, float[,] tops, int r, int c)
+        {
+            return (c > 0 && lefts[r, c - 1] == lefts[r, c] && tops[r, c - 1] == tops[r, c])
+                || (r > 0 && lefts[r - 1, c] == lefts[r, c] && tops[r - 1, c] == tops[r, c]);
+        }
+
         // A null cell is one a merge covers; "" is an empty cell.
         public static string Format(string[,] cells)
         {
@@ -32,7 +40,7 @@ namespace OfficeAi.Shared
                 {
                     if (c > 0) sb.Append(" | ");
                     string cell = cells[r, c];
-                    sb.Append(cell == null ? Merged : cell.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Replace('\v', ' ').Trim());
+                    sb.Append(cell == null ? Merged : cell.Replace("|", "/").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Replace('\v', ' ').Trim());
                 }
                 if (cols > shownCols) sb.Append(" (+" + (cols - shownCols) + " more columns)");
             }

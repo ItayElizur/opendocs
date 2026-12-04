@@ -102,6 +102,8 @@ namespace WordAiAddIn
             try
             {
                 if (!(bool)range.get_Information(Word.WdInformation.wdWithInTable)) return "";
+                // A nested table is not in doc.Tables, so edit_table cannot address it: no tag rather than a wrong one.
+                if (range.Tables.NestingLevel > 1) return "";
                 Word.Cell cell = range.Cells[1];
                 int table = doc.Range(0, range.Tables[1].Range.Start).Tables.Count;
                 return " {table#" + table + " row " + (cell.RowIndex - 1) + ", col " + (cell.ColumnIndex - 1) + "}";

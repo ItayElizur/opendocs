@@ -72,17 +72,16 @@ namespace PowerPointAiAddIn
         private static string[,] ReadTableCells(PowerPoint.Table table, int shownRows, int shownCols)
         {
             var cells = new string[shownRows, shownCols];
-            var origin = new float[shownRows, shownCols, 2];
+            var lefts = new float[shownRows, shownCols];
+            var tops = new float[shownRows, shownCols];
             for (int r = 0; r < shownRows; r++)
                 for (int c = 0; c < shownCols; c++)
                 {
                     try
                     {
                         PowerPoint.Shape cell = table.Cell(r + 1, c + 1).Shape;
-                        origin[r, c, 0] = cell.Left; origin[r, c, 1] = cell.Top;
-                        bool covered = (c > 0 && origin[r, c - 1, 0] == origin[r, c, 0] && origin[r, c - 1, 1] == origin[r, c, 1])
-                                    || (r > 0 && origin[r - 1, c, 0] == origin[r, c, 0] && origin[r - 1, c, 1] == origin[r, c, 1]);
-                        cells[r, c] = covered ? null : cell.TextFrame.TextRange.Text;
+                        lefts[r, c] = cell.Left; tops[r, c] = cell.Top;
+                        cells[r, c] = TableText.IsCovered(lefts, tops, r, c) ? null : cell.TextFrame.TextRange.Text;
                     }
                     catch { cells[r, c] = ""; }
                 }
