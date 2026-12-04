@@ -155,14 +155,17 @@ namespace ExcelAiAddIn
             catch { }
         }
 
-        // Routed to the pane owning the active window: SheetSelectionChange hands over only sheet/range,
-        // not a window reference, so ActiveWindow resolves which pane it belongs to (same pattern as
-        // WordAiAddIn's Application_WindowSelectionChange).
+        // Routed to the pane of the workbook the sheet belongs to: SheetSelectionChange hands over only sheet/range, so the
+        // sheet's parent workbook gives the window. ActiveWindow is only the fallback: with two workbooks open, a selection
+        // changed in the one that is not in front (by a macro or another add-in) would otherwise reach the front one's pane.
         private void Application_SheetSelectionChange(object Sh, Excel.Range Target)
         {
             try
             {
-                Excel.Window window = this.Application.ActiveWindow;
+                Excel.Window window = null;
+                try { window = ((Excel.Workbook)((Excel.Worksheet)Sh).Parent).Windows[1]; }
+                catch { /* a chart sheet or a closing workbook: fall through to ActiveWindow below */ }
+                if (window == null) window = this.Application.ActiveWindow;
                 if (window == null) return;
                 PaneEntry entry;
                 if (_panes.TryGetValue(window.Hwnd, out entry))

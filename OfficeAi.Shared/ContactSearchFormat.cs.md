@@ -22,3 +22,24 @@
 // practice - OutlookEws's DisplayNameFrom always falls back to
 // the email itself) still renders without throwing.
 ```
+
+## ContactMatch phone fields and the bracket suffix
+
+```
+// BusinessPhone, MobilePhone and HomePhone come from the same EWS
+// returnContactDetails resolution (Contact.PhoneNumbers, see OutlookEws.cs's
+// PhoneFrom); there is no extra call. FormatLine appends them as
+// " [work X, mobile Y, home Z]", each part only when non-empty, and no
+// brackets at all when there are none, so a match without phones renders
+// exactly as it did before phones existed.
+//
+// Format dedupes by lowercased email (name fallback). When the same person
+// appears twice (Contacts first, then the GAL), the first entry is kept, but
+// its empty phone fields are filled from the later one; a phone the first
+// entry already has is never overwritten. Without this, a Contacts entry with
+// no numbers would hide the GAL's. Whether the GAL actually returns
+// PhoneNumbers is not verified against live Exchange.
+//
+// The numbers go into the tool result and so into the transcript sent to the
+// model provider; there is no redaction layer. See docs/tools/outlook.md.
+```

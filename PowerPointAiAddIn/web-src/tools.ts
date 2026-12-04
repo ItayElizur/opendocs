@@ -23,7 +23,7 @@ export const READER_TOOLS = [
     name: 'read_slide',
     description:
       'Reads one slide (0-based slideIndex); view picks what: "slide" (default), "group", "animations", or "smartart". ' +
-      '"slide": the text of every shape plus the layout, transition, animation count and speaker notes. Shapes are listed back-to-front (z-order); change it with set_element_transform order. A group appears as one line with a child count. ' +
+      '"slide": the text of every shape (a shape with several paragraphs is followed by their level, bullet and direction, indexed within the shape) plus the layout, transition, animation count and speaker notes. Shapes are listed back-to-front (z-order); change it with set_element_transform order. A group appears as one line with a child count. A table is shown as "[table RxC]" then one line per row, "[row] cell | cell | cell": rows and columns are numbered from 0 like edit_table (the first row is row 0, there is no separate header row; a cell\'s column is its position in the line), empty cells stay empty, a position covered by a merged cell is "(merged)", and long tables stop with a "+N more" note. A person\'s "row 3, column 3" is row 2, column 2. ' +
       '"group" (needs shapeIndex, a number or a dotted path like "3.1" for a nested group): lists the group\'s children recursively, each with its dotted path (e.g. "3.1.0") - pass that path as shapeIndex to set_element_text / format_element to edit a child in place. Moving, resizing, reordering, deleting or animating a child needs group_element with action "ungroup" first. ' +
       '"animations": the slide\'s animations in play order (shape, effect, entrance/exit, trigger, timing); animationIndex in edit_animation addresses this order, so read it first. ' +
       '"smartart" (optional smartArtIndex, omit for all): node text as "[i] text" lines; read it before an edit_smartart so the node indices are current.',
@@ -42,7 +42,7 @@ export const READER_TOOLS = [
     name: 'find_text',
     description:
       'Searches every slide\'s shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes for a substring, or with regex:true a .NET regular expression - read-only, never modifies the deck. ' +
-      'Returns each match as "[slide i, shape j] text" or "[slide i, notes] text", capped at max_results. Use this to find slideIndex/shapeIndex before set_element_text/replace_text instead of reading every slide via read_slide.',
+      'Returns each match as "[slide i, shape j] text" or "[slide i, notes] text", capped at max_results; a hit in a table cell is "[slide i, shape j, row r, col c] cell text" (0-based, as read_slide and edit_table number them). Use this to find slideIndex/shapeIndex before set_element_text/replace_text instead of reading every slide via read_slide.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -94,6 +94,9 @@ const MUTATION_TOOLS = [
       'Replaces the text content of one shape (0-based slideIndex, 0-based shapeIndex within that slide). ' +
       'Never type a literal bullet character ("•", "-", "*") at the start of a line - many placeholders (e.g. a "Title and Content" layout\'s body) already render their own native bullet per paragraph, so a literal one produces two bullets per line. ' +
       'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way; use "\\v" only for a deliberate soft line break within a paragraph). ' +
+      'To nest bullets put one TAB at the start of a line per nesting level ("\\t\\tsub-sub point" is level 3, max 5); the tabs are not kept as text. Four spaces also count as one level; fewer leading spaces are kept as text. ' +
+      'The result ends with one line per paragraph range (index within the shape: level, bullet, direction, alignment, font): compare it with what you asked for and fix any difference, for example a wrong nesting level. ' +
+      'To change only some paragraphs afterwards (a level, bullets on or off) use format_element with paragraphIndex instead of rewriting the whole text.' +
       'For a real numbered list pass bulletStyle:"numbered" (optionally numberStyle and startAt) instead of typing "1." yourself.',
     inputSchema: {
       type: 'object',
@@ -159,7 +162,9 @@ const MUTATION_TOOLS = [
     name: 'format_element',
     description:
       'Changes the formatting of one shape, one kind of formatting per call: give fields from only ONE of the groups below (mixing groups errors - make a separate call for each). Only the fields you provide are changed. ' +
-      'Text style (the shape\'s whole text range, text itself unchanged): bold, italic, underline, shadow, fontSize, fontName, color (the TEXT color), alignment, baselineOffset. ' +
+      'Text style (the shape\'s whole text range, text itself unchanged): bold, italic, underline, shadow, fontSize, fontName (for Hebrew or Arabic text it also sets the complex-script font, so that text changes too), color (the TEXT color), alignment, baselineOffset. ' +
+      'The same group also takes level (1-5) or delta (+1/-1) to change the nesting level of bullets, and bulleted true/false. Add paragraphIndex (0-based, with an optional endParagraphIndex) to apply any field of this group to just those paragraphs instead of the whole text; read_slide and the selection show each paragraph\'s index and level. ' +
+      'The result ends with one line per paragraph range (index within the shape: level, bullet, direction, alignment, font): compare it with what you asked for and fix any difference. ' +
       'Fill: fill = a solid hex color, or "none" to remove the fill. ' +
       'Stroke (outline): strokeColor and strokeWidthPt, or removeStroke:true to remove it. ' +
       'Opacity: opacity from 0 (invisible) to 1 (fully opaque), for a picture\'s overall opacity.',
@@ -176,6 +181,11 @@ const MUTATION_TOOLS = [
         fontName: { type: 'string' },
         color: { type: 'string', description: 'Text color, hex e.g. "#FF0000".' },
         alignment: { type: 'string', enum: ['left', 'center', 'right', 'justify'] },
+        paragraphIndex: { type: 'number', description: 'Text style group only: 0-based paragraph of the shape to style (default: all paragraphs).' },
+        endParagraphIndex: { type: 'number', description: 'With paragraphIndex: the last paragraph of the range (default: paragraphIndex).' },
+        level: { type: 'number', description: 'Bullet nesting level 1-5 for the paragraphs in scope. Pass this or delta.' },
+        delta: { type: 'number', description: 'Move the paragraphs in scope this many levels: 1 = one level deeper, -1 = one level shallower. Pass this or level.' },
+        bulleted: { type: 'boolean', description: 'Turn real bullets on or off for the paragraphs in scope.' },
         baselineOffset: { type: 'string', enum: ['SUPERSCRIPT', 'SUBSCRIPT', 'NONE'] },
         fill: { type: 'string', description: 'Solid fill hex color, or "none".' },
         strokeColor: { type: 'string', description: 'Outline hex color.' },

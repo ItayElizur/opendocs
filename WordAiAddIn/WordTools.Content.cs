@@ -57,17 +57,15 @@ namespace WordAiAddIn
 
             if (useRegex)
             {
-                var regex = new System.Text.RegularExpressions.Regex(query, matchCase
-                    ? System.Text.RegularExpressions.RegexOptions.None
-                    : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var regex = SafeRegex.Create(query, !matchCase);
                 Word.Paragraph p = doc.Paragraphs.First;
                 while (p != null && found < maxResults)
                 {
                     string text = p.Range.Text.TrimEnd('\r', '\a', '\n');
-                    if (regex.IsMatch(text))
+                    if (SafeRegex.IsMatch(regex, text))
                     {
                         int index = resolver.IndexAt(p.Range.Start);
-                        sb.AppendLine($"[{index}] {text}");
+                        sb.AppendLine($"[{index}] {text}{TableTag(doc, p.Range)}");
                         found++;
                     }
                     try { p = p.Next(); }
@@ -89,12 +87,28 @@ namespace WordAiAddIn
                     int index = resolver.IndexAt(searchRange.Start);
                     Word.Paragraph containing = searchRange.Paragraphs[1];
                     string text = containing.Range.Text.TrimEnd('\r', '\a', '\n');
-                    sb.AppendLine($"[{index}] {text}");
+                    sb.AppendLine($"[{index}] {text}{TableTag(doc, searchRange)}");
                     found++;
                 }
             }
 
-            return new ToolResult { Output = found > 0 ? sb.ToString() : "No matches.", Summary = "find_text" };
+            return new ToolResult { Output = found > 0 ? sb.ToString() : "No matches. Do not guess other wording: read the document with get_document_context or read_blocks and pick the paragraph from what is there.", Summary = "find_text" };
+        }
+
+        // " {table#N row R, col C}" for a hit inside a table (0-based, as read_object and edit_table number them; Word
+        // numbers a row's cells in order), else "". A handful of COM calls, and only for a hit.
+        private static string TableTag(Word.Document doc, Word.Range range)
+        {
+            try
+            {
+                Word.Tables tables = range.Tables;
+                if (tables.Count == 0) return "";
+                // A nested table is not in doc.Tables, so edit_table cannot address it: no tag rather than a wrong one.
+                if (tables.NestingLevel > 1) return "";
+                Word.Cell cell = range.Cells[1];
+                return " {table#" + TableIndexAt(doc, tables[1].Range.Start) + " row " + (cell.RowIndex - 1) + ", col " + (cell.ColumnIndex - 1) + "}";
+            }
+            catch { return ""; }
         }
 
         private sealed class HeadingInfo
@@ -246,10 +260,14 @@ namespace WordAiAddIn
                 at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
             }
 
+            // After the last paragraph (or no anchor) the text appends; anywhere else it goes before the next paragraph,
+            // even when that one is an empty last paragraph.
+            bool openBefore = afterBlockIndex.HasValue && afterBlockIndex.Value < paragraphsBefore - 1;
+
             string reportedText;
             if (hasHtml)
             {
-                InsertHtmlFragment(at, htmlEl.GetString());
+                InsertHtmlFragment(at, ParseHtmlFragment(htmlEl.GetString()), openBefore);
                 reportedText = "(HTML fragment)";
             }
             else
@@ -261,9 +279,7 @@ namespace WordAiAddIn
                 string[] lines = text.Split('\n');
                 foreach (string line in lines)
                 {
-                    at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-                    at.InsertParagraphAfter();
-                    at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+                    NewParagraphAt(at, ref openBefore, true);
                     at.Text = line.TrimEnd('\r');
                     ApplyAutoDirection(at);
                 }
@@ -277,7 +293,7 @@ namespace WordAiAddIn
 
             return new ToolResult
             {
-                Output = $"Inserted paragraphs [{firstInserted}-{lastInserted}]: {reportedText}",
+                Output = $"Inserted paragraphs [{firstInserted}-{lastInserted}]: {reportedText}" + ReportNewParagraphs(ActiveDoc, firstInserted, insertedCount),
                 Mutated = true,
                 Summary = "insert_content",
             };
@@ -343,7 +359,7 @@ namespace WordAiAddIn
             }
 
             var sb = new System.Text.StringBuilder();
-            string openList = null; // null | "ul" | "ol"
+            var lists = new ListHtmlWriter(sb);
 
             // Walks forward via Paragraph.Next(), not positional indexing - same
             // O(n^2) trap as ParagraphIndexResolver above (and find_text/get_headings/
@@ -383,22 +399,15 @@ namespace WordAiAddIn
 
                     string styleName = p.Range.get_Style().NameLocal;
                     bool isListItem = p.Range.ListFormat.ListType != Word.WdListType.wdListNoNumbering;
-                    bool isNumbered = isListItem && p.Range.ListFormat.ListType != Word.WdListType.wdListBullet;
+                    bool isNumbered = isListItem && !IsBulletItem(p.Range);
                     string content = ReadBlockAsHtml(p);
 
                     if (isListItem)
                     {
-                        string wantList = isNumbered ? "ol" : "ul";
-                        if (openList != wantList)
-                        {
-                            if (openList != null) sb.AppendLine($"</{openList}>");
-                            sb.AppendLine($"<{wantList}>");
-                            openList = wantList;
-                        }
-                        sb.AppendLine($"[{i}] <li>{content}</li>{objs}");
+                        lists.Item(isNumbered ? "ol" : "ul", p.Range.ListFormat.ListLevelNumber, i, content + objs);
                         continue;
                     }
-                    if (openList != null) { sb.AppendLine($"</{openList}>"); openList = null; }
+                    lists.End();
 
                     int headingLevel = 0;
                     if (styleName.StartsWith("Heading", StringComparison.OrdinalIgnoreCase))
@@ -414,7 +423,7 @@ namespace WordAiAddIn
                     p = p.Next();
                 }
             }
-            if (format == "html" && openList != null) sb.AppendLine($"</{openList}>");
+            lists.End();
 
             return new ToolResult { Output = sb.ToString(), Summary = "read_blocks" };
         }
@@ -449,15 +458,38 @@ namespace WordAiAddIn
             string capturedStyle = (preserveFormatting && !hasHtml) ? paragraphs[startIndex + 1].Range.get_Style().NameLocal : null;
 
             Word.Range range = doc.Range(paragraphs[startIndex + 1].Range.Start, paragraphs[endIndex + 1].Range.End);
+            int countBefore = paragraphs.Count;
 
             if (hasHtml)
             {
+                // Parse and validate before the delete: a malformed fragment must not cost the user the paragraphs.
+                System.Xml.Linq.XElement root = ParseHtmlFragment(htmlEl.GetString());
+                // The document's last paragraph mark cannot be deleted, so when the range reaches the end
+                // the emptied last paragraph stays: insert before it, then merge it away.
+                bool toEnd = endIndex == paragraphs.Count - 1;
+                if (toEnd) range.End -= 1;
+                // With Track Changes on the deleted text stays and Word leaves the range after it: insert at the
+                // start instead, so the new paragraphs come before the struck-through old ones, not inside them.
+                int start = range.Start;
                 range.Delete();
-                InsertHtmlFragment(range, htmlEl.GetString());
-                return new ToolResult { Output = $"Replaced paragraphs {startIndex}-{endIndex} with HTML fragment.", Mutated = true, Summary = "replace_blocks" };
+                InsertHtmlFragment(doc.Range(start, start), root, true);
+                if (toEnd)
+                {
+                    Word.Range last = doc.Paragraphs.Last.Range;
+                    if (last.Text == "\r" && last.Start > 0) doc.Range(last.Start - 1, last.Start).Delete();
+                }
+                return new ToolResult
+                {
+                    Output = $"Replaced paragraphs {startIndex}-{endIndex} with HTML fragment." + ReportAfterReplace(doc, startIndex, endIndex, countBefore),
+                    Mutated = true,
+                    Summary = "replace_blocks",
+                };
             }
 
             string text = textEl.GetString() ?? "";
+            // Keep the last paragraph's mark unless the new text brings its own line break or deletes the
+            // range, so the replacement does not merge into the next paragraph.
+            if (text.Length > 0 && !text.EndsWith("\n") && !text.EndsWith("\r")) range.End -= 1;
             range.Text = text;
 
             string preservedNote = "";
@@ -469,7 +501,9 @@ namespace WordAiAddIn
                 Word.Range newRange = doc.Range(paragraphs[startIndex + 1].Range.Start, range.End);
                 foreach (Word.Paragraph p in newRange.Paragraphs)
                 {
-                    p.Range.set_Style(capturedStyle);
+                    // Setting a style, even the one the paragraph already has, drops its list membership (replacing list
+                    // items came back as an indented paragraph without a bullet), so only touch paragraphs that differ.
+                    if (((Word.Style)p.get_Style()).NameLocal != capturedStyle) p.Range.set_Style(capturedStyle);
                 }
                 preservedNote = $" (preserved '{capturedStyle}' style)";
             }
@@ -480,7 +514,20 @@ namespace WordAiAddIn
 
             ApplyAutoDirection(range);
 
-            return new ToolResult { Output = $"Replaced paragraphs {startIndex}-{endIndex} with: {text}{preservedNote}", Mutated = true, Summary = "replace_blocks" };
+            return new ToolResult
+            {
+                Output = $"Replaced paragraphs {startIndex}-{endIndex} with: {text}{preservedNote}" + ReportAfterReplace(doc, startIndex, endIndex, countBefore),
+                Mutated = true,
+                Summary = "replace_blocks",
+            };
+        }
+
+        // The replacement paragraphs start at startIndex. Their count is what the document gained over what the replaced
+        // range lost; with Track Changes on the old paragraphs stay (struck through), so only the gain counts.
+        private static string ReportAfterReplace(Word.Document doc, int startIndex, int endIndex, int countBefore)
+        {
+            int removed = doc.TrackRevisions ? 0 : endIndex - startIndex + 1;
+            return ReportNewParagraphs(doc, startIndex, doc.Paragraphs.Count - (countBefore - removed));
         }
 
     }

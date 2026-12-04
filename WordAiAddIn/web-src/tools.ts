@@ -125,6 +125,7 @@ const WORD_COMMAND_SCHEMAS = [
       find: { type: 'string' },
       replace: { type: 'string' },
       matchCase: { type: 'boolean' },
+      regex: { type: 'boolean', description: 'true: find is a .NET regular expression and replace may use $1-style backreferences. Default false: plain text.' },
     },
     required: ['kind', 'find', 'replace'],
   },
@@ -205,6 +206,20 @@ const WORD_COMMAND_SCHEMAS = [
   },
   {
     type: 'object',
+    description:
+      'Moves list items to another list level, like Tab (deeper) and Shift+Tab (shallower): pass either level (1-9, absolute) or delta (for example 1 or -1). ' +
+      'Typical use: insert_content text after an item (it continues the list at the same level), then setListLevel with delta 1 on the new paragraph to make it a sub-bullet. ' +
+      'Non-list paragraphs and headings are skipped (change the level of a heading with set_heading). A list that has only one level (Word default bullet) cannot change level; the result counts those as "could not reach it".',
+    properties: {
+      kind: { const: 'setListLevel' },
+      target: TARGET_SCHEMA,
+      level: { type: 'number', description: '1-9. Absolute list level. Pass this or delta, not both.' },
+      delta: { type: 'number', description: 'Levels to move: 1 = one level deeper, -1 = one level shallower. Pass this or level, not both.' },
+    },
+    required: ['kind', 'target'],
+  },
+  {
+    type: 'object',
     properties: {
       kind: { const: 'updateImageProperties' },
       imageIndex: { type: 'number', description: '0-based index into the document\'s inline images' },
@@ -261,8 +276,12 @@ export const ALL_WORD_TOOLS = [
       name: 'insert_content',
       description:
         'Inserts content into the active Word document. Supply exactly one of text (plain; newlines create separate paragraphs) ' +
-        'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes, no nesting of lists). ' +
-        'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior).',
+        'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes). Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
+        'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). ' +
+        'Like typing in Word, text inserted right after a list item continues that list (another bullet or number) at the same level; to make it a sub-bullet, follow with apply_commands setListLevel (delta 1). ' +
+        'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item. ' +
+        'A paragraph inserted in the middle of the document takes the style Word gives after the previous paragraph (Body Text stays Body Text, a heading is followed by Normal). ' +
+        'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -309,7 +328,9 @@ export const ALL_WORD_TOOLS = [
         '"content_control" | "header_footer" | "footnote" | "endnote" | "toc". Each kind has its own 0-based index space (the same indices edit_table/edit_chart/edit_smartart use: ' +
         'tables in document order, charts and SmartArt inline-first then floating). Omit index to list every object of that kind, one summary line each (with the paragraph it is anchored in); ' +
         'pass index to read one in full (for kind "shape"/"chart"/"smartart" you may pass name instead - the name read_blocks shows). Long text (a text box, note, header, TOC) comes back in parts of about 4000 characters; the reply ends with the offset to pass for the next part. A "chart" read returns its title, type, categories and per-series values - call it before an incremental edit_chart change, ' +
-        'since edit_chart REPLACES the whole dataset when categories/series is given. read_blocks marks these objects next to the paragraph they sit in.',
+        'since edit_chart REPLACES the whole dataset when categories/series is given. read_blocks marks these objects next to the paragraph they sit in. ' +
+        'A table read with index is "[row] cell | cell | cell" lines (long tables stop with a "+N more" note): rows and columns are numbered from 0 like edit_table (the first row is row 0, there is no separate header row; a cell\'s column is its position in the line), empty cells stay empty. ' +
+        'A person\'s "row 3, column 3" is row 2, column 2. Word numbers the cells of a row in order, so a row with a horizontally merged cell has fewer cells and ends with "(merged)" for the missing positions; a vertically merged cell is "(merged)" in the rows below it.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -325,7 +346,7 @@ export const ALL_WORD_TOOLS = [
       name: 'find_text',
       description:
         'Searches the document\'s paragraph text for a substring (or, with regex:true, a .NET regular expression) - read-only, never modifies the document. ' +
-        'Returns each match as "[index] full paragraph text" - that index is the EXACT SAME 0-based paragraph index read_blocks\'/replace_blocks\' ' +
+        'Returns each match as "[index] full paragraph text" (a hit inside a table cell ends with "{table#N row R, col C}", 0-based as read_object and edit_table number them) - that index is the EXACT SAME 0-based paragraph index read_blocks\'/replace_blocks\' ' +
         'startIndex/endIndex and apply_commands\' Target.blockIndexes use, so pass it straight through with no translation (e.g. a hit "[42] ..." means ' +
         'read_blocks({startIndex: 42, endIndex: 42}) or a Target of {blockIndexes: [42]}). Use this to locate the paragraphs you actually need instead of ' +
         'reading a large range blindly or guessing indices before find_replace.',
@@ -353,6 +374,7 @@ export const ALL_WORD_TOOLS = [
         'Reads paragraphs [startIndex, endIndex] (0-based, inclusive) of the active document, one per line prefixed with its index - capped at 1000 paragraphs per call. ' +
         'format:"html" emits the same restricted HTML subset insert_content/replace_blocks accept (headings/bold/italic/underline/list membership survive; ' +
         'anything outside that subset, e.g. font color, does not) - capped lower, at 100 paragraphs per call (per-paragraph formatting reads are slower); strip the leading "[i] " markers before feeding the fragment back into html. ' +
+        'Lists come out nested (a child <ul>/<ol> inside its parent <li>) with the real kind (bullet vs number) and level of each item. ' +
         'A paragraph that holds or anchors a non-body object ends with "{table#0, shape \"TextBox 3\" textbox hasText, footnote#2, ...}" - that is not part of the paragraph text. ' +
         'To read one with read_object: a tag with a number (table#0, content_control#1, footnote#2, endnote#0, toc#0, chart#1 or smartart#0 for inline ones) is kind#index; a tag with a quoted name (shape, chart or smartart) is read with kind and name. ' +
         'Prefer find_text to locate the paragraph indices you actually need instead of reading a large range blindly.',
@@ -367,7 +389,9 @@ export const ALL_WORD_TOOLS = [
       description:
         'Replaces paragraphs [startIndex, endIndex] (0-based, inclusive) with new content. Supply exactly one of text or html (same restricted subset as insert_content). ' +
         'Empty text deletes the range. preserveFormatting (default true) reapplies the first replaced paragraph\'s style (e.g. Heading 2) to the result - ' +
-        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style).',
+        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style). ' +
+        'The html is checked before anything is deleted, so a malformed fragment changes nothing. ' +
+        'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {
         type: 'object',
         properties: {
