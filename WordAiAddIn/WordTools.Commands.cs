@@ -91,8 +91,9 @@ namespace WordAiAddIn
                             SetHeading(cmd);
                             lines.AppendLine($"[{commandIndex}] {kind}: ok"); anyMutated = true; break;
                         case "find_replace":
-                            int replacements = FindReplace(cmd);
-                            lines.AppendLine($"[{commandIndex}] {kind}: {replacements} replacement(s)");
+                            int replacements = FindReplace(cmd, out int skippedMatches);
+                            lines.AppendLine($"[{commandIndex}] {kind}: {replacements} replacement(s)" +
+                                (skippedMatches > 0 ? $", {skippedMatches} match(es) skipped (inside a field or other special content)" : ""));
                             if (replacements > 0) anyMutated = true;
                             break;
                         case "updateTextStyle":
@@ -192,11 +193,13 @@ namespace WordAiAddIn
             p.Range.set_Style(level == 0 ? "Normal" : "Heading " + level);
         }
 
-        private static int FindReplace(JsonElement cmd)
+        private static int FindReplace(JsonElement cmd, out int skipped)
         {
+            skipped = 0;
             string find = cmd.GetProperty("find").GetString();
             string replace = cmd.GetProperty("replace").GetString();
             bool matchCase = cmd.TryGetProperty("matchCase", out var mc) && mc.GetBoolean();
+            if (cmd.TryGetProperty("regex", out var rx) && rx.ValueKind == JsonValueKind.True) return RegexReplace(find, replace, matchCase, out skipped);
             Word.Find findObj = ActiveDoc.Content.Find;
             findObj.ClearFormatting();
             findObj.Text = find;
@@ -211,6 +214,45 @@ namespace WordAiAddIn
             {
                 count++;
                 if (count > 10000) break; // safety net, not expected to ever trigger
+            }
+            return count;
+        }
+
+        // .NET regex replace (Word's own Find has wildcards, not regular expressions): per paragraph, matches from the end so the
+        // earlier offsets stay valid, each replaced in place so the new text takes the formatting of the text it replaces.
+        // `replacement` may use $1-style backreferences. A match whose range text differs from the matched text (a field or
+        // other special content shifts the offsets) is skipped and counted, not guessed at.
+        private static int RegexReplace(string pattern, string replacement, bool matchCase, out int skipped)
+        {
+            System.Text.RegularExpressions.Regex re;
+            try
+            {
+                re = new System.Text.RegularExpressions.Regex(pattern, matchCase
+                    ? System.Text.RegularExpressions.RegexOptions.None
+                    : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException("find_replace: invalid regular expression: " + ex.Message);
+            }
+            Word.Document doc = ActiveDoc;
+            int count = 0;
+            skipped = 0;
+            Word.Paragraph p = doc.Paragraphs.First;
+            while (p != null)
+            {
+                int start = p.Range.Start;
+                string text = p.Range.Text.TrimEnd('\r', '\a');
+                var matches = re.Matches(text).Cast<System.Text.RegularExpressions.Match>().Where(m => m.Length > 0).Reverse().ToList();
+                foreach (var m in matches)
+                {
+                    Word.Range r = doc.Range(start + m.Index, start + m.Index + m.Length);
+                    if (r.Text != m.Value) { skipped++; continue; }
+                    r.Text = m.Result(replacement);
+                    count++;
+                    if (count > 10000) return count; // safety net, as in the plain path
+                }
+                p = p.Next();
             }
             return count;
         }

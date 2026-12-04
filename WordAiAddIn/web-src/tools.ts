@@ -125,6 +125,7 @@ const WORD_COMMAND_SCHEMAS = [
       find: { type: 'string' },
       replace: { type: 'string' },
       matchCase: { type: 'boolean' },
+      regex: { type: 'boolean', description: 'true: find is a .NET regular expression and replace may use $1-style backreferences. Default false: plain text.' },
     },
     required: ['kind', 'find', 'replace'],
   },
