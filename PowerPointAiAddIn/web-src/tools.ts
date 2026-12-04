@@ -1,4 +1,10 @@
 const SLIDE_INDEX = { type: 'number' };
+// Numbered-list options shared by set_element_text and add_shape (text boxes). bulletStyle wins over bulleted.
+const BULLET_STYLE_PROPS = {
+  bulletStyle: { type: 'string', enum: ['none', 'bullet', 'numbered'], description: 'Overrides bulleted. "numbered" makes a real numbered list; numbering restarts when the nesting level changes.' },
+  numberStyle: { type: 'string', enum: ['arabic', 'alphaLower', 'alphaUpper', 'romanLower', 'romanUpper'], description: 'Only with bulletStyle "numbered". Default arabic (1. 2. 3.).' },
+  startAt: { type: 'integer', minimum: 1, description: 'Only with bulletStyle "numbered". First number, default 1.' },
+};
 const createRect = (defaultHeight: number) => ({
   left: { type: 'number', description: 'create only. Default 100.' },
   top: { type: 'number', description: 'create only. Default 100.' },
@@ -90,7 +96,8 @@ const MUTATION_TOOLS = [
       'Pass bulleted:true/false to explicitly turn PowerPoint\'s real bullets on or off instead; omit it to leave the shape\'s existing bullet setting untouched (each "\\n"-separated line becomes its own paragraph either way; use "\\v" only for a deliberate soft line break within a paragraph). ' +
       'To nest bullets put one TAB at the start of a line per nesting level ("\\t\\tsub-sub point" is level 3, max 5); the tabs are not kept as text. Four spaces also count as one level; fewer leading spaces are kept as text. ' +
       'The result ends with one line per paragraph range (index within the shape: level, bullet, direction, alignment, font): compare it with what you asked for and fix any difference, for example a wrong nesting level. ' +
-      'To change only some paragraphs afterwards (a level, bullets on or off) use format_element with paragraphIndex instead of rewriting the whole text.',
+      'To change only some paragraphs afterwards (a level, bullets on or off) use format_element with paragraphIndex instead of rewriting the whole text.' +
+      'For a real numbered list pass bulletStyle:"numbered" (optionally numberStyle and startAt) instead of typing "1." yourself.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -98,6 +105,7 @@ const MUTATION_TOOLS = [
         shapeIndex: SHAPE_PATH,
         text: { type: 'string' },
         bulleted: { type: 'boolean' },
+        ...BULLET_STYLE_PROPS,
       },
       required: ['slideIndex', 'shapeIndex', 'text'],
     },
@@ -155,7 +163,7 @@ const MUTATION_TOOLS = [
     description:
       'Changes the formatting of one shape, one kind of formatting per call: give fields from only ONE of the groups below (mixing groups errors - make a separate call for each). Only the fields you provide are changed. ' +
       'Text style (the shape\'s whole text range, text itself unchanged): bold, italic, underline, shadow, fontSize, fontName (for Hebrew or Arabic text it also sets the complex-script font, so that text changes too), color (the TEXT color), alignment, baselineOffset. ' +
-      'The same group also takes level (1-5) or delta (+1/-1) to change the nesting level of bullets, and bulleted true/false. Add paragraphIndex (0-based, with an optional endParagraphIndex) to apply any field of this group to just those paragraphs instead of the whole text; read_slide and the selection show each paragraph\'s index and level. ' +
+      'The same group also takes level (1-5) or delta (+1/-1) to change the nesting level of bullets, bulleted true/false, and bulletStyle "numbered" (with numberStyle and startAt) to turn bullets into a real numbered list or back ("bullet"/"none"). Add paragraphIndex (0-based, with an optional endParagraphIndex) to apply any field of this group to just those paragraphs instead of the whole text; read_slide and the selection show each paragraph\'s index and level. ' +
       'The result ends with one line per paragraph range (index within the shape: level, bullet, direction, alignment, font): compare it with what you asked for and fix any difference. ' +
       'Fill: fill = a solid hex color, or "none" to remove the fill. ' +
       'Stroke (outline): strokeColor and strokeWidthPt, or removeStroke:true to remove it. ' +
@@ -178,6 +186,7 @@ const MUTATION_TOOLS = [
         level: { type: 'number', description: 'Bullet nesting level 1-5 for the paragraphs in scope. Pass this or delta.' },
         delta: { type: 'number', description: 'Move the paragraphs in scope this many levels: 1 = one level deeper, -1 = one level shallower. Pass this or level.' },
         bulleted: { type: 'boolean', description: 'Turn real bullets on or off for the paragraphs in scope.' },
+        ...BULLET_STYLE_PROPS,
         baselineOffset: { type: 'string', enum: ['SUPERSCRIPT', 'SUBSCRIPT', 'NONE'] },
         fill: { type: 'string', description: 'Solid fill hex color, or "none".' },
         strokeColor: { type: 'string', description: 'Outline hex color.' },
@@ -215,7 +224,7 @@ const MUTATION_TOOLS = [
     description:
       'Creates a shape or a text box on the given slide. ' +
       'With shapeType, creates that preset shape with optional text; shapeType is one of the names below - "rect"/"ellipse" (canonical) or "rectangle"/"oval" (aliases, same shapes) plus 24 more presets. ' +
-      'Without shapeType, creates a plain text box and text is required; a text box has no bullets by default (unlike a layout\'s content placeholder) - pass bulleted:true for a real bulleted list instead of typing a literal "•"/"-"/"*" at the start of each line. ' +
+      'Without shapeType, creates a plain text box and text is required; a text box has no bullets by default (unlike a layout\'s content placeholder) - pass bulleted:true for a real bulleted list instead of typing a literal "•"/"-"/"*" at the start of each line; bulletStyle:"numbered" makes a real numbered list. ' +
       'No fill/line parameters here - use format_element afterward for those.',
     inputSchema: {
       type: 'object',
@@ -236,6 +245,7 @@ const MUTATION_TOOLS = [
         height: { type: 'number' },
         text: { type: 'string' },
         bulleted: { type: 'boolean', description: 'Text boxes only (no shapeType).' },
+        ...BULLET_STYLE_PROPS,
         name: { type: 'string', description: 'Shape name, shown by read_slide; use a short, meaningful label.' },
       },
       required: ['slideIndex', 'left', 'top', 'width', 'height'],

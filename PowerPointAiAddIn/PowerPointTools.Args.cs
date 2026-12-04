@@ -74,6 +74,20 @@ namespace PowerPointAiAddIn
         // into index ranges that start at `first` (the paragraph's index within its shape). The writers append this to their
         // result, and read_slide and the selection use the brief form, so the model can see nesting and bullets it set or has to
         // change. Hebrew text reads its font from the complex-script name (Font.Name is only the Latin font).
+        // " 1." / " a." / " A." / " i." / " I." for the numbering styles numberStyle can set (what the readback shows after "numbered").
+        private static string NumberLabel(PowerPoint.PpNumberedBulletStyle style)
+        {
+            switch (style)
+            {
+                case PowerPoint.PpNumberedBulletStyle.ppBulletArabicPeriod: return " 1.";
+                case PowerPoint.PpNumberedBulletStyle.ppBulletAlphaLCPeriod: return " a.";
+                case PowerPoint.PpNumberedBulletStyle.ppBulletAlphaUCPeriod: return " A.";
+                case PowerPoint.PpNumberedBulletStyle.ppBulletRomanLCPeriod: return " i.";
+                case PowerPoint.PpNumberedBulletStyle.ppBulletRomanUCPeriod: return " I.";
+                default: return "";
+            }
+        }
+
         internal static string DescribeTextParagraphs(PowerPoint.TextRange range, int first, bool brief)
         {
             int count = range.Paragraphs().Count;
@@ -83,7 +97,7 @@ namespace PowerPointAiAddIn
                 PowerPoint.TextRange p = range.Paragraphs(i, 1);
                 PowerPoint.ParagraphFormat pf = p.ParagraphFormat;
                 string bullet = pf.Bullet.Visible == MsoTriState.msoTrue
-                    ? (pf.Bullet.Type == PowerPoint.PpBulletType.ppBulletNumbered ? "numbered" : "bullet")
+                    ? (pf.Bullet.Type == PowerPoint.PpBulletType.ppBulletNumbered ? "numbered" + NumberLabel(pf.Bullet.Style) : "bullet")
                     : pf.Bullet.Visible == MsoTriState.msoFalse ? "no bullet" : "mixed bullets";
                 bool rtl = pf.TextDirection == PowerPoint.PpDirection.ppDirectionRightToLeft;
                 string align = null;
