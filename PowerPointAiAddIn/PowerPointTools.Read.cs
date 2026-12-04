@@ -13,6 +13,15 @@ namespace PowerPointAiAddIn
         // Returns a shape's readable text content, covering plain text frames,
         // table cells, and SmartArt nodes (not just HasTextFrame). See
         // PowerPointTools.Read.cs.md for why all three are needed.
+        // A shape with several paragraphs: their level, bullet and direction, so nesting can be seen instead of guessed from the text.
+        private static string TextStructure(PowerPoint.Shape shape)
+        {
+            if (shape.HasTextFrame != Microsoft.Office.Core.MsoTriState.msoTrue || shape.TextFrame.HasText != Microsoft.Office.Core.MsoTriState.msoTrue) return "";
+            PowerPoint.TextRange range = shape.TextFrame.TextRange;
+            if (range.Paragraphs().Count < 2) return "";
+            return "\n    paragraphs (index: level, bullet, direction):\n    " + DescribeTextParagraphs(range, 0, true).Replace("\n", "\n    ");
+        }
+
         private static string ShapeText(PowerPoint.Shape shape)
         {
             if (shape.HasTextFrame == Microsoft.Office.Core.MsoTriState.msoTrue && shape.TextFrame.HasText == Microsoft.Office.Core.MsoTriState.msoTrue)
@@ -129,7 +138,7 @@ namespace PowerPointAiAddIn
                 }
                 else
                 {
-                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: {ShapeText(shape)}");
+                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: {ShapeText(shape)}" + TextStructure(shape));
                 }
                 shapeIndex++;
             }

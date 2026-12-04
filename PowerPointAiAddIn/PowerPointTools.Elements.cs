@@ -218,7 +218,7 @@ namespace PowerPointAiAddIn
             PowerPoint.TextRange range = ResolveShape(input).TextFrame.TextRange;
             SetText(range, text, withLevels: true);
             ApplyBulletSetting(range, input);
-            return new ToolResult { Output = "Text updated.", Mutated = true };
+            return new ToolResult { Output = "Text updated." + ReportTextParagraphs(range, 0), Mutated = true };
         }
 
         private static string ApplySlideNotes(PowerPoint.Slide slide, int slideIndex, JsonElement input)
@@ -248,6 +248,18 @@ namespace PowerPointAiAddIn
                 throw new ArgumentException("format_element: this shape has no text to style (a table, picture, chart or group). " +
                                             "Use the fill, stroke or opacity fields, or edit_table for a table.");
             PowerPoint.TextRange range = shape.TextFrame.TextRange;
+            // paragraphIndex (0-based, with an optional endParagraphIndex) scopes every field of the call to those paragraphs;
+            // without it the whole text is styled, as before.
+            int firstParagraph = 0;
+            if (input.TryGetProperty("paragraphIndex", out var paraEl) && paraEl.ValueKind == JsonValueKind.Number)
+            {
+                int total = range.Paragraphs().Count;
+                firstParagraph = paraEl.GetInt32();
+                int lastParagraph = input.TryGetProperty("endParagraphIndex", out var endEl) && endEl.ValueKind == JsonValueKind.Number ? endEl.GetInt32() : firstParagraph;
+                if (firstParagraph < 0 || lastParagraph < firstParagraph || lastParagraph >= total)
+                    throw new ArgumentException("format_element: paragraphIndex/endParagraphIndex must be within 0-" + (total - 1) + " (this shape has " + total + " paragraph(s)).");
+                range = range.Paragraphs(firstParagraph + 1, lastParagraph - firstParagraph + 1);
+            }
             var applied = new List<string>();
             string field = null; // the parameter being applied, so a COM failure can name it
             void Apply(string name, Action set) { field = name; set(); applied.Add(name); }
@@ -263,7 +275,8 @@ namespace PowerPointAiAddIn
                 if (input.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String)
                     Apply("color", () => range.Font.Color.RGB = ColorUtil.HexToOle(color.GetString()));
                 if (input.TryGetProperty("fontName", out var fontName) && fontName.ValueKind == JsonValueKind.String)
-                    Apply("fontName", () => range.Font.Name = fontName.GetString());
+                    // Font.Name is only the Latin font; Hebrew and Arabic text is drawn with the complex-script font.
+                    Apply("fontName", () => { range.Font.Name = fontName.GetString(); range.Font.NameComplexScript = fontName.GetString(); });
                 if (input.TryGetProperty("underline", out var underline))
                     Apply("underline", () => range.Font.Underline = Tri(underline.ValueKind == JsonValueKind.True));
                 if (input.TryGetProperty("shadow", out var shadow))
@@ -275,6 +288,25 @@ namespace PowerPointAiAddIn
                                                     "'. Valid: " + string.Join(", ", AlignmentMap.Keys) + ".");
                     Apply("alignment", () => range.ParagraphFormat.Alignment = a);
                 }
+                bool hasLevel = input.TryGetProperty("level", out var levelEl) && levelEl.ValueKind == JsonValueKind.Number;
+                bool hasDelta = input.TryGetProperty("delta", out var deltaEl) && deltaEl.ValueKind == JsonValueKind.Number;
+                if (hasLevel && hasDelta) throw new ArgumentException("format_element: pass level or delta, not both.");
+                if (hasLevel || hasDelta)
+                {
+                    // Per paragraph: the nesting level of a bullet list (1-5), absolute or relative to what each paragraph has now.
+                    Apply(hasLevel ? "level" : "delta", () =>
+                    {
+                        int count = range.Paragraphs().Count;
+                        for (int i = 1; i <= count; i++)
+                        {
+                            PowerPoint.TextRange p = range.Paragraphs(i, 1);
+                            int wanted = hasLevel ? levelEl.GetInt32() : p.IndentLevel + deltaEl.GetInt32();
+                            p.IndentLevel = Math.Max(1, Math.Min(5, wanted));
+                        }
+                    });
+                }
+                if (input.TryGetProperty("bulleted", out var bulletedEl) && (bulletedEl.ValueKind == JsonValueKind.True || bulletedEl.ValueKind == JsonValueKind.False))
+                    Apply("bulleted", () => ApplyBulletSetting(range, input));
                 if (input.TryGetProperty("baselineOffset", out var baseline) && baseline.ValueKind == JsonValueKind.String)
                 {
                     string b = baseline.GetString();
@@ -299,7 +331,7 @@ namespace PowerPointAiAddIn
             return new ToolResult
             {
                 Output = applied.Count > 0
-                    ? "Style updated: " + string.Join(", ", applied) + "."
+                    ? "Style updated: " + string.Join(", ", applied) + "." + ReportTextParagraphs(range, firstParagraph)
                     : "No recognized style properties were provided - nothing changed.",
                 Mutated = applied.Count > 0,
             };
@@ -354,7 +386,7 @@ namespace PowerPointAiAddIn
             SetText(range, text, withLevels: true);
             ApplyBulletSetting(range, input);
             string named = ApplyOptionalName(shape, input);
-            return new ToolResult { Output = "Text box added" + (named != null ? " (\"" + named + "\")" : "") + ".", Mutated = true };
+            return new ToolResult { Output = "Text box added" + (named != null ? " (\"" + named + "\")" : "") + "." + ReportTextParagraphs(range, 0), Mutated = true };
         }
 
         // Shape-name lookup now lives in OfficeAi.Shared.ShapeTypes (Phase 0) -
@@ -373,9 +405,10 @@ namespace PowerPointAiAddIn
             Microsoft.Office.Core.MsoAutoShapeType autoShapeType = (Microsoft.Office.Core.MsoAutoShapeType)autoShapeTypeInt;
             ReadRect(input, out float left, out float top, out float width, out float height);
             PowerPoint.Shape shape = slide.Shapes.AddShape(autoShapeType, left, top, width, height);
-            if (input.TryGetProperty("text", out var text)) SetText(shape.TextFrame.TextRange, text.GetString());
+            bool hasText = input.TryGetProperty("text", out var text);
+            if (hasText) SetText(shape.TextFrame.TextRange, text.GetString());
             string named = ApplyOptionalName(shape, input);
-            return new ToolResult { Output = "Shape added" + (named != null ? " (\"" + named + "\")" : "") + ".", Mutated = true };
+            return new ToolResult { Output = "Shape added" + (named != null ? " (\"" + named + "\")" : "") + "." + (hasText ? ReportTextParagraphs(shape.TextFrame.TextRange, 0) : ""), Mutated = true };
         }
 
         private static ToolResult DeleteElement(JsonElement input)

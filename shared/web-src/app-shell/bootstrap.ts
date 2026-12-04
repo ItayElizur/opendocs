@@ -74,7 +74,7 @@ export type SelectionContext =
     }
   | { kind: 'slides'; slideIndexes: number[]; layoutName: string | null }
   | { kind: 'shapes'; slideIndex: number; shapeIndexes: number[]; names: string[]; textPreview: string[]; layoutName: string | null }
-  | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; layoutName: string | null }
+  | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; paragraphs: string | null; layoutName: string | null }
   | {
       kind: 'mail'
       count: number
@@ -171,7 +171,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       }
     }
     if (raw.selKind === 'shapeText') {
-      return { kind: 'shapeText', slideIndex: raw.slideIndex ?? 0, shapeIndex: raw.shapeIndex ?? 0, text: raw.text ?? '', layoutName: raw.layoutName ?? null }
+      return { kind: 'shapeText', slideIndex: raw.slideIndex ?? 0, shapeIndex: raw.shapeIndex ?? 0, text: raw.text ?? '', paragraphs: raw.paragraphs ?? null, layoutName: raw.layoutName ?? null }
     }
     return { kind: 'none' }
   }
@@ -260,6 +260,9 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
       return (
         `The user has selected text inside shape ${ctx.shapeIndex} on slide ${ctx.slideIndex}: "${ctx.text}" - ` +
         `the selection is a run within that shape, not the whole shape.` +
+        (ctx.paragraphs ? ` Its paragraphs (index within the shape: level, bullet, direction):
+${ctx.paragraphs}
+format_element's paragraphIndex takes that index.` : '') +
         (ctx.layoutName ? ` That slide's layout is "${ctx.layoutName}".` : '')
       )
     case 'mail': {

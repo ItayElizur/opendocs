@@ -178,6 +178,23 @@ namespace PowerPointAiAddIn
             try { text = sel.TextRange.Text ?? ""; }
             catch { /* best-effort */ }
             if (text.Length > 2000) text = text.Substring(0, 2000);
+            // Level, bullet and direction of the selected paragraphs, with their index within the shape (the index
+            // format_element's paragraphIndex takes). Skipped for a very long selection: this runs on every selection change.
+            string paragraphs = null;
+            try
+            {
+                PowerPoint.TextRange selected = sel.TextRange;
+                if (selected.Paragraphs().Count <= 30)
+                {
+                    PowerPoint.TextRange whole = shape.TextFrame.TextRange;
+                    int selStart = selected.Start;
+                    int before = selStart <= 1 ? 0 : whole.Characters(1, selStart - 1).Paragraphs().Count;
+                    // A selection that starts inside a paragraph is counted in the paragraph before it.
+                    if (before > 0 && !whole.Characters(selStart - 1, 1).Text.EndsWith("\r")) before--;
+                    paragraphs = PowerPointTools.DescribeTextParagraphs(selected, before, true);
+                }
+            }
+            catch { /* best-effort */ }
             string signature = "ppt:text:" + slideIndex + ":" + shapeIndex + ":" + text.GetHashCode();
             PostSelection(new
             {
@@ -188,6 +205,7 @@ namespace PowerPointAiAddIn
                 slideIndex,
                 shapeIndex,
                 text,
+                paragraphs,
                 layoutName,
             }, signature);
         }

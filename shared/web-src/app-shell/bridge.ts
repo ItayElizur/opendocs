@@ -89,6 +89,8 @@ export interface RawSelectionPayload {
   // address edit_master_element/etc. without a separate read_slide call
   // (see `bridge.ts.md`).
   layoutName?: string | null
+  // PowerPoint shapeText: level/bullet/direction of the selected paragraphs, indexed within the shape (null for a very long selection).
+  paragraphs?: string | null
   // Outlook ('app: "outlook"') - the Explorer's currently-selected mail
   // item(s) / conversation. subject is the first item's subject.
   count?: number

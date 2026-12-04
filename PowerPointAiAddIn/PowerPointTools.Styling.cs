@@ -10,7 +10,7 @@ namespace PowerPointAiAddIn
 {
     public static partial class PowerPointTools
     {
-        private static readonly string[] TextStyleKeys = { "bold", "italic", "underline", "shadow", "fontSize", "fontName", "color", "alignment", "baselineOffset" };
+        private static readonly string[] TextStyleKeys = { "bold", "italic", "underline", "shadow", "fontSize", "fontName", "color", "alignment", "baselineOffset", "level", "delta", "bulleted" };
 
         private static ToolResult FormatElement(JsonElement input)
         {
