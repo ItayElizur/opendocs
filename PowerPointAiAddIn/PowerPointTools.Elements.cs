@@ -352,7 +352,7 @@ namespace PowerPointAiAddIn
                 if (BulletKeys.Any(k => input.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null))
                 {
                     BulletSpec bullets = ReadBulletSpec(input);
-                    Apply("bulleted", () => ApplyBulletSpec(range, bullets));
+                    Apply("bullets", () => ApplyBulletSpec(range, bullets));
                 }
                 if (input.TryGetProperty("baselineOffset", out var baseline) && baseline.ValueKind == JsonValueKind.String)
                 {
