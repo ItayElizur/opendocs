@@ -30,18 +30,19 @@ namespace PowerPointAiAddIn
             }
             if (shape.HasTable == Microsoft.Office.Core.MsoTriState.msoTrue)
             {
+                // A one-line preview (get_deck_context, group children): only the part TableText shows is read.
                 PowerPoint.Table table = shape.Table;
+                int rows = table.Rows.Count, cols = table.Columns.Count;
+                string[,] cells = ReadTableCells(table, System.Math.Min(rows, TableText.MaxRows), System.Math.Min(cols, TableText.MaxCols));
                 var rowsOut = new List<string>();
-                for (int r = 1; r <= table.Rows.Count; r++)
+                for (int r = 0; r < cells.GetLength(0); r++)
                 {
                     var cellsOut = new List<string>();
-                    for (int c = 1; c <= table.Columns.Count; c++)
-                    {
-                        cellsOut.Add(table.Cell(r, c).Shape.TextFrame.TextRange.Text.Replace("\r", " ").Trim());
-                    }
+                    for (int c = 0; c < cells.GetLength(1); c++)
+                        if (cells[r, c] != null) cellsOut.Add(cells[r, c].Replace("\r", " ").Trim());
                     rowsOut.Add(string.Join(" | ", cellsOut));
                 }
-                return "[table " + table.Rows.Count + "x" + table.Columns.Count + ": " + string.Join(" / ", rowsOut) + "]";
+                return "[table " + rows + "x" + cols + ": " + string.Join(" / ", rowsOut) + "]";
             }
             dynamic dshape = shape;
             bool hasSmartArt = false;
@@ -64,14 +65,12 @@ namespace PowerPointAiAddIn
             return "";
         }
 
-        // Reads only the part TableText shows (a big table is thousands of COM calls). A cell that cannot be read
-        // becomes empty instead of failing the whole slide. PowerPoint answers Cell(r,c) for every position a merge
-        // covers with the merged cell itself (same text, same Left/Top), so a position that shares its Left/Top with
-        // the one above or to the left is reported as covered (null) rather than as a repeat of the text.
-        private static string TableShapeText(PowerPoint.Table table)
+        // Reads the first shownRows x shownCols cells (each is a handful of COM calls, so callers cap it). A cell that
+        // cannot be read becomes empty instead of failing the whole read. PowerPoint answers Cell(r,c) for every
+        // position a merge covers with the merged cell itself (same text, same Left/Top), so a position that shares
+        // its Left/Top with the one above or to the left is reported as covered (null) rather than as a repeat.
+        private static string[,] ReadTableCells(PowerPoint.Table table, int shownRows, int shownCols)
         {
-            int rows = table.Rows.Count, cols = table.Columns.Count;
-            int shownRows = System.Math.Min(rows, TableText.MaxRows), shownCols = System.Math.Min(cols, TableText.MaxCols);
             var cells = new string[shownRows, shownCols];
             var origin = new float[shownRows, shownCols, 2];
             for (int r = 0; r < shownRows; r++)
@@ -87,7 +86,13 @@ namespace PowerPointAiAddIn
                     }
                     catch { cells[r, c] = ""; }
                 }
-            return TableText.Format(cells, rows, cols);
+            return cells;
+        }
+
+        private static string TableShapeText(PowerPoint.Table table)
+        {
+            int rows = table.Rows.Count, cols = table.Columns.Count;
+            return TableText.Format(ReadTableCells(table, System.Math.Min(rows, TableText.MaxRows), System.Math.Min(cols, TableText.MaxCols)), rows, cols);
         }
 
         private static ToolResult GetDeckContext()
@@ -238,6 +243,25 @@ namespace PowerPointAiAddIn
                 foreach (PowerPoint.Shape shape in slide.Shapes)
                 {
                     if (found >= maxResults) break;
+                    if (shape.HasTable == Microsoft.Office.Core.MsoTriState.msoTrue)
+                    {
+                        // Read once, then match in our own code: the cell address comes with the hit and a merged
+                        // region is searched once, not at every position it covers.
+                        PowerPoint.Table table = shape.Table;
+                        string[,] cells = ReadTableCells(table, table.Rows.Count, table.Columns.Count);
+                        for (int r = 0; r < cells.GetLength(0) && found < maxResults; r++)
+                            for (int c = 0; c < cells.GetLength(1) && found < maxResults; c++)
+                            {
+                                string cellText = (cells[r, c] ?? "").Replace("\r", " ").Trim();
+                                if (cellText.Length > 0 && IsMatch(cellText))
+                                {
+                                    sb.AppendLine($"[slide {slideIndex}, shape {shapeIndex}, row {r}, col {c}] {cellText}");
+                                    found++;
+                                }
+                            }
+                        shapeIndex++;
+                        continue;
+                    }
                     string text = ShapeText(shape).Replace("\r", " ").Trim();
                     if (text.Length > 0 && IsMatch(text))
                     {

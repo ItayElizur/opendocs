@@ -346,7 +346,7 @@ export const ALL_WORD_TOOLS = [
       name: 'find_text',
       description:
         'Searches the document\'s paragraph text for a substring (or, with regex:true, a .NET regular expression) - read-only, never modifies the document. ' +
-        'Returns each match as "[index] full paragraph text" - that index is the EXACT SAME 0-based paragraph index read_blocks\'/replace_blocks\' ' +
+        'Returns each match as "[index] full paragraph text" (a hit inside a table cell ends with "{table#N row R, col C}", 0-based as read_object and edit_table number them) - that index is the EXACT SAME 0-based paragraph index read_blocks\'/replace_blocks\' ' +
         'startIndex/endIndex and apply_commands\' Target.blockIndexes use, so pass it straight through with no translation (e.g. a hit "[42] ..." means ' +
         'read_blocks({startIndex: 42, endIndex: 42}) or a Target of {blockIndexes: [42]}). Use this to locate the paragraphs you actually need instead of ' +
         'reading a large range blindly or guessing indices before find_replace.',

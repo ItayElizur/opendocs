@@ -36,7 +36,7 @@ export const READER_TOOLS = [
     name: 'find_text',
     description:
       'Searches every slide\'s shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes for a substring, or with regex:true a .NET regular expression - read-only, never modifies the deck. ' +
-      'Returns each match as "[slide i, shape j] text" or "[slide i, notes] text", capped at max_results. Use this to find slideIndex/shapeIndex before set_element_text/replace_text instead of reading every slide via read_slide.',
+      'Returns each match as "[slide i, shape j] text" or "[slide i, notes] text", capped at max_results; a hit in a table cell is "[slide i, shape j, row r, col c] cell text" (0-based, as read_slide and edit_table number them). Use this to find slideIndex/shapeIndex before set_element_text/replace_text instead of reading every slide via read_slide.',
     inputSchema: {
       type: 'object',
       properties: {

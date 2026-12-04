@@ -65,7 +65,7 @@ namespace WordAiAddIn
                     if (SafeRegex.IsMatch(regex, text))
                     {
                         int index = resolver.IndexAt(p.Range.Start);
-                        sb.AppendLine($"[{index}] {text}");
+                        sb.AppendLine($"[{index}] {text}{TableTag(doc, p.Range)}");
                         found++;
                     }
                     try { p = p.Next(); }
@@ -87,12 +87,26 @@ namespace WordAiAddIn
                     int index = resolver.IndexAt(searchRange.Start);
                     Word.Paragraph containing = searchRange.Paragraphs[1];
                     string text = containing.Range.Text.TrimEnd('\r', '\a', '\n');
-                    sb.AppendLine($"[{index}] {text}");
+                    sb.AppendLine($"[{index}] {text}{TableTag(doc, searchRange)}");
                     found++;
                 }
             }
 
             return new ToolResult { Output = found > 0 ? sb.ToString() : "No matches. Do not guess other wording: read the document with get_document_context or read_blocks and pick the paragraph from what is there.", Summary = "find_text" };
+        }
+
+        // " {table#N row R, col C}" for a hit inside a table (0-based, as read_object and edit_table number them; Word
+        // numbers a row's cells in order), else "". A few COM calls, and only for a hit.
+        private static string TableTag(Word.Document doc, Word.Range range)
+        {
+            try
+            {
+                if (!(bool)range.get_Information(Word.WdInformation.wdWithInTable)) return "";
+                Word.Cell cell = range.Cells[1];
+                int table = doc.Range(0, range.Tables[1].Range.Start).Tables.Count;
+                return " {table#" + table + " row " + (cell.RowIndex - 1) + ", col " + (cell.ColumnIndex - 1) + "}";
+            }
+            catch { return ""; }
         }
 
         private sealed class HeadingInfo
