@@ -35,6 +35,14 @@ namespace OfficeAi.Shared
             return null;
         }
 
+        /// <summary>True if any character is Hebrew or Arabic, wherever it sits in the text.</summary>
+        public static bool ContainsRtl(string text)
+        {
+            if (text == null) return false;
+            foreach (char c in text) if (IsRtlChar(c)) return true;
+            return false;
+        }
+
         public static string ToHtml(string body)
         {
             if (string.IsNullOrEmpty(body)) return "";

@@ -90,5 +90,13 @@ namespace OfficeAi.Shared.Tests
         [InlineData("123 -- ()", null)]
         [InlineData(null, null)]
         public void FirstStrong(string text, bool? rtl) => Assert.Equal(rtl, MailHtml.FirstStrongIsRtl(text));
+
+        [Theory]
+        [InlineData("hello שלום", true)]
+        [InlineData("hello مرحبا", true)]
+        [InlineData("hello world 12", false)]
+        [InlineData("", false)]
+        [InlineData(null, false)]
+        public void ContainsRtl(string text, bool expected) => Assert.Equal(expected, MailHtml.ContainsRtl(text));
     }
 }

@@ -25,7 +25,19 @@ namespace PowerPointAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
-            return Task.FromResult(PowerPointTools.Execute(GetChatId(), name, input));
+            ToolResult result = PowerPointTools.Execute(GetChatId(), name, input);
+            // The write may have changed a paragraph's level or the shape's text without moving the selection, so
+            // PowerPoint raises no event: send the selection context again, or the next turn starts from the old one.
+            if (result.Mutated)
+            {
+                try
+                {
+                    ForgetSelectionSignature();
+                    OnSelectionChanged(_presentation.Windows[1].Selection); // this pane's own window, not whichever is in front
+                }
+                catch (System.Exception ex) { DebugLog.WriteException("ExecuteTool: refresh selection", ex); }
+            }
+            return Task.FromResult(result);
         }
 
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
@@ -178,7 +190,26 @@ namespace PowerPointAiAddIn
             try { text = sel.TextRange.Text ?? ""; }
             catch { /* best-effort */ }
             if (text.Length > 2000) text = text.Substring(0, 2000);
-            string signature = "ppt:text:" + slideIndex + ":" + shapeIndex + ":" + text.GetHashCode();
+            // Level, bullet and direction of the selected paragraphs, with their index within the shape (the index
+            // format_element's paragraphIndex takes). Skipped for a very long selection: this runs on every selection change.
+            string paragraphs = null;
+            try
+            {
+                PowerPoint.TextRange selected = sel.TextRange;
+                if (selected.Paragraphs().Count <= 30)
+                {
+                    PowerPoint.TextRange whole = shape.TextFrame.TextRange;
+                    int selStart = selected.Start;
+                    int before = selStart <= 1 ? 0 : whole.Characters(1, selStart - 1).Paragraphs().Count;
+                    // A selection that starts inside a paragraph is counted in the paragraph before it.
+                    if (before > 0 && !whole.Characters(selStart - 1, 1).Text.EndsWith("\r")) before--;
+                    paragraphs = PowerPointTools.DescribeTextParagraphs(selected, before, true);
+                }
+            }
+            catch { /* best-effort */ }
+            // paragraphs is in the signature: changing a level or a bullet leaves the text as it was, and an unchanged
+            // signature is dropped as a repeat, which would leave the model with the old levels.
+            string signature = "ppt:text:" + slideIndex + ":" + shapeIndex + ":" + text.GetHashCode() + ":" + (paragraphs ?? "").GetHashCode();
             PostSelection(new
             {
                 kind = "selection-changed",
@@ -188,6 +219,7 @@ namespace PowerPointAiAddIn
                 slideIndex,
                 shapeIndex,
                 text,
+                paragraphs,
                 layoutName,
             }, signature);
         }

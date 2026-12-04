@@ -354,7 +354,7 @@
     align-self: flex-end; background: var(--color-bg-subtle); padding: 8px 16px;
     border-radius: var(--radius-16) var(--radius-16) 4px var(--radius-16);
     max-width: 80%; line-height: 1.5; font-size: 16px;
-    overflow-wrap: break-word;
+    overflow-wrap: break-word; white-space: pre-wrap;
   }
   [dir='rtl'] .ai-msg-user { align-self: flex-start; border-radius: var(--radius-16) var(--radius-16) var(--radius-16) 4px; }
 

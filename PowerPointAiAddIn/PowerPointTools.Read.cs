@@ -13,6 +13,15 @@ namespace PowerPointAiAddIn
         // Returns a shape's readable text content, covering plain text frames,
         // table cells, and SmartArt nodes (not just HasTextFrame). See
         // PowerPointTools.Read.cs.md for why all three are needed.
+        // A shape with several paragraphs: their level, bullet and direction, so nesting can be seen instead of guessed from the text.
+        private static string TextStructure(PowerPoint.Shape shape)
+        {
+            if (shape.HasTextFrame != Microsoft.Office.Core.MsoTriState.msoTrue || shape.TextFrame.HasText != Microsoft.Office.Core.MsoTriState.msoTrue) return "";
+            PowerPoint.TextRange range = shape.TextFrame.TextRange;
+            if (range.Paragraphs().Count < 2) return "";
+            return "\n    paragraphs (index: level, bullet, direction):\n    " + DescribeTextParagraphs(range, 0, true).Replace("\n", "\n    ");
+        }
+
         private static string ShapeText(PowerPoint.Shape shape)
         {
             if (shape.HasTextFrame == Microsoft.Office.Core.MsoTriState.msoTrue && shape.TextFrame.HasText == Microsoft.Office.Core.MsoTriState.msoTrue)
@@ -140,7 +149,7 @@ namespace PowerPointAiAddIn
                 {
                     // A table is shown as indexed rows/cells (TableText); ShapeText's flat form stays for find_text and previews.
                     bool isTable = shape.HasTable == Microsoft.Office.Core.MsoTriState.msoTrue;
-                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: {(isTable ? TableShapeText(shape.Table) : ShapeText(shape))}");
+                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: " + (isTable ? TableShapeText(shape.Table) : ShapeText(shape) + TextStructure(shape)));
                 }
                 shapeIndex++;
             }
@@ -200,7 +209,7 @@ namespace PowerPointAiAddIn
 
             System.Text.RegularExpressions.Regex regex = BuildRegex(query, useRegex, matchCase);
             StringComparison comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            bool IsMatch(string text) => regex != null ? regex.IsMatch(text) : text.IndexOf(query, comparison) >= 0;
+            bool IsMatch(string text) => regex != null ? SafeRegex.IsMatch(regex, text) : text.IndexOf(query, comparison) >= 0;
 
             var sb = new StringBuilder();
             int found = 0;
@@ -237,9 +246,7 @@ namespace PowerPointAiAddIn
         private static System.Text.RegularExpressions.Regex BuildRegex(string pattern, bool useRegex, bool matchCase)
         {
             if (!useRegex) return null;
-            return new System.Text.RegularExpressions.Regex(pattern, matchCase
-                ? System.Text.RegularExpressions.RegexOptions.None
-                : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return SafeRegex.Create(pattern, !matchCase);
         }
 
         // Scoped to simple text-frame shapes (title/body placeholders, text
@@ -263,8 +270,8 @@ namespace PowerPointAiAddIn
             {
                 if (regex != null)
                 {
-                    count = regex.Matches(text).Count;
-                    return count > 0 ? regex.Replace(text, replace) : text;
+                    count = SafeRegex.Matches(regex, text).Count;
+                    return count > 0 ? SafeRegex.Replace(regex, text, replace) : text;
                 }
                 count = TextUtil.CountOccurrences(text, find, comparison);
                 return count > 0 ? TextUtil.ReplaceAllOccurrences(text, find, replace, comparison) : text;

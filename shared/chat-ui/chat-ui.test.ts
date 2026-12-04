@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { caretLineMeasurement, defaultModeFor, mountChatUI, type ToolDisplayEntry } from './chat-ui'
 
 const TEST_TOOLS: ToolDisplayEntry[] = [
@@ -831,6 +833,15 @@ describe('mountChatUI', () => {
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
+  })
+
+  it('user messages keep their newlines (text verbatim, bubble styled pre-wrap)', () => {
+    const { root, handle } = setup()
+    handle.addUserMessage('line one\nline two')
+    expect(root.querySelector('.ai-msg-user')!.textContent).toBe('line one\nline two')
+    // jsdom does no layout, so assert the rule that makes the browser honor the newline.
+    const css = readFileSync(fileURLToPath(import.meta.resolve('./chat-ui.css')), 'utf8')
+    expect(css).toMatch(/\.ai-msg-user \{[^}]*white-space: pre-wrap/)
   })
 
   it('the tools list renders one row per tool with localized labels that relocalize on language switch', () => {
@@ -1721,5 +1732,50 @@ describe('confirmAction card', () => {
     const { root, handle } = setup()
     void handle.confirmAction({ title: 'Delete it?', rows: [] })
     expect(root.querySelector('.ai-confirm')!.getAttribute('aria-label')).toBe('Delete it?')
+  })
+})
+
+describe('Shift+Enter list continuation', () => {
+  afterEach(() => {
+    delete (document as { execCommand?: unknown }).execCommand
+  })
+  function shiftEnter(text: string, exec: (t: HTMLTextAreaElement) => boolean) {
+    const { root } = setup()
+    const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    ;(document as { execCommand?: unknown }).execCommand = () => exec(textarea)
+    textarea.value = text
+    textarea.setSelectionRange(text.length, text.length)
+    const onInput = vi.fn()
+    textarea.addEventListener('input', onInput)
+    const e = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
+    textarea.dispatchEvent(e)
+    return { textarea, e, onInput }
+  }
+
+  it('continues a numbered list when execCommand is refused', () => {
+    const { textarea, e, onInput } = shiftEnter('1. a', () => false)
+    expect(e.defaultPrevented).toBe(true)
+    expect(textarea.value).toBe('1. a\n2. ')
+    expect(textarea.selectionStart).toBe(textarea.value.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('continues the list when execCommand returns true but does nothing', () => {
+    const { textarea } = shiftEnter('1. a', () => true)
+    expect(textarea.value).toBe('1. a\n2. ')
+  })
+
+  it('leaves the list on an empty item even when execCommand silently does nothing', () => {
+    const { textarea } = shiftEnter('1. a\n2. ', () => true)
+    expect(textarea.value).toBe('1. a\n')
+    expect(textarea.selectionStart).toBe(5)
+  })
+
+  it('fires no extra input event when execCommand did the edit', () => {
+    const { onInput } = shiftEnter('- a', (t) => {
+      t.setRangeText('\n- ', t.selectionStart, t.selectionEnd, 'end')
+      return true
+    })
+    expect(onInput).not.toHaveBeenCalled()
   })
 })
