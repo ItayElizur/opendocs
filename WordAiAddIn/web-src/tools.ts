@@ -208,7 +208,7 @@ const WORD_COMMAND_SCHEMAS = [
     description:
       'Moves list items to another list level, like Tab (deeper) and Shift+Tab (shallower): pass either level (1-9, absolute) or delta (for example 1 or -1). ' +
       'Typical use: insert_content text after an item (it continues the list at the same level), then setListLevel with delta 1 on the new paragraph to make it a sub-bullet. ' +
-      'Non-list paragraphs are skipped. A list that has only one level (Word default bullet) cannot change level; the result counts those as "could not reach it".',
+      'Non-list paragraphs and headings are skipped (change the level of a heading with set_heading). A list that has only one level (Word default bullet) cannot change level; the result counts those as "could not reach it".',
     properties: {
       kind: { const: 'setListLevel' },
       target: TARGET_SCHEMA,

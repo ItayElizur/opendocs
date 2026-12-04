@@ -386,10 +386,13 @@ namespace WordAiAddIn
             {
                 throw new ArgumentException("setListLevel: pass exactly one of level (1-9) or delta (for example 1 or -1).");
             }
-            int moved = 0, unchanged = 0, stuck = 0, skippedNonList = 0;
+            int moved = 0, unchanged = 0, stuck = 0, skippedNonList = 0, skippedHeadings = 0;
             foreach (var (_, p) in matches)
             {
                 if (p.Range.ListFormat.ListType == Word.WdListType.wdListNoNumbering) { skippedNonList++; continue; }
+                // A numbered heading is a list item too, and ListIndent changes its heading level (Heading 1 becomes Heading 2).
+                // That is set_heading's job, so leave headings alone, as createParagraphBullets does.
+                if (((Word.Style)p.get_Style()).NameLocal.StartsWith("Heading", StringComparison.OrdinalIgnoreCase)) { skippedHeadings++; continue; }
                 int current = p.Range.ListFormat.ListLevelNumber;
                 int wanted = Math.Max(1, Math.Min(HtmlLists.MaxDepth, hasLevel ? levelEl.GetInt32() : current + deltaEl.GetInt32()));
                 for (int step = 0; step < HtmlLists.MaxDepth && p.Range.ListFormat.ListLevelNumber != wanted; step++)
@@ -403,7 +406,7 @@ namespace WordAiAddIn
                 else if (reached == current) unchanged++;
                 else moved++;
             }
-            return $"setListLevel: {moved} moved, {unchanged} already at that level, {stuck} could not reach it (the list has fewer levels), {skippedNonList} non-list paragraph(s) skipped.";
+            return $"setListLevel: {moved} moved, {unchanged} already at that level, {stuck} could not reach it (the list has fewer levels), {skippedNonList} non-list paragraph(s) and {skippedHeadings} heading(s) skipped (change a heading's level with set_heading).";
         }
 
     }
