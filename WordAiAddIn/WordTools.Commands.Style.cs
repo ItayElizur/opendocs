@@ -288,34 +288,34 @@ namespace WordAiAddIn
             switch (preset)
             {
                 case "BULLET_DISC_CIRCLE_SQUARE":
-                    range.ListFormat.ApplyBulletDefault();
+                    ApplyListIfNeeded(range, ListWant.Bullet);
                     break;
                 case "BULLET_DIAMOND_X":
-                    range.ListFormat.ApplyBulletDefault();
+                    ApplyListIfNeeded(range, ListWant.Bullet);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberFormat = "¨"; // Wingdings diamond-ish glyph
                     range.ListFormat.ListTemplate.ListLevels[1].Font.Name = "Wingdings";
                     break;
                 case "BULLET_CHECKBOX":
-                    range.ListFormat.ApplyBulletDefault();
+                    ApplyListIfNeeded(range, ListWant.Bullet);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberFormat = "£"; // Wingdings empty-box glyph
                     range.ListFormat.ListTemplate.ListLevels[1].Font.Name = "Wingdings";
                     break;
                 case "NUMBERED_DECIMAL":
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     break;
                 case "NUMBERED_DECIMAL_ALPHA_ROMAN":
                     // Alpha/roman sub-levels need real multi-level nesting, which this
                     // flat per-paragraph model has none of, so level 1 stays plain decimal -
                     // a known limitation, documented in the
                     // schema description.
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     break;
                 case "NUMBERED_UPPERALPHA":
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberStyle = Word.WdListNumberStyle.wdListNumberStyleUppercaseLetter;
                     break;
                 case "NUMBERED_UPPERROMAN":
-                    range.ListFormat.ApplyNumberDefault();
+                    ApplyListIfNeeded(range, ListWant.Number);
                     range.ListFormat.ListTemplate.ListLevels[1].NumberStyle = Word.WdListNumberStyle.wdListNumberStyleUppercaseRoman;
                     break;
                 default:
@@ -343,7 +343,7 @@ namespace WordAiAddIn
                 string styleName = range.get_Style().NameLocal;
                 if (styleName.StartsWith("Heading", StringComparison.OrdinalIgnoreCase)) { skippedHeadings++; continue; } // headings are matched but left unchanged
                 if (preset != null) ApplyBulletPreset(range, preset);
-                else range.ListFormat.ApplyBulletDefault(); // absent bulletPreset keeps the pre-existing default behavior
+                else ApplyListIfNeeded(range, ListWant.Bullet); // absent bulletPreset keeps the pre-existing default behavior
                 applied++;
             }
 
@@ -368,6 +368,50 @@ namespace WordAiAddIn
                 removed++;
             }
             return $"deleteParagraphBullets: {removed} removed, {skippedNonList} non-list paragraph(s) skipped.";
+        }
+
+        // Tab / Shift+Tab on list items: moves each matched list paragraph to `level` (1-9) or by `delta` levels, one
+        // ListIndent/ListOutdent at a time, and reports how many moved. A list whose template has a single level (Word's
+        // default bullet) does not move: ListIndent leaves it at level 1, so that is counted, not claimed as done.
+        private static string SetListLevel(JsonElement cmd)
+        {
+            var matches = ResolveTargetParagraphs(cmd.GetProperty("target"));
+            if (matches.Count == 0)
+            {
+                throw new InvalidOperationException("setListLevel: no paragraphs matched target.");
+            }
+            // A model sometimes nests the arguments under a key named after the command (a weaker one did, six times in a row,
+            // despite the error), so accept {"kind":"setListLevel","setListLevel":{"delta":1},...} as well as the flat form.
+            JsonElement args = cmd;
+            if (cmd.TryGetProperty("setListLevel", out var nested) && nested.ValueKind == JsonValueKind.Object) args = nested;
+            bool hasLevel = args.TryGetProperty("level", out var levelEl) && levelEl.ValueKind == JsonValueKind.Number;
+            bool hasDelta = args.TryGetProperty("delta", out var deltaEl) && deltaEl.ValueKind == JsonValueKind.Number;
+            if (hasLevel == hasDelta)
+            {
+                throw new ArgumentException("setListLevel: pass exactly one of level (1-9) or delta, next to kind and target, for example " +
+                    "{\"kind\":\"setListLevel\",\"target\":{\"blockIndexes\":[2]},\"delta\":1}.");
+            }
+            int moved = 0, unchanged = 0, stuck = 0, skippedNonList = 0, skippedHeadings = 0;
+            foreach (var (_, p) in matches)
+            {
+                if (p.Range.ListFormat.ListType == Word.WdListType.wdListNoNumbering) { skippedNonList++; continue; }
+                // A numbered heading is a list item too, and ListIndent changes its heading level (Heading 1 becomes Heading 2).
+                // That is set_heading's job, so leave headings alone, as createParagraphBullets does.
+                if (((Word.Style)p.get_Style()).NameLocal.StartsWith("Heading", StringComparison.OrdinalIgnoreCase)) { skippedHeadings++; continue; }
+                int current = p.Range.ListFormat.ListLevelNumber;
+                int wanted = Math.Max(1, Math.Min(HtmlLists.MaxDepth, hasLevel ? levelEl.GetInt32() : current + deltaEl.GetInt32()));
+                for (int step = 0; step < HtmlLists.MaxDepth && p.Range.ListFormat.ListLevelNumber != wanted; step++)
+                {
+                    int before = p.Range.ListFormat.ListLevelNumber;
+                    if (wanted > before) p.Range.ListFormat.ListIndent(); else p.Range.ListFormat.ListOutdent();
+                    if (p.Range.ListFormat.ListLevelNumber == before) break; // no further level to go to
+                }
+                int reached = p.Range.ListFormat.ListLevelNumber;
+                if (reached != wanted) stuck++;
+                else if (reached == current) unchanged++;
+                else moved++;
+            }
+            return $"setListLevel: {moved} moved, {unchanged} already at that level, {stuck} could not reach it (the list has fewer levels), {skippedNonList} non-list paragraph(s) and {skippedHeadings} heading(s) skipped (change a heading's level with set_heading).";
         }
 
     }
