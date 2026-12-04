@@ -94,7 +94,7 @@ namespace WordAiAddIn
                 }
             }
 
-            return new ToolResult { Output = found > 0 ? sb.ToString() : "No matches.", Summary = "find_text" };
+            return new ToolResult { Output = found > 0 ? sb.ToString() : "No matches. Do not guess other wording: read the document with get_document_context or read_blocks and pick the paragraph from what is there.", Summary = "find_text" };
         }
 
         private sealed class HeadingInfo

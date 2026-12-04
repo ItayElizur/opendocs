@@ -380,11 +380,16 @@ namespace WordAiAddIn
             {
                 throw new InvalidOperationException("setListLevel: no paragraphs matched target.");
             }
-            bool hasLevel = cmd.TryGetProperty("level", out var levelEl) && levelEl.ValueKind == JsonValueKind.Number;
-            bool hasDelta = cmd.TryGetProperty("delta", out var deltaEl) && deltaEl.ValueKind == JsonValueKind.Number;
+            // A model sometimes nests the arguments under a key named after the command (a weaker one did, six times in a row,
+            // despite the error), so accept {"kind":"setListLevel","setListLevel":{"delta":1},...} as well as the flat form.
+            JsonElement args = cmd;
+            if (cmd.TryGetProperty("setListLevel", out var nested) && nested.ValueKind == JsonValueKind.Object) args = nested;
+            bool hasLevel = args.TryGetProperty("level", out var levelEl) && levelEl.ValueKind == JsonValueKind.Number;
+            bool hasDelta = args.TryGetProperty("delta", out var deltaEl) && deltaEl.ValueKind == JsonValueKind.Number;
             if (hasLevel == hasDelta)
             {
-                throw new ArgumentException("setListLevel: pass exactly one of level (1-9) or delta (for example 1 or -1).");
+                throw new ArgumentException("setListLevel: pass exactly one of level (1-9) or delta, next to kind and target, for example " +
+                    "{\"kind\":\"setListLevel\",\"target\":{\"blockIndexes\":[2]},\"delta\":1}.");
             }
             int moved = 0, unchanged = 0, stuck = 0, skippedNonList = 0, skippedHeadings = 0;
             foreach (var (_, p) in matches)
