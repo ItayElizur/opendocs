@@ -222,6 +222,27 @@ describe('the Outlook calendar view', () => {
   })
 })
 
+describe('dismissing the selection pill (#82)', () => {
+  const text = { hasSelection: true, preview: 'SELECTED', fullText: 'SELECTED-PARAGRAPH-TEXT' }
+
+  it('stops sending the selection after the x, and sends it again after the next selection change', async () => {
+    const { root, send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged(text)
+    root.querySelector<HTMLButtonElement>('#scopeHintX')!.click()
+    send('first')
+    await flush()
+    expect(lastMessages()).not.toContain('SELECTED-PARAGRAPH-TEXT')
+    h.streams.at(-1)!.cb.onDelta('ok')
+    h.streams.at(-1)!.cb.onDone()
+    await flush()
+
+    h.bridge.onSelectionChanged(text)
+    send('second')
+    await flush()
+    expect(lastMessages()).toContain('SELECTED-PARAGRAPH-TEXT')
+  })
+})
+
 describe('editing modes switched off by policy.json', () => {
   beforeEach(() => { h.disabledModes = [] })
 
