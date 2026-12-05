@@ -190,14 +190,8 @@ namespace PowerPointAiAddIn
         // PowerPoint, where this is the lever: a complex-script font alone did nothing). See PowerPointTools.Elements.cs.md.
         private static void MarkRtlNeutrals(PowerPoint.TextRange paragraph)
         {
-            List<int> offsets = Bidi.RtlNeutralOffsets(paragraph.Text);
-            for (int i = 0; i < offsets.Count; )
-            {
-                int j = i;
-                while (j + 1 < offsets.Count && offsets[j + 1] == offsets[j] + 1) j++;
-                paragraph.Characters(offsets[i] + 1, j - i + 1).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDHebrew;
-                i = j + 1;
-            }
+            foreach (TextSpan span in Bidi.RtlSpans(paragraph.Text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDHebrew;
         }
 
         private static void ApplyParagraphDirection(PowerPoint.TextRange range)

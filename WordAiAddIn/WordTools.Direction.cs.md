@@ -61,5 +61,5 @@ between "iPhone" and "הוא" sits at the wrong end of the English word, so the 
 `LanguageID`, `LanguageIDOther` or both to Hebrew on that space changed nothing. `Selection.RtlRun()` on it fixed it
 (typing with a Hebrew keyboard marks the space the same way). Applied to every space, though, it also reorders
 "(Q3 12%)", so only spaces and punctuation that touch a Hebrew letter are marked
-(`Bidi.RtlNeutralOffsets`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
+(`Bidi.RtlSpans`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
 restored. Main-text paragraphs only: selecting in a header or text box would switch the view.

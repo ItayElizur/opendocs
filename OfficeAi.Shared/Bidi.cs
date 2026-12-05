@@ -9,6 +9,12 @@ namespace OfficeAi.Shared
     /// pasted HTML never gets the direction and run direction that typing gives it, so the tool layers decide them
     /// from the text with these.
     /// </summary>
+    public struct TextSpan
+    {
+        public int Start, Length;
+        public TextSpan(int start, int length) { Start = start; Length = length; }
+    }
+
     public static class Bidi
     {
         public static bool IsRtlChar(char c) =>
@@ -35,6 +41,14 @@ namespace OfficeAi.Shared
             return false;
         }
 
+        // Without a Latin letter or digit there is no Latin run to confuse, and inside a right-to-left paragraph the
+        // neutrals between Hebrew letters already resolve right to left, so there is nothing to mark.
+        private static bool HasNonRtlLetterOrDigit(string text)
+        {
+            foreach (char c in text) if (char.IsLetterOrDigit(c) && !IsRtlChar(c)) return true;
+            return false;
+        }
+
         private static bool IsRunChar(char c) => char.IsLetterOrDigit(c) || IsRtlChar(c) || "%$#@&".IndexOf(c) >= 0;
 
         // Offsets of the spaces and punctuation in a Hebrew paragraph that must be marked right-to-left (Word: RtlRun,
@@ -47,7 +61,7 @@ namespace OfficeAi.Shared
         public static List<int> RtlNeutralOffsets(string text)
         {
             var offsets = new List<int>();
-            if (string.IsNullOrEmpty(text) || !ContainsRtl(text)) return offsets;
+            if (string.IsNullOrEmpty(text) || !ContainsRtl(text) || !HasNonRtlLetterOrDigit(text)) return offsets;
             var pairs = new Dictionary<int, int>();   // closing bracket -> its opening bracket
             var open = new Stack<int>();
             for (int i = 0; i < text.Length; i++)
@@ -72,6 +86,24 @@ namespace OfficeAi.Shared
             offsets = new List<int>(set);
             offsets.Sort();
             return offsets;
+        }
+
+        // The ranges to mark right-to-left: each stretch of Hebrew/Arabic letters joined with the neutrals that
+        // RtlNeutralOffsets picked beside it, which is the run typing in Hebrew would have made. One COM call per span,
+        // not per character (a Selection call costs about 50 ms in Word), and the Hebrew letters in it are already RTL.
+        public static List<TextSpan> RtlSpans(string text)
+        {
+            var spans = new List<TextSpan>();
+            var marked = new HashSet<int>(RtlNeutralOffsets(text));
+            if (marked.Count == 0) return spans;
+            int start = -1;
+            for (int i = 0; i <= text.Length; i++)
+            {
+                bool inSpan = i < text.Length && (IsRtlChar(text[i]) || marked.Contains(i));
+                if (inSpan && start < 0) start = i;
+                else if (!inSpan && start >= 0) { spans.Add(new TextSpan(start, i - start)); start = -1; }
+            }
+            return spans;
         }
 
         // A COM text write (PowerPoint or Word) never auto-flips paragraph direction the way typing does, so it is

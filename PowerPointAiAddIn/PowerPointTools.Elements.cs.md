@@ -113,5 +113,5 @@ Checked in real PowerPoint with exported slide images: in a right-to-left paragr
 the space between "iPhone" and "הוא" disappears (the words touch), a "(" before a Latin group lands on the wrong
 side and the final period jumps. Setting `LanguageID` to Hebrew on those characters fixes it, as typing with a Hebrew
 keyboard does; setting the complex-script font on them did nothing. Setting it on every neutral or on the whole
-paragraph scrambles "Q3 12%", so `Bidi.RtlNeutralOffsets` (unit tested) picks only the characters that need it.
+paragraph scrambles "Q3 12%", so `Bidi.RtlSpans` (unit tested; one call per Hebrew stretch with its marked neutrals) picks only the characters that need it.
 Word's equivalent is `RtlRun` (`WordTools.Direction.cs.md`).

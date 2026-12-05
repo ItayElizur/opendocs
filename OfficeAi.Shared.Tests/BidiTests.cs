@@ -62,5 +62,19 @@ namespace OfficeAi.Shared.Tests
     {
         Assert.Equal(expected, Bidi.RtlNeutralOffsets(text).ToArray());
     }
+
+        // ---- RtlSpans ----
+
+        [Theory]
+        [InlineData("iPhone הוא טלפון", "6:10")]                       // the Hebrew words and the spaces beside them: one span
+        [InlineData("שלום (Q3 12%).", "0:6;12:2")]                     // "שלום (", then ")." (the Latin run stays out)
+        [InlineData("(Q3 12%) ואז: 5", "0:1;7:7")]
+        [InlineData("שלום, עולם.", "")]                               // no Latin letter or digit: nothing to mark
+        [InlineData("hello (world).", "")]                            // no Hebrew
+        public void RtlSpans_JoinHebrewWithItsMarkedNeutrals(string text, string expected)
+        {
+            string actual = string.Join(";", Bidi.RtlSpans(text).Select(s => s.Start + ":" + s.Length));
+            Assert.Equal(expected, actual);
+        }
     }
 }

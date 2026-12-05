@@ -45,20 +45,17 @@ namespace WordAiAddIn
             if (paragraph.StoryType != Word.WdStoryType.wdMainTextStory) return;
             string text = paragraph.Text;
             if (text == null || text.Length != paragraph.End - paragraph.Start) return;
-            List<int> offsets = Bidi.RtlNeutralOffsets(text);
-            if (offsets.Count == 0) return;
+            List<TextSpan> spans = Bidi.RtlSpans(text);
+            if (spans.Count == 0) return;
             Word.Document doc = paragraph.Document;
             Word.Selection selection = doc.ActiveWindow.Selection;
             int selStart = selection.Start, selEnd = selection.End;
             try
             {
-                for (int i = 0; i < offsets.Count; )
+                foreach (TextSpan span in spans)
                 {
-                    int j = i;
-                    while (j + 1 < offsets.Count && offsets[j + 1] == offsets[j] + 1) j++;
-                    doc.Range(paragraph.Start + offsets[i], paragraph.Start + offsets[j] + 1).Select();
+                    doc.Range(paragraph.Start + span.Start, paragraph.Start + span.Start + span.Length).Select();
                     selection.RtlRun();
-                    i = j + 1;
                 }
             }
             finally { doc.Range(selStart, selEnd).Select(); }

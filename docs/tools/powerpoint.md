@@ -11,7 +11,7 @@ flat table.
 
 **Text direction.** Every text write sets direction per paragraph from `Bidi.DetectDirection` (first letter Hebrew/Arabic,
 or a Latin first letter with at least as many Hebrew letters as Latin ones, is right-to-left and right-aligned if it was
-left-aligned). Spaces and punctuation of a right-to-left paragraph that need it (`Bidi.RtlNeutralOffsets`) get the Hebrew
+left-aligned). Spaces and punctuation of a right-to-left paragraph that need it (`Bidi.RtlSpans`) get the Hebrew
 language ID, because left Latin, PowerPoint draws "iPhone הוא" with no space and moves brackets and the final period.
 Verified in real PowerPoint (exported slide images) through the add-in's own `SetText`, loaded by reflection, not through the chat panel.
 
