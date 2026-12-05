@@ -11,14 +11,26 @@ namespace OfficeAi.Shared
     /// <summary>What WordXml.Build made, plus what the Word tool needs to know to finish the insert.</summary>
     public sealed class WordXmlBuild
     {
-        /// <summary>A flat OPC package for Word's Range.InsertXML.</summary>
-        public string Xml;
+        /// <summary>A flat OPC package for Word's Range.InsertXML into the start of an existing paragraph: it ends with an
+        /// empty paragraph that merges into that one, so that paragraph keeps its own text and formatting.</summary>
+        public string XmlForExistingParagraph;
+        /// <summary>The same without the empty paragraph at the end, for an empty paragraph made for the insert: the last
+        /// paragraph takes its place.</summary>
+        public string XmlForEmptyParagraph;
         public bool FirstBlockIsList;
         public bool FirstListOrdered;
-        /// <summary>Offsets, among the paragraphs outside tables, of the top-level items of the first block when that
-        /// block is a list (nested items excluded). The Word tool joins them to an existing list before them.</summary>
-        public List<int> FirstListItemOffsets = new List<int>();
+        /// <summary>Every item of the first block when that block is a list, nested ones included, in document order.
+        /// The Word tool joins them to an existing list before them.</summary>
+        public List<ListItemPosition> FirstListItems = new List<ListItemPosition>();
         public bool EndsWithTable;
+    }
+
+    /// <summary>A list item's place in what WordXml built: its paragraph number among the paragraphs outside tables (counting
+    /// from the first inserted one) and its depth (1 = top level).</summary>
+    public sealed class ListItemPosition
+    {
+        public int Offset;
+        public int Depth;
     }
 
     /// <summary>
@@ -47,10 +59,9 @@ namespace OfficeAi.Shared
             public bool Bold, Italic, Underline, LineBreak;
         }
 
-        /// <param name="trailingEmptyParagraph">True for an insert at the start of an existing paragraph: the empty paragraph
-        /// at the end merges into it, so that paragraph keeps its own text and formatting. False when appending into a
-        /// paragraph that was just added for the purpose (its mark closes the last paragraph).</param>
-        public static WordXmlBuild Build(XElement root, bool trailingEmptyParagraph)
+        /// <summary>Builds both XML variants (see WordXmlBuild) so the caller has them, and any error, before it changes the
+        /// document. Expects a fragment HtmlFragment.Parse accepted.</summary>
+        public static WordXmlBuild Build(XElement root)
         {
             var result = new WordXmlBuild();
             var c = new Context();
@@ -74,7 +85,7 @@ namespace OfficeAi.Shared
                             result.FirstBlockIsList = true;
                             result.FirstListOrdered = tag == "ol";
                         }
-                        List(c, block, 1, first ? result.FirstListItemOffsets : null);
+                        List(c, block, 1, first ? result.FirstListItems : null);
                         break;
                     case "table":
                         Table(c, block);
@@ -85,8 +96,9 @@ namespace OfficeAi.Shared
                 first = false;
             }
             result.EndsWithTable = lastTag == "table";
-            if (trailingEmptyParagraph) c.Body.Append("<w:p/>");
-            result.Xml = Package(c);
+            result.XmlForEmptyParagraph = Package(c);
+            c.Body.Append("<w:p/>");
+            result.XmlForExistingParagraph = Package(c);
             return result;
         }
 
@@ -193,31 +205,24 @@ namespace OfficeAi.Shared
         // ---- lists ----
 
         // Each <ul>/<ol> element is its own Word list (own numbering definition), so a nested list restarts at 1 under every
-        // parent item while the outer items keep counting across it: 1. A / a. x / b. y / 2. B.
-        private static void List(Context c, XElement list, int depth, List<int> topLevelOffsets)
+        // parent item while the outer items keep counting across it: 1. A / a. x / b. y / 2. B. The structure was validated by
+        // HtmlFragment.Parse (children are <li>, depth at most 9, a nested list comes after the item's text).
+        private static void List(Context c, XElement list, int depth, List<ListItemPosition> positions)
         {
-            string tag = list.Name.LocalName.ToLowerInvariant();
-            if (depth > HtmlLists.MaxDepth)
-                throw new ArgumentException("Lists nest at most " + HtmlLists.MaxDepth + " levels deep (Word's limit), found <" + tag + "> at level " + depth + ".");
-            int numId = NewList(c, tag == "ol");
+            int numId = NewList(c, list.Name.LocalName.ToLowerInvariant() == "ol");
             foreach (XElement li in list.Elements())
             {
-                if (li.Name.LocalName.ToLowerInvariant() != "li")
-                    throw new ArgumentException("<" + tag + "> may only contain <li> children, found <" + li.Name.LocalName + ">.");
                 var inline = new List<XNode>();
                 var nested = new List<XElement>();
                 foreach (XNode n in li.Nodes())
                 {
                     XElement e = n as XElement;
                     string t = e == null ? null : e.Name.LocalName.ToLowerInvariant();
-                    if (t == "ul" || t == "ol") { nested.Add(e); continue; }
-                    if (nested.Count > 0 && !(n is XText x && string.IsNullOrWhiteSpace(x.Value)))
-                        throw new ArgumentException("A nested <ul>/<ol> must come after the <li>'s own text, not before other content.");
-                    inline.Add(n);
+                    if (t == "ul" || t == "ol") nested.Add(e); else inline.Add(n);
                 }
-                if (topLevelOffsets != null && depth == 1) topLevelOffsets.Add(c.ParagraphsOutsideTables);
+                if (positions != null) positions.Add(new ListItemPosition { Offset = c.ParagraphsOutsideTables, Depth = depth });
                 Paragraph(c, inline, "ListParagraph", depth - 1, numId, false);
-                foreach (XElement child in nested) List(c, child, depth + 1, null);
+                foreach (XElement child in nested) List(c, child, depth + 1, positions);
             }
         }
 

@@ -11,12 +11,12 @@ namespace OfficeAi.Shared.Tests
         private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
         private static XElement Body(WordXmlBuild b) =>
-            XDocument.Parse(b.Xml).Descendants(W + "body").Single();
+            XDocument.Parse(b.XmlForEmptyParagraph).Descendants(W + "body").Single();
 
         private static XElement Numbering(WordXmlBuild b) =>
-            XDocument.Parse(b.Xml).Descendants(W + "numbering").SingleOrDefault();
+            XDocument.Parse(b.XmlForEmptyParagraph).Descendants(W + "numbering").SingleOrDefault();
 
-        private static WordXmlBuild FromHtml(string html, bool tail = false) => WordXml.Build(HtmlFragment.Parse(html), tail);
+        private static WordXmlBuild FromHtml(string html) => WordXml.Build(HtmlFragment.Parse(html));
 
         private static string RunText(XElement r) => string.Concat(r.Elements(W + "t").Select(t => t.Value));
 
@@ -29,6 +29,9 @@ namespace OfficeAi.Shared.Tests
         [InlineData("<table><li>x</li></table>", "<table> may only contain")]
         [InlineData("<table><tr><p>x</p></tr></table>", "<tr> may only contain")]
         [InlineData("<ul><li>a</li><p>b</p></ul>", "may only contain <li>")]
+        [InlineData("<li>stray</li>", "<li> must be inside")]
+        [InlineData("<table></table>", "needs at least one row")]
+        [InlineData("<table><tr></tr></table>", "needs at least one row")]
         public void Parse_RejectsWhatIsNotInTheSubset(string html, string message)
         {
             var ex = Assert.Throws<ArgumentException>(() => HtmlFragment.Parse(html));
@@ -48,7 +51,23 @@ namespace OfficeAi.Shared.Tests
         {
             XElement root = HtmlFragment.FromText("one\r\n<b>two</b> & three\n\nfour");
             Assert.Equal(new[] { "one", "<b>two</b> & three", "", "four" }, root.Elements().Select(e => e.Value).ToArray());
-            Body(WordXml.Build(root, false)); // well-formed, the markup was escaped
+            Body(WordXml.Build(root)); // well-formed, the markup was escaped
+        }
+
+        // The tools build the XML before they change anything; anything Parse accepts must build, or a delete could be followed
+        // by a failure (it was: a stray <li>, an empty table).
+        [Theory]
+        [InlineData("<p>a</p>")]
+        [InlineData("<p></p><h1></h1>")]
+        [InlineData("<ul><li></li></ul>")]
+        [InlineData("<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>")]
+        [InlineData("<table><tr><td></td></tr></table>")]
+        [InlineData("<table><tr><td>a</td></tr><tr></tr></table>")]
+        [InlineData("<p>a<br/><b><i><u>x</u></i></b></p>")]
+        public void EverythingParseAccepts_Builds(string html)
+        {
+            WordXmlBuild b = FromHtml(html);
+            Assert.NotNull(Body(b));
         }
 
         // ---- paragraphs and runs ----
@@ -113,23 +132,24 @@ namespace OfficeAi.Shared.Tests
             XElement body = Body(FromHtml("<h1>A</h1><h3>B</h3>"));
             Assert.Equal(new[] { "Heading1", "Heading3" },
                 body.Elements(W + "p").Select(p => p.Element(W + "pPr").Element(W + "pStyle").Attribute(W + "val").Value).ToArray());
-            Assert.Contains("styleId=\"Heading1\"", FromHtml("<h1>A</h1>").Xml);
+            Assert.Contains("styleId=\"Heading1\"", FromHtml("<h1>A</h1>").XmlForEmptyParagraph);
         }
 
         [Fact]
         public void SpecialCharacters_StayWellFormedAndKeepTheirText()
         {
-            WordXmlBuild b = WordXml.Build(HtmlFragment.FromText("a & b < c > \"d\" 'e'\tf\u0001g"), false);
+            WordXmlBuild b = WordXml.Build(HtmlFragment.FromText("a & b < c > \"d\" 'e'\tf\u0001g"));
             string text = string.Concat(Body(b).Descendants(W + "t").Select(t => t.Value));
             Assert.Equal("a & b < c > \"d\" 'e'fg", text);
             Assert.Single(Body(b).Descendants(W + "tab"));
         }
 
         [Fact]
-        public void TrailingEmptyParagraph_OnlyWhenAsked()
+        public void TwoVariants_OnlyTheOneForAnExistingParagraphEndsWithAnEmptyParagraph()
         {
-            Assert.Equal(2, Body(FromHtml("<p>a</p>", true)).Elements(W + "p").Count());
-            Assert.Single(Body(FromHtml("<p>a</p>", false)).Elements(W + "p"));
+            WordXmlBuild b = FromHtml("<p>a</p>");
+            Assert.Equal(2, XDocument.Parse(b.XmlForExistingParagraph).Descendants(W + "body").Single().Elements(W + "p").Count());
+            Assert.Single(XDocument.Parse(b.XmlForEmptyParagraph).Descendants(W + "body").Single().Elements(W + "p"));
         }
 
         // ---- lists ----
@@ -147,7 +167,7 @@ namespace OfficeAi.Shared.Tests
             Assert.All(Numbering(b).Elements(W + "abstractNum"), a => Assert.Equal(9, a.Elements(W + "lvl").Count()));
             Assert.True(b.FirstBlockIsList);
             Assert.True(b.FirstListOrdered);
-            Assert.Equal(new[] { 0, 4 }, b.FirstListItemOffsets.ToArray()); // A and B, not the nested items
+            Assert.Equal("0:1,1:2,2:3,3:2,4:1", string.Join(",", b.FirstListItems.Select(i => i.Offset + ":" + i.Depth))); // every item, with its depth
         }
 
         [Fact]
@@ -164,7 +184,7 @@ namespace OfficeAi.Shared.Tests
         public void NoNumberingPart_WhenThereAreNoLists()
         {
             Assert.Null(Numbering(FromHtml("<p>a</p>")));
-            Assert.DoesNotContain("numbering.xml", FromHtml("<p>a</p>").Xml);
+            Assert.DoesNotContain("numbering.xml", FromHtml("<p>a</p>").XmlForEmptyParagraph);
         }
 
         [Fact]
@@ -179,7 +199,7 @@ namespace OfficeAi.Shared.Tests
         {
             WordXmlBuild b = FromHtml("<p>x</p><ul><li>a</li></ul>");
             Assert.False(b.FirstBlockIsList);
-            Assert.Empty(b.FirstListItemOffsets);
+            Assert.Empty(b.FirstListItems);
         }
 
         // ---- tables ----

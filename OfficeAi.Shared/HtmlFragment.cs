@@ -8,7 +8,8 @@ namespace OfficeAi.Shared
 {
     // The restricted HTML the Word insert tools accept, parsed and validated before anything is written to the document
     // (a bad fragment must not leave a partial insert, and replace_blocks deletes first). Parsed with XElement rather
-    // than a hand scanner so malformed markup is reported. The XML for Word is built from the result by WordXml.
+    // than a hand scanner so malformed markup is reported. This is the only place the structure is validated (tags, list
+    // nesting, table shape): WordXml builds from the result and trusts it.
     public static class HtmlFragment
     {
         private static readonly HashSet<string> BlockTags = new HashSet<string> { "p", "h1", "h2", "h3", "ul", "ol", "table" };
@@ -48,7 +49,7 @@ namespace OfficeAi.Shared
             foreach (XElement child in elements)
             {
                 string tag = child.Name.LocalName.ToLowerInvariant();
-                if (tag == "li") continue; // only valid directly inside ul/ol, checked below
+                if (tag == "li") throw new ArgumentException("<li> must be inside a <ul> or <ol>.");
                 if (!BlockTags.Contains(tag))
                     throw new ArgumentException("Unsupported HTML tag '<" + tag + ">'. Supported: " + Supported() + ".");
                 if (tag == "ul" || tag == "ol")
@@ -63,6 +64,7 @@ namespace OfficeAi.Shared
 
         private static void ValidateTable(XElement table)
         {
+            int cells = 0;
             foreach (XElement row in Rows(table))
             {
                 foreach (XElement cell in row.Elements())
@@ -71,8 +73,10 @@ namespace OfficeAi.Shared
                     if (ct != "td" && ct != "th")
                         throw new ArgumentException("<tr> may only contain <td> or <th>, found <" + ct + ">.");
                     ValidateInline(cell.Elements());
+                    cells++;
                 }
             }
+            if (cells == 0) throw new ArgumentException("A <table> needs at least one row with at least one <td> or <th>.");
         }
 
         // The <tr> elements of a table, looking through thead/tbody/tfoot.

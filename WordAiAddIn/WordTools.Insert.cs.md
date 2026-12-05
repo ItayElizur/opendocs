@@ -23,7 +23,7 @@ New lists are separate Word lists. When the content goes right after a list item
 plain `text` joins every new paragraph (as Enter does), an html list joins its top-level items when it is the first block and
 is the same kind (bullet or number) as the item before it. The numbering is removed first and then the previous item's list
 template is applied with "continue": applying it straight over the new list's own equivalent template is ignored by Word
-(`CanContinuePreviousList` says reset; "four" stayed 1. while "five" joined). Items go to the list level of the item they follow.
+(`CanContinuePreviousList` says reset; "four" stayed 1. while "five" joined). Items go to the list level of the item they follow; nested items of the new list (their own lists, with their own bullets or numbers) are not joined, they only move to the level below their parent (`ListItemPosition` carries each item's depth).
 `replace_blocks` with `text` does the same with the list of the first replaced paragraph, so replacing list items with text
 keeps them list items.
 

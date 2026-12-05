@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -50,6 +51,8 @@ namespace WordAiAddIn
         private static ToolResult InsertContent(JsonElement input)
         {
             XElement fragment = ContentFragment(input, "insert_content", false, out bool hasHtml, out string text);
+            // Built before anything is changed, so a fragment that cannot be built leaves the document as it was.
+            WordXmlBuild build = WordXml.Build(fragment);
             Word.Document doc = ActiveDoc;
 
             int? afterBlockIndex = input.TryGetProperty("afterBlockIndex", out var abEl) && abEl.ValueKind == JsonValueKind.Number
@@ -75,7 +78,7 @@ namespace WordAiAddIn
             else at = anchor;
 
             int firstInserted = atEnd ? paragraphsBefore : afterBlockIndex.Value + 1;
-            WordXmlBuild build = InsertFragment(doc, at, fragment, atEnd);
+            InsertFragment(doc, at, build, atEnd);
 
             int paragraphsAfter = doc.Paragraphs.Count;
             int insertedCount = paragraphsAfter - paragraphsBefore;
@@ -84,7 +87,7 @@ namespace WordAiAddIn
             {
                 if (!hasHtml) JoinList(doc, firstInserted, insertedCount, continuing.Value, null);
                 else if (build.FirstBlockIsList && build.FirstListOrdered == !continuing.Value.Bullet)
-                    JoinList(doc, firstInserted, insertedCount, continuing.Value, build.FirstListItemOffsets);
+                    JoinList(doc, firstInserted, insertedCount, continuing.Value, build.FirstListItems);
             }
 
             int lastInserted = firstInserted + insertedCount - 1;
@@ -96,14 +99,13 @@ namespace WordAiAddIn
             };
         }
 
-        // Inserts the fragment as new paragraphs at `at`, which is collapsed at the start of a paragraph. Into an existing
+        // Inserts the built XML as new paragraphs at `at`, which is collapsed at the start of a paragraph. Into an existing
         // paragraph the XML ends with an empty paragraph that merges into it, so it keeps its own text and formatting. Into
         // an empty paragraph made for the purpose (`intoEmptyParagraph`, when appending) that paragraph is cleared first and
         // the XML's last paragraph takes its place; left with the old list, style or direction, it would hand them to the
         // last new paragraph when they merge (a new "five" came out as item 3 of the old list).
-        private static WordXmlBuild InsertFragment(Word.Document doc, Word.Range at, XElement fragment, bool intoEmptyParagraph)
+        private static void InsertFragment(Word.Document doc, Word.Range at, WordXmlBuild build, bool intoEmptyParagraph)
         {
-            WordXmlBuild build = WordXml.Build(fragment, !intoEmptyParagraph);
             if (intoEmptyParagraph)
             {
                 Word.Paragraph empty = at.Paragraphs[1];
@@ -114,11 +116,13 @@ namespace WordAiAddIn
             }
             int start = at.Start;
             int lengthBefore = doc.Content.End;
-            at.InsertXML(build.Xml);
+            at.InsertXML(intoEmptyParagraph ? build.XmlForEmptyParagraph : build.XmlForExistingParagraph);
             int inserted = doc.Content.End - lengthBefore;
-            if (build.EndsWithTable) TrimEmptyParagraphsAfterLastTable(doc, doc.Range(start, start + inserted));
-            KeepLatinParagraphsLeftToRight(doc, doc.Range(start, start + inserted));
-            return build;
+            Word.Range insertedRange = doc.Range(start, start + inserted);
+            // Before the table clean-up: deleting the extra paragraph shortens the document, and the range would then run
+            // into the paragraph that was already there.
+            KeepLatinParagraphsLeftToRight(doc, insertedRange);
+            if (build.EndsWithTable) TrimEmptyParagraphsAfterLastTable(doc, insertedRange);
         }
 
         // The XML says nothing for left-to-right paragraphs, so they take the document's default direction: right for a
@@ -151,24 +155,29 @@ namespace WordAiAddIn
             }
         }
 
-        // Puts paragraphs [first, first+count) into the list described by `context`, continuing its numbering, at the list level
-        // of the paragraph they follow. `offsets` (paragraphs counted from `first`) limits it to those paragraphs.
-        private static void JoinList(Word.Document doc, int first, int count, ListContext context, System.Collections.Generic.List<int> offsets)
+        // Puts the new paragraphs into the list described by `context`, continuing its numbering, at the list level of the
+        // paragraph they follow. `items` are the paragraphs of an html list (counted from `first`, with their depth); null
+        // joins every paragraph [first, first+count), as plain text after a list item does. Nested items are lists of their
+        // own with their own bullets or numbers, so they only move to the level below their parent, they are not joined.
+        private static void JoinList(Word.Document doc, int first, int count, ListContext context, List<ListItemPosition> items)
         {
             if (context.Template == null) return;
-            if (offsets == null) offsets = Enumerable.Range(0, count).ToList();
+            if (items == null) items = Enumerable.Range(0, count).Select(i => new ListItemPosition { Offset = i, Depth = 1 }).ToList();
             object cont = true;
             object applyTo = Word.WdListApplyTo.wdListApplyToSelection;
             object behavior = Word.WdDefaultListBehavior.wdWord10ListBehavior;
             // One paragraph at a time, in order: each continues the list before it. The numbering is removed first: a paragraph
             // that already has an equivalent template (the new list's own) ignores "continue" and restarts at 1 (checked in
             // Word: "four" stayed 1. while "five" joined; with the numbering removed first they came out 3. and 4.).
-            foreach (int offset in offsets)
+            foreach (ListItemPosition item in items)
             {
-                Word.ListFormat lf = doc.Paragraphs[first + offset + 1].Range.ListFormat;
-                lf.RemoveNumbers();
-                lf.ApplyListTemplate(context.Template, ref cont, ref applyTo, ref behavior);
-                lf.ListLevelNumber = context.Level;
+                Word.ListFormat lf = doc.Paragraphs[first + item.Offset + 1].Range.ListFormat;
+                if (item.Depth == 1)
+                {
+                    lf.RemoveNumbers();
+                    lf.ApplyListTemplate(context.Template, ref cont, ref applyTo, ref behavior);
+                }
+                lf.ListLevelNumber = Math.Min(HtmlLists.MaxDepth, context.Level + item.Depth - 1);
             }
         }
 
@@ -209,8 +218,11 @@ namespace WordAiAddIn
                 };
             }
 
+            // Built before anything is deleted, so a fragment that cannot be built changes nothing.
+            WordXmlBuild build = WordXml.Build(fragment);
+
             // The document's last paragraph mark cannot be deleted, so when the range reaches the end the emptied last
-            // paragraph stays: insert before it, then merge it away.
+            // paragraph stays: the new content goes into it.
             bool toEnd = endIndex == paragraphs.Count - 1;
             if (toEnd) range.End -= 1;
             // With Track Changes on the deleted text stays and Word leaves the range after it: insert at the start
@@ -220,7 +232,7 @@ namespace WordAiAddIn
             // Reaching the end without Track Changes leaves the emptied last paragraph: the new content goes into it.
             Word.Range last = doc.Paragraphs.Last.Range;
             bool intoEmptyLast = toEnd && last.Text == "\r" && last.Start == start;
-            InsertFragment(doc, doc.Range(start, start), fragment, intoEmptyLast);
+            InsertFragment(doc, doc.Range(start, start), build, intoEmptyLast);
 
             string preservedNote = "";
             int removed = doc.TrackRevisions ? 0 : endIndex - startIndex + 1;

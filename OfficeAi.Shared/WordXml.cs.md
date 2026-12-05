@@ -2,7 +2,7 @@
 
 ## What they are
 
-`HtmlFragment` parses and validates the restricted HTML the Word insert tools take (and turns plain text into one
+`HtmlFragment` parses and validates the restricted HTML the Word insert tools take (it is the only place the structure is checked: tags, list nesting, table shape; `WordXml` builds from the result and trusts it) (and turns plain text into one
 `<p>` per line). `WordXml.Build` turns that into Word XML (a flat OPC package) for `Range.InsertXML`: paragraphs, headings,
 lists with their own numbering definitions, tables, and b/i/u/br runs. Both are pure (no COM), so they are unit tested in
 `WordXmlTests` and `BidiTests`.
@@ -38,6 +38,7 @@ the rule must keep that test green or re-capture the fixture from Word.
 - **Style ids need a styles part.** `pStyle` `Heading1` is ignored unless the package has a `styles.xml` naming the style.
   With only names there (no formatting) the document's own style is used (a customised Heading 1 stays customised) and no
   styles are added.
+- **`WordXml.Build` makes both variants up front** (`XmlForExistingParagraph`, `XmlForEmptyParagraph`), and the Word tools call it before they change anything. A fragment that cannot be built (a stray `<li>`, a table with no cells were two) used to fail after `replace_blocks` had deleted the range.
 - **The last paragraph of the XML merges into the paragraph at the insertion point.** An insert at the start of an existing
   paragraph therefore ends with an empty paragraph, which merges and leaves that paragraph untouched. When appending, the
   Word tool adds a paragraph for the purpose, clears it, and inserts without the empty tail (left with the previous list,
