@@ -31,6 +31,28 @@ const SAVE_TOOL_DISPLAY = {
   },
 }
 
-export const SHARED_TOOLS = [SAVE_TOOL]
+const SEARCH_CONTACTS_TOOL = {
+  name: 'search_contacts',
+  description:
+    "Looks up people in the organization's Exchange directory (your personal Contacts first, then the Global Address List) by name or email fragment, " +
+    `using the user's Windows sign-in. Each result line is "- Name <email>", or "- Name (Directory Label) <email>" when the directory label differs from the ` +
+    "person's actual name; the leading name is the one to match against the query. On-prem Exchange only; returns a clear error if Exchange cannot be reached. " +
+    "Use it when the user needs a colleague's email address or exact name; never guess one.",
+  inputSchema: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'Name or email fragment (2+ characters recommended).' },
+      limit: { type: 'number', description: 'Default 10.' },
+    },
+    required: ['query'],
+  },
+}
 
-export const SHARED_TOOL_DISPLAY = { save: SAVE_TOOL_DISPLAY }
+const SEARCH_CONTACTS_TOOL_DISPLAY = {
+  label: { en: 'Search contacts', he: 'חיפוש אנשי קשר' },
+  description: { en: 'Finds people by name or email.', he: 'מוצא אנשים לפי שם או דוא"ל.' },
+}
+
+export const SHARED_TOOLS = [SAVE_TOOL, SEARCH_CONTACTS_TOOL]
+
+export const SHARED_TOOL_DISPLAY = { save: SAVE_TOOL_DISPLAY, search_contacts: SEARCH_CONTACTS_TOOL_DISPLAY }

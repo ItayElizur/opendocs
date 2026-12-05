@@ -16,6 +16,8 @@ current number of operations).
 
 `save` (`ExcelTools.File.cs`) saves the workbook in place, or opens the modal Save As dialog (`Application.Dialogs[xlDialogSaveAs]`, after resetting a pointer the chat pane may have left hidden) when `saveAs` is true (default false — must be true whenever the user wants a copy, a new name, another location or another format) or the workbook has never been saved. A cancelled dialog returns a non-error "cancelled" result with `Mutated: false`. Track Changes mode and up. **NOT VERIFIED AGAINST LIVE EXCEL** — compiles clean in Debug and Release and it builds against the PIA and the earlier GetSaveAsFilename-based version was exercised by hand, but this exact dialog + pointer-reset combination has not been confirmed in a running instance.
 
+`search_contacts` (shared, `OfficeAi.Shared/ExchangeContacts.cs`) looks up people in Exchange (personal Contacts, then the Global Address List) by name or email fragment, with the same output as Outlook's tool. Windows Integrated Auth as the signed-in user, on-prem Exchange only; the address used for Autodiscover comes from the user's AD entry. It runs in the pane host off the UI thread, not through `Execute()`. Track Changes mode and up. **NOT VERIFIED AGAINST LIVE EXCHANGE** — build clean only.
+
 `find_cells` and `propose_operations`' `find_replace` op both default to **the active
 sheet only** (matching Ctrl+F/Ctrl+H's default "Within: Sheet"), with an `allSheets`
 boolean to search the whole workbook ("Within: Workbook") or `sheetId` to name one

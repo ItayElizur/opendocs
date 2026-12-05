@@ -92,6 +92,7 @@ flat table.
 | Tool | Notes |
 |---|---|
 | `save` | Saves the open file in place, or opens the Save As file dialog (`Application.FileDialog[msoFileDialogSaveAs]` — PowerPoint has no `Dialogs` collection; `Show()` picks the target, `Execute()` saves) when `saveAs` is true (default false) or the file has never been saved. `saveAs` must be true whenever the user wants a copy, a new name, another location or another format. A cancelled dialog returns a non-error "cancelled" result with `Mutated: false`; the dialog is modal on PowerPoint's UI thread and Stop cannot dismiss it (`PowerPointTools.File.cs`). **NOT VERIFIED AGAINST LIVE POWERPOINT** — compiles clean in Debug and Release, dialog members confirmed by reflection against the PIA, never exercised against a running instance. Track Changes mode and up. |
+| `search_contacts` | Looks up people in Exchange (personal Contacts, then the Global Address List) by name or email fragment, with the same output as Outlook's tool. Windows Integrated Auth as the signed-in user, on-prem Exchange only; the address used for Autodiscover comes from the user's AD entry. It runs in the pane host off the UI thread, not through `Execute()`. Track Changes mode and up. **NOT VERIFIED AGAINST LIVE EXCHANGE** — build clean only. |
 
 ## Missing entirely (confirmed absent from both the C# switch and the advertised tool list)
 
