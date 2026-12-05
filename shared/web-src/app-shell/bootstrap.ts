@@ -410,7 +410,7 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
   if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
     return { hasSelection: true, extent: { kind: 'calendarView', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', calendars: raw.calendars ?? [] } }
   }
-  if (raw.app === 'outlook' && raw.itemKind) {
+  if (raw.app === 'outlook' && (raw.itemKind === 'mail' || raw.itemKind === 'appointment')) {
     return { hasSelection: true, extent: { kind: 'outlookItem', itemKind: raw.itemKind, subject: raw.subject ?? '' } }
   }
   if (raw.app === 'outlook') {
