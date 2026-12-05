@@ -204,13 +204,14 @@ public class TextUtilTests
     // ---- RtlNeutralOffsets ----
 
     [Theory]
-    [InlineData("iPhone הוא טלפון", new[] { 6, 10 })]          // spaces beside Hebrew
-    [InlineData("שלום (Q3 12%).", new[] { 4 })]                // only the space after Hebrew; "(", "Q3 12%)." untouched
-    [InlineData("אחרי מספר.", new[] { 4, 9 })]                 // space and final period both touch Hebrew
-    [InlineData("(Q3 12%) report", new int[0])]                // all Latin: nothing
-    [InlineData("שלום", new int[0])]                           // no neutrals
+    [InlineData("iPhone הוא טלפון", new[] { 6, 10 })]                          // spaces beside Hebrew
+    [InlineData("שלום (Q3 12%).", new[] { 4, 5, 12, 13 })]                     // not the space inside "Q3 12%"
+    [InlineData("שלום, John Smith (CEO) אמר", new[] { 4, 5, 22 })]             // not "(", not the ")" that Hebrew follows
+    [InlineData("(Q3 12%) ואז: 5", new[] { 0, 7, 8, 12, 13 })]            // "(" starts the paragraph, so its ")" is marked too
+    [InlineData("(Q3 12%) report", new int[0])]                                // no Hebrew: nothing
+    [InlineData("שלום", new int[0])]                                           // no neutrals
     [InlineData("", new int[0])]
-    public void RtlNeutralOffsets_OnlySpacesAndPunctuationNextToHebrew(string text, int[] expected)
+    public void RtlNeutralOffsets_MarksTheNeutralsAHebrewKeyboardWould(string text, int[] expected)
     {
         Assert.Equal(expected, TextUtil.RtlNeutralOffsets(text).ToArray());
     }

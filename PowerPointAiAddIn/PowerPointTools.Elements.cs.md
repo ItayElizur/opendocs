@@ -106,3 +106,12 @@ auto-renames) - two shapes end up identically named, confusing
 read_slide output. Dedupe it the same way an explicit
 name would be, using the duplicate's own (source-inherited) name
 as the "desired" one.
+
+## Spaces and punctuation of a Hebrew paragraph (`MarkRtlNeutrals`, #110)
+
+Checked in real PowerPoint with exported slide images: in a right-to-left paragraph written through `TextRange.Text`
+the space between "iPhone" and "הוא" disappears (the words touch), a "(" before a Latin group lands on the wrong
+side and the final period jumps. Setting `LanguageID` to Hebrew on those characters fixes it, as typing with a Hebrew
+keyboard does; setting the complex-script font on them did nothing. Setting it on every neutral or on the whole
+paragraph scrambles "Q3 12%", so `TextUtil.RtlNeutralOffsets` (unit tested) picks only the characters that need it.
+Word's equivalent is `RtlRun` (`WordTools.Direction.cs.md`).

@@ -9,7 +9,14 @@ architecture.
 The largest tool surface of the four apps. Organized here by area rather than as one
 flat table.
 
+**Text direction.** Every text write sets direction per paragraph from `TextUtil.DetectDirection` (first letter Hebrew/Arabic,
+or a Latin first letter with at least as many Hebrew letters as Latin ones, is right-to-left and right-aligned if it was
+left-aligned). Spaces and punctuation of a right-to-left paragraph that need it (`TextUtil.RtlNeutralOffsets`) get the Hebrew
+language ID, because left Latin, PowerPoint draws "iPhone הוא" with no space and moves brackets and the final period.
+Verified in real PowerPoint (exported slide images) through the add-in's own `SetText`, loaded by reflection, not through the chat panel.
+
 **Reading (4, always allowed, never gated — `READER_TOOLS` in `tools.ts`)**
+
 
 | Tool | Notes |
 |---|---|

@@ -185,6 +185,21 @@ namespace PowerPointAiAddIn
             }
         }
 
+        // Spaces and punctuation of a Hebrew paragraph get the Hebrew language, as typing with a Hebrew keyboard gives
+        // them; left Latin, "iPhone הוא" loses its space and brackets and the final period jump (checked in real
+        // PowerPoint, where this is the lever: a complex-script font alone did nothing). See PowerPointTools.Elements.cs.md.
+        private static void MarkRtlNeutrals(PowerPoint.TextRange paragraph)
+        {
+            List<int> offsets = TextUtil.RtlNeutralOffsets(paragraph.Text);
+            for (int i = 0; i < offsets.Count; )
+            {
+                int j = i;
+                while (j + 1 < offsets.Count && offsets[j + 1] == offsets[j] + 1) j++;
+                paragraph.Characters(offsets[i] + 1, j - i + 1).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDHebrew;
+                i = j + 1;
+            }
+        }
+
         private static void ApplyParagraphDirection(PowerPoint.TextRange range)
         {
             switch (TextUtil.DetectDirection(range.Text))
@@ -194,6 +209,7 @@ namespace PowerPointAiAddIn
                     // Only the default left alignment is the leftover to flip; centered or justified is deliberate.
                     if (range.ParagraphFormat.Alignment == PowerPoint.PpParagraphAlignment.ppAlignLeft)
                         range.ParagraphFormat.Alignment = PowerPoint.PpParagraphAlignment.ppAlignRight;
+                    MarkRtlNeutrals(range);
                     break;
                 case TextDirection.Ltr:
                     // Undo an earlier Hebrew write, but never touch text that is already left-to-right, and keep a

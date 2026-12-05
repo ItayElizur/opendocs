@@ -6,10 +6,15 @@ architecture.
 
 **Text direction.** A COM text write does not flip a paragraph's reading order, so every tool that writes text
 (`insert_content`, `replace_blocks` including html, `add_table`/`edit_table` cells, text boxes, content controls,
-footnotes/endnotes, headers/footers, SmartArt nodes) sets it from the written text: mostly right-to-left text becomes
-right-to-left, clearly left-to-right text becomes left-to-right, and text with no letters changes nothing. Word mirrors a
-left/right alignment with the reading order and keeps a centered or justified one, so alignment is never written.
-**Not verified against live Word** beyond reading alignment back in a scratch document.
+footnotes/endnotes, headers/footers, SmartArt nodes) sets it per paragraph from the written text: a paragraph whose first
+letter is Hebrew/Arabic becomes right-to-left, and so does one that starts with a Latin letter but has at least as many
+Hebrew letters as Latin ones ("iPhone הוא…"); other text with letters becomes left-to-right, and text with no letters
+changes nothing (`TextUtil.DetectDirection`, unit tested). Word mirrors a left/right alignment with the reading order and
+keeps a centered or justified one, so alignment is never written. In a right-to-left main-text paragraph the spaces and
+punctuation that need it (`TextUtil.RtlNeutralOffsets`, unit tested) also get a right-to-left run (`Selection.RtlRun`,
+selection restored), because left in the Latin run Word puts the space of "iPhone הוא" on the wrong side; headers, text
+boxes and notes keep the default run direction. Verified in real Word (hidden-window render of the page) through the
+add-in's own `ApplyAutoDirection`, loaded by reflection, not through the chat panel.
 
 ## Top-level tools (23)
 
