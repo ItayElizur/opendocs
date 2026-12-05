@@ -106,6 +106,7 @@ export interface RawSelectionPayload {
   viewMode?: string
   firstDate?: string
   lastDate?: string
+  selectedDate?: string
   calendars?: string[]
   entryId?: string
   to?: string

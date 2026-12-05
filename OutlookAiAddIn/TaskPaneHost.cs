@@ -250,6 +250,10 @@ namespace OutlookAiAddIn
 
                 string first = span.HasValue ? span.Value.First : "";
                 string last = span.HasValue ? span.Value.Last : "";
+                // The highlighted day: in the month view, which week "this week" means.
+                string selectedDate = "";
+                try { selectedDate = view.SelectedStartTime.ToString("yyyy-MM-dd"); }
+                catch (Exception ex) { DebugLog.WriteException("calendar selected date", ex); }
                 PostSelection(new
                 {
                     kind = "selection-changed",
@@ -259,14 +263,17 @@ namespace OutlookAiAddIn
                     viewMode = view.CalendarViewMode.ToString().Replace("olCalendarView", ""),
                     firstDate = first,
                     lastDate = last,
+                    selectedDate,
                     calendars = names.ToArray(),
-                }, "outlook:calendar-view:" + first + ":" + last + ":" + string.Join("|", names));
+                }, "outlook:calendar-view:" + first + ":" + last + ":" + selectedDate + ":" + string.Join("|", names));
+                return true;
             }
             catch (Exception ex)
             {
                 DebugLog.WriteException("PostCalendarContext", ex);
             }
-            return true;
+            // Nothing was posted: let the normal path post its own context, so the pane does not keep a stale one.
+            return false;
         }
     }
 }
