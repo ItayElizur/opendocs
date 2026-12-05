@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using OfficeAi.Shared;
 using Xunit;
@@ -75,6 +76,41 @@ namespace OfficeAi.Shared.Tests
         {
             string actual = string.Join(";", Bidi.RtlSpans(text).Select(s => s.Start + ":" + s.Length));
             Assert.Equal(expected, actual);
+        }
+
+        // ---- RtlRunFlags (the run rule Word's own HTML import follows) ----
+
+        private static string Flags(string text) => new string(Bidi.RtlRunFlags(text).Select(f => f ? '1' : '0').ToArray());
+
+        [Fact]
+        public void RtlRunFlags_MatchesWordOnEveryFixtureRow()
+        {
+            Assert.True(BidiRunFixture.Rows.Length >= 180);
+            foreach (string row in BidiRunFixture.Rows)
+            {
+                string[] parts = row.Split('\t');
+                Assert.True(parts[1] == Flags(parts[0]), parts[0] + "\n  word: " + parts[1] + "\n  ours: " + Flags(parts[0]));
+            }
+        }
+
+        [Fact]
+        public void RtlRunFlags_LatinSpansAreLeftToRightEverythingElseIsRightToLeft()
+        {
+            string t = "iPhone הוא (Q3 12%) ואז: 5 - 6";
+            string f = Flags(t);
+            Assert.Equal("000000", f.Substring(0, 6));                    // iPhone
+            Assert.Equal('1', f[6]);                                       // the space after it
+            Assert.Equal('0', f[t.IndexOf("Q3", StringComparison.Ordinal)]);
+            Assert.Equal('0', f[t.IndexOf("12%", StringComparison.Ordinal) + 2]);   // the % stays with its digits
+            Assert.Equal('1', f[t.IndexOf("5", StringComparison.Ordinal)]);          // digits after Hebrew are right-to-left
+            Assert.Equal('1', f[t.IndexOf("6", StringComparison.Ordinal)]);
+        }
+
+        [Fact]
+        public void RtlRunFlags_NullAndEmptyGiveNoFlags()
+        {
+            Assert.Empty(Bidi.RtlRunFlags(null));
+            Assert.Empty(Bidi.RtlRunFlags(""));
         }
     }
 }

@@ -91,8 +91,6 @@ namespace WordAiAddIn
                             return EditChart(input);
                         case "read_object":
                             return ReadObject(input);
-                        case "add_table":
-                            return AddTable(input);
                         case "edit_table":
                             return EditTable(input);
                         case "add_smartart":
@@ -201,15 +199,6 @@ namespace WordAiAddIn
             Word.Range r = paragraphs[afterBlockIndex + 1].Range;
             r.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
             return r;
-        }
-
-        // Shared end-of-document insertion point, matching InsertContent's/AddImage's
-        // inline idiom (extracted rather than duplicated a third time).
-        private static Word.Range EndOfDocumentRange()
-        {
-            Word.Range end = ActiveDoc.Content;
-            end.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-            return end;
         }
 
         // Chart-type vocabulary now lives in OfficeAi.Shared.ChartTypes - one table

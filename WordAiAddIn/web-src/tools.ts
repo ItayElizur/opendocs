@@ -276,11 +276,11 @@ export const ALL_WORD_TOOLS = [
       name: 'insert_content',
       description:
         'Inserts content into the active Word document. Supply exactly one of text (plain; newlines create separate paragraphs) ' +
-        'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/> - must be well-formed XHTML, no attributes). Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
+        'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/>, and <table> with <tr> rows of <th>/<td> cells holding text, <b> <i> <u> <br/> - must be well-formed XHTML, no attributes). A <table> is how you add a table: plain, thin borders, <th> cells bold, laid out right to left when its text is; edit_table changes an existing one. Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
         'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). ' +
-        'Like typing in Word, text inserted right after a list item continues that list (another bullet or number) at the same level; to make it a sub-bullet, follow with apply_commands setListLevel (delta 1). ' +
+        'Like typing in Word, text inserted right after a list item continues that list (another bullet or number) at the same level, and so does an html <ul>/<ol> of the same kind (bullets after bullets, numbers after numbers); to make it a sub-bullet, follow with apply_commands setListLevel (delta 1). ' +
         'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item. ' +
-        'A paragraph inserted in the middle of the document takes the style Word gives after the previous paragraph (Body Text stays Body Text, a heading is followed by Normal). ' +
+        'New paragraphs are Normal style (use <h1>-<h3> for headings), whatever the paragraph before them is. ' +
         'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {
         type: 'object',
@@ -387,7 +387,7 @@ export const ALL_WORD_TOOLS = [
     {
       name: 'replace_blocks',
       description:
-        'Replaces paragraphs [startIndex, endIndex] (0-based, inclusive) with new content. Supply exactly one of text or html (same restricted subset as insert_content). ' +
+        'Replaces paragraphs [startIndex, endIndex] (0-based, inclusive) with new content. Supply exactly one of text or html (same restricted subset as insert_content, tables included). ' +
         'Empty text deletes the range. preserveFormatting (default true) reapplies the first replaced paragraph\'s style (e.g. Heading 2) to the result - ' +
         'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style). ' +
         'The html is checked before anything is deleted, so a malformed fragment changes nothing. ' +
@@ -421,22 +421,6 @@ export const ALL_WORD_TOOLS = [
           altText: { type: 'string' },
         },
         required: ['path'],
-      },
-    },
-    {
-      name: 'add_table',
-      description:
-        'Adds a native Word table, optionally pre-filled with cell text (row-major array of arrays; extra cells beyond rows/cols are ignored). ' +
-        'afterBlockIndex is the 0-based paragraph index to insert after (-1 = start of document; omit = end of document).',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          rows: { type: 'number' },
-          cols: { type: 'number' },
-          cells: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
-          afterBlockIndex: { type: 'number' },
-        },
-        required: ['rows', 'cols'],
       },
     },
     {

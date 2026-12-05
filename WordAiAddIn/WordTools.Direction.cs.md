@@ -63,3 +63,10 @@ between "iPhone" and "הוא" sits at the wrong end of the English word, so the 
 "(Q3 12%)", so only spaces and punctuation that touch a Hebrew letter are marked
 (`Bidi.RtlSpans`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
 restored. Main-text paragraphs only: selecting in a header or text box would switch the view.
+
+## Inserts no longer go through here
+
+`insert_content` and `replace_blocks` write Word XML (`WordTools.Insert.cs`), where the paragraph direction and the
+right-to-left runs are part of the XML (`Bidi.RtlRunFlags`), so they neither call `ApplyAutoDirection` nor use
+`MarkRtlNeutrals`. This file's helpers remain for the writers that set text with `Range.Text`: `edit_table` cells, text
+boxes, content controls, footnotes/endnotes, headers/footers.

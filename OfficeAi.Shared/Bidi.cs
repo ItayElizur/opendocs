@@ -106,6 +106,56 @@ namespace OfficeAi.Shared
             return spans;
         }
 
+        private static bool IsLatinLetter(char c) => char.IsLetter(c) && !IsRtlChar(c);
+        private static bool IsLatinDigit(char c) => char.IsDigit(c) && !IsRtlChar(c);
+        private static bool Closes(char open, char c) => (open == '(' && c == ')') || (open == '[' && c == ']') || (open == '{' && c == '}');
+
+        // Characters Word always keeps in a right-to-left run, even between Latin letters; they also end a Latin span.
+        private const string AlwaysRtl = "\"'<>&";
+
+        /// <summary>For a right-to-left paragraph: which characters are right-to-left runs (w:rtl) when the text is written
+        /// as Word XML; true = right-to-left run, false = left-to-right run. Reproduces what Word's own HTML import makes:
+        /// only "Latin spans" are left-to-right. A span starts at a Latin letter and runs over Latin letters, digits and
+        /// neutrals that are followed by another Latin letter or digit, ending at the last letter or digit; a % right after
+        /// a digit, and a closing bracket whose opening bracket is inside the span, are included. The characters
+        /// " ' &lt; &gt; &amp; always end a span, and digits outside a span (for example after Hebrew) are right-to-left.
+        /// Checked against Word on the BidiRunFixture rows in the tests.</summary>
+        public static bool[] RtlRunFlags(string text)
+        {
+            int n = text == null ? 0 : text.Length;
+            var rtl = new bool[n];
+            for (int k = 0; k < n; k++) rtl[k] = true;
+            int i = 0;
+            while (i < n)
+            {
+                if (!IsLatinLetter(text[i])) { i++; continue; }
+                int start = i, end = i, j = i + 1;
+                var open = new Stack<char>();
+                while (j < n)
+                {
+                    char c = text[j];
+                    if (IsLatinLetter(c) || IsLatinDigit(c)) { end = j; j++; continue; }
+                    if (IsRtlChar(c)) break;
+                    if (open.Count > 0 && Closes(open.Peek(), c)) { open.Pop(); end = j; j++; continue; }
+                    int next = j;
+                    while (next < n && !IsRtlChar(text[next]) && !IsLatinLetter(text[next]) && !IsLatinDigit(text[next])) next++;
+                    bool breaker = false;
+                    for (int q = j; q < next; q++) if (AlwaysRtl.IndexOf(text[q]) >= 0) breaker = true;
+                    if (!breaker && next < n && (IsLatinLetter(text[next]) || IsLatinDigit(text[next])))
+                    {
+                        for (int q = j; q < next; q++) if (text[q] == '(' || text[q] == '[' || text[q] == '{') open.Push(text[q]);
+                        j = next;
+                        continue;
+                    }
+                    if (c == '%' && j == end + 1 && IsLatinDigit(text[end])) { end = j; j++; continue; }
+                    break;
+                }
+                for (int m = start; m <= end; m++) rtl[m] = false;
+                i = end + 1;
+            }
+            return rtl;
+        }
+
         // A COM text write (PowerPoint or Word) never auto-flips paragraph direction the way typing does, so it is
         // decided per write. A first strong letter in Hebrew/Arabic decides (the Unicode rule, as in Outlook's MailHtml).
         // A Latin first letter ("iPhone הוא...", "Q3 סיכום...") is a name or acronym leading a Hebrew sentence as often as
