@@ -28,5 +28,13 @@ namespace OfficeAi.Shared.Tests
             FocusReturn.Next(false, ref away);
             Assert.Equal(FocusReturnStep.Restore, FocusReturn.Next(true, ref away));
         }
+
+        [Fact]
+        public void AClickInsideTheWindowAfterBeingAwayDoesNotStealFocus()
+        {
+            bool away = false;
+            FocusReturn.Next(false, ref away);
+            Assert.Equal(FocusReturnStep.Stop, FocusReturn.Next(true, ref away, true));
+        }
     }
 }

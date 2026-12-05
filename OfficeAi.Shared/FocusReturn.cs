@@ -12,8 +12,10 @@ namespace OfficeAi.Shared
     // samples whether the pane's top-level window is in front; this decides from those samples (see PaneHostBase).
     public static class FocusReturn
     {
-        public static FocusReturnStep Next(bool paneWindowIsInFront, ref bool wasAway)
+        public static FocusReturnStep Next(bool paneWindowIsInFront, ref bool wasAway, bool clickedInWindow = false)
         {
+            // The user clicked inside the app (e.g. the click that brought it back, onto a cell): they chose where focus goes.
+            if (clickedInWindow) return FocusReturnStep.Stop;
             if (!paneWindowIsInFront)
             {
                 wasAway = true;

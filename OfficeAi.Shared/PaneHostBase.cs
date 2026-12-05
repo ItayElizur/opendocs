@@ -38,6 +38,19 @@ namespace OfficeAi.Shared
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
         private const uint GA_ROOT = 2;
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+
+        // True if the left button was pressed since the last sample while the cursor is inside the app window.
+        private static bool LeftClickInside(IntPtr root)
+        {
+            if ((GetAsyncKeyState(0x01) & 0x8001) == 0) return false;
+            return root != IntPtr.Zero && GetCursorPos(out POINT p) && GetWindowRect(root, out RECT r)
+                && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+        }
 
         public event Action<int> RequestPaneWidth;
 
@@ -117,14 +130,16 @@ namespace OfficeAi.Shared
             if (IsDisposed || !IsHandleCreated) { _focusReturnTimer.Stop(); return; }
             IntPtr root = GetAncestor(Handle, GA_ROOT);
             bool inFront = root != IntPtr.Zero && GetForegroundWindow() == root;
-            switch (FocusReturn.Next(inFront, ref _focusWasAway))
+            switch (FocusReturn.Next(inFront, ref _focusWasAway, LeftClickInside(root)))
             {
                 case FocusReturnStep.Restore:
                     _focusReturnTimer.Stop();
+                    DebugLog.Write("focus-return: restoring pane focus");
                     _bridge.WebView.Focus();
                     break;
                 case FocusReturnStep.Stop:
                     _focusReturnTimer.Stop();
+                    DebugLog.Write("focus-return: stop (inFront=" + inFront + ")");
                     break;
             }
         }
