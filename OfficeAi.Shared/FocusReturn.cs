@@ -23,5 +23,11 @@ namespace OfficeAi.Shared
             }
             return wasAway ? FocusReturnStep.Restore : FocusReturnStep.Stop;
         }
+
+        // Excel does not take keyboard focus back on a click on the sheet while the pane's page holds it (it thinks its
+        // grid already has focus), so typing keeps going into the chat box (#116). The click's window class is the
+        // grid's "EXCEL7"; clicks on the cell editor, formula bar or ribbon already move focus.
+        public static bool ClickShouldMoveFocusToSheet(string clickedWindowClass, bool paneHasFocus) =>
+            paneHasFocus && clickedWindowClass == "EXCEL7";
     }
 }
