@@ -114,15 +114,29 @@ namespace WordAiAddIn
                 empty.Reset();
                 empty.Range.Font.Reset();
             }
+            // The story's length, not the document's: the same code writes into a text box.
             int start = at.Start;
-            int lengthBefore = doc.Content.End;
+            int lengthBefore = at.StoryLength;
             at.InsertXML(intoEmptyParagraph ? build.XmlForEmptyParagraph : build.XmlForExistingParagraph);
-            int inserted = doc.Content.End - lengthBefore;
-            Word.Range insertedRange = doc.Range(start, start + inserted);
+            int inserted = at.StoryLength - lengthBefore;
+            Word.Range insertedRange = at.Duplicate;
+            insertedRange.SetRange(start, start + inserted);
             // Before the table clean-up: deleting the extra paragraph shortens the document, and the range would then run
             // into the paragraph that was already there.
             KeepLatinParagraphsLeftToRight(doc, insertedRange);
             if (build.EndsWithTable) TrimEmptyParagraphsAfterLastTable(doc, insertedRange);
+        }
+
+        // A text box's text (edit_textbox): one paragraph per line, written as XML like insert_content's text, so Hebrew gets the
+        // paragraph direction and the right-to-left runs and Latin paragraphs stay left to right. The box's one paragraph is
+        // emptied and cleared first, as for an append.
+        private static void SetTextFrameText(Word.Range frame, string text)
+        {
+            WordXmlBuild build = WordXml.Build(HtmlFragment.FromText(text)); // before the box is changed
+            frame.Text = "";
+            Word.Range at = frame.Duplicate;
+            at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+            InsertFragment(frame.Document, at, build, true);
         }
 
         // The XML says nothing for left-to-right paragraphs, so they take the document's default direction: right for a
@@ -232,7 +246,14 @@ namespace WordAiAddIn
             // Reaching the end without Track Changes leaves the emptied last paragraph: the new content goes into it.
             Word.Range last = doc.Paragraphs.Last.Range;
             bool intoEmptyLast = toEnd && last.Text == "\r" && last.Start == start;
-            InsertFragment(doc, doc.Range(start, start), build, intoEmptyLast);
+            // The old paragraphs are already gone. If Word refuses the insert, say so: the model would otherwise retry with
+            // the same paragraph numbers, which now point at other paragraphs.
+            try { InsertFragment(doc, doc.Range(start, start), build, intoEmptyLast); }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("replace_blocks: paragraphs " + startIndex + "-" + endIndex + " were deleted but Word refused the new content (" + ex.Message
+                    + "). Call undo_last_action to bring them back before anything else; paragraph numbers have shifted.", ex);
+            }
 
             string preservedNote = "";
             int removed = doc.TrackRevisions ? 0 : endIndex - startIndex + 1;

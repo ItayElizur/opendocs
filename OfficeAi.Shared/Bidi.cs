@@ -49,57 +49,22 @@ namespace OfficeAi.Shared
             return false;
         }
 
-        private static bool IsRunChar(char c) => char.IsLetterOrDigit(c) || IsRtlChar(c) || "%$#@&".IndexOf(c) >= 0;
-
-        // Offsets of the spaces and punctuation in a Hebrew paragraph that must be marked right-to-left (Word: RtlRun,
-        // PowerPoint: Hebrew language ID), as typing with a Hebrew keyboard marks them. A COM write leaves them in the
-        // surrounding Latin run, and then "iPhone הוא" loses its space, a closing "(" lands on the wrong side and the
-        // final period jumps (all seen in real Word and PowerPoint). Marked: a neutral that touches a Hebrew letter,
-        // follows the nearest letter/digit that is Hebrew (or starts the paragraph), or has none after it. Not marked:
-        // neutrals inside a Latin or number run ("Q3 12%"), which marking would reorder, and a closing bracket that
-        // Hebrew follows ("(CEO) אמר") unless its opening bracket is marked. Text without Hebrew returns nothing.
-        public static List<int> RtlNeutralOffsets(string text)
-        {
-            var offsets = new List<int>();
-            if (string.IsNullOrEmpty(text) || !ContainsRtl(text) || !HasNonRtlLetterOrDigit(text)) return offsets;
-            var pairs = new Dictionary<int, int>();   // closing bracket -> its opening bracket
-            var open = new Stack<int>();
-            for (int i = 0; i < text.Length; i++)
-            {
-                char c = text[i];
-                if (c == '(' || c == '[' || c == '{') open.Push(i);
-                if ((c == ')' || c == ']' || c == '}') && open.Count > 0) pairs[i] = open.Pop();
-                if (IsRunChar(c) || char.IsControl(c)) continue;
-                if ((i > 0 && IsRtlChar(text[i - 1])) || (i + 1 < text.Length && IsRtlChar(text[i + 1]))) { offsets.Add(i); continue; }
-                int p = i - 1;
-                while (p >= 0 && !IsRunChar(text[p]) && !char.IsControl(text[p])) p--;
-                int n = i + 1;
-                while (n < text.Length && !IsRunChar(text[n]) && !char.IsControl(text[n])) n++;
-                bool noneBefore = p < 0 || char.IsControl(text[p]);
-                bool noneAfter = n >= text.Length || char.IsControl(text[n]);
-                if (noneBefore || IsRtlChar(text[p]) || noneAfter) offsets.Add(i);
-            }
-            // A bracket pair is marked together or not at all, or it renders as "((Q3 12%".
-            var set = new HashSet<int>(offsets);
-            foreach (var pair in pairs)
-                if (set.Contains(pair.Key) != set.Contains(pair.Value)) { set.Add(pair.Key); set.Add(pair.Value); }
-            offsets = new List<int>(set);
-            offsets.Sort();
-            return offsets;
-        }
-
-        // The ranges to mark right-to-left: each stretch of Hebrew/Arabic letters joined with the neutrals that
-        // RtlNeutralOffsets picked beside it, which is the run typing in Hebrew would have made. One COM call per span,
-        // not per character (a Selection call costs about 50 ms in Word), and the Hebrew letters in it are already RTL.
+        // The ranges of a right-to-left paragraph to mark right-to-left when text is written with a COM call (Word:
+        // Selection.RtlRun, PowerPoint: Hebrew language ID): everything RtlRunFlags makes a right-to-left run, which is the
+        // run typing in Hebrew would have made. A COM write leaves the spaces and punctuation next to Hebrew in the
+        // surrounding Latin run, and then "iPhone הוא" loses its space, a closing "(" lands on the wrong side and the final
+        // period jumps (all seen in real Word and PowerPoint). One COM call per span, not per character (a Selection call
+        // costs about 50 ms in Word). Nothing is returned for text with no Hebrew or no Latin letter or digit: there is no
+        // Latin run to confuse, so there is nothing to mark. Control characters (the paragraph mark) are left out.
         public static List<TextSpan> RtlSpans(string text)
         {
             var spans = new List<TextSpan>();
-            var marked = new HashSet<int>(RtlNeutralOffsets(text));
-            if (marked.Count == 0) return spans;
+            if (string.IsNullOrEmpty(text) || !ContainsRtl(text) || !HasNonRtlLetterOrDigit(text)) return spans;
+            bool[] rtl = RtlRunFlags(text);
             int start = -1;
             for (int i = 0; i <= text.Length; i++)
             {
-                bool inSpan = i < text.Length && (IsRtlChar(text[i]) || marked.Contains(i));
+                bool inSpan = i < text.Length && rtl[i] && !char.IsControl(text[i]);
                 if (inSpan && start < 0) start = i;
                 else if (!inSpan && start >= 0) { spans.Add(new TextSpan(start, i - start)); start = -1; }
             }

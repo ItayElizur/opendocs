@@ -10,11 +10,12 @@ that starts with a Latin letter but has at least as many Hebrew letters as Latin
 letters becomes left-to-right, and text with no letters changes nothing (`Bidi.DetectDirection`, unit tested). Word mirrors
 a left/right alignment with the reading order and keeps a centered or justified one, so alignment is never written.
 `insert_content` and `replace_blocks` write Word XML, where the paragraph is `<w:bidi/>` and the characters that are
-right-to-left runs come from `Bidi.RtlRunFlags` (see the `insert_content` row). The other writers (`edit_table` cells,
-text boxes, content controls, footnotes/endnotes, headers/footers, SmartArt nodes) set the reading order with `Range.Text`
-and, in a right-to-left main-text paragraph, give the spaces and punctuation that need it a right-to-left run
-(`Bidi.RtlSpans`, `Selection.RtlRun`, selection restored), because left in the Latin run Word puts the space of
-"iPhone הוא" on the wrong side; headers, text boxes and notes keep the default run direction.
+right-to-left runs come from `Bidi.RtlRunFlags` (see the `insert_content` row). `edit_textbox` writes its text the same way (one paragraph per line, as XML), so a text box gets the same direction and
+runs. The other writers (`edit_table` cells, content controls, footnotes/endnotes, headers/footers, SmartArt nodes) set the
+reading order with `Range.Text` and, in a right-to-left main-text paragraph, give the runs `Bidi.RtlSpans` picks a right-to-left
+run (`Selection.RtlRun`, selection restored), because left in the Latin run Word puts the space of "iPhone הוא" on the wrong
+side. That marking is not done in table cells (the cell's text is longer than its range because of the end-of-cell mark, so the
+length check skips it), headers, footers or notes.
 
 ## Top-level tools (22)
 

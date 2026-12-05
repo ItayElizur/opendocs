@@ -32,6 +32,21 @@ keeps them list items.
 An inserted table is followed by an empty paragraph Word adds even when text follows; it is deleted unless the table is the
 last thing in the document.
 
+## Text boxes
+
+`edit_textbox` (add and edit) writes its text through `SetTextFrameText`: one paragraph per line, built as XML like `insert_content`'s
+`text` and inserted with the same `InsertFragment` (the box's paragraph is emptied and cleared first, as for an append;
+`InsertFragment` measures the text box's own story, not the document's). Hebrew gets the paragraph direction and the
+right-to-left runs, an English line in a right-to-left document stays left to right. The old `Range.Text` write never
+marked runs in a text box. Headers/footers are not moved: their text and fields are built from `FieldTokens` with
+`Fields.Add`, and no insert into a header range was tried.
+
+## Replace that fails after the delete
+
+`replace_blocks` deletes the old paragraphs, then inserts. If Word refuses the insert, the error says the paragraphs were
+deleted and tells the model to call `undo_last_action` first, because the paragraph numbers have shifted. (Not exercised: no
+way was found to make Word refuse well-built XML. A lone surrogate cannot get here, the JSON layer rejects it first.)
+
 ## Checked in Word, not in the chat panel
 
 Through `WordTools.Execute` in a hidden Word: end of an empty document, middle, start, after a list item and after a right-to-left

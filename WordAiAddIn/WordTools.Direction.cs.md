@@ -60,13 +60,19 @@ Checked in a real Word with a rendered page: in a right-to-left paragraph writte
 between "iPhone" and "הוא" sits at the wrong end of the English word, so the two words touch. Setting
 `LanguageID`, `LanguageIDOther` or both to Hebrew on that space changed nothing. `Selection.RtlRun()` on it fixed it
 (typing with a Hebrew keyboard marks the space the same way). Applied to every space, though, it also reorders
-"(Q3 12%)", so only spaces and punctuation that touch a Hebrew letter are marked
-(`Bidi.RtlSpans`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
-restored. Main-text paragraphs only: selecting in a header or text box would switch the view.
+"(Q3 12%)", so only the characters `Bidi.RtlRunFlags` makes right-to-left runs are marked (`Bidi.RtlSpans`, unit tested):
+the Latin group stays left to right. This is the rule `insert_content`'s XML uses; an earlier rule of its own for COM writes
+was replaced by it (PowerPoint rendered five mixed lines the same with both; digits and the neutrals around them inside Hebrew
+now get the mark too). `Range` has no `RtlRun`, hence the Selection, which is saved and
+restored. Main-text paragraphs only: selecting in a header or text box would switch the view. Not in table cells either:
+a cell's `Range.Text` ends with the two characters "\r\a" but its range counts the end-of-cell mark once, so the length check
+in `MarkRtlNeutrals` fails and nothing is marked (seen live: "iPhone הוא" in an `edit_table` cell keeps the space in the
+Latin run). Not fixed here.
 
 ## Inserts no longer go through here
 
 `insert_content` and `replace_blocks` write Word XML (`WordTools.Insert.cs`), where the paragraph direction and the
 right-to-left runs are part of the XML (`Bidi.RtlRunFlags`), so they neither call `ApplyAutoDirection` nor use
-`MarkRtlNeutrals`. This file's helpers remain for the writers that set text with `Range.Text`: `edit_table` cells, text
-boxes, content controls, footnotes/endnotes, headers/footers.
+`MarkRtlNeutrals`. Text boxes (`edit_textbox`) also write XML now (`SetTextFrameText` in `WordTools.Insert.cs`). This file's
+helpers remain for the writers that set text with `Range.Text`: `edit_table` cells, content controls, footnotes/endnotes,
+headers/footers.
