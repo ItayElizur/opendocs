@@ -683,6 +683,8 @@ export function startAddIn(config: AddInConfig): void {
       registeredTools = new Set(registered)
     },
     onCollapseChange: (collapsed) => postCollapse(collapsed),
+    // Issue #82: behave as if nothing were selected until the next selection-changed message.
+    onDismissSelection: () => { latestSelectionContext = { kind: 'none' } },
     initialSettings: (() => {
       const s = getSettings()
       const slot = s.ai.providers[s.ai.provider]
