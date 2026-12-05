@@ -595,6 +595,10 @@
   }
   .ai-scope-hint .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
   .ai-scope-hint .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* flex + gap only (no left/right), so the x sits at the end of the pill in both LTR and RTL */
+  .ai-scope-x { flex-shrink: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; border-radius: 50%; }
+  .ai-scope-x:hover, .ai-scope-x:focus-visible { background: var(--docs-brand-ring); }
+  .ai-scope-x[hidden] { display: none; }
 
   textarea.ai-textarea {
     display: block; width: 100%; resize: none; border: none; background: none; outline: none;

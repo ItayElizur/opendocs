@@ -445,6 +445,30 @@ describe('mountChatUI', () => {
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Whole document')
   })
 
+  it('the pill x shows only with a selection, hides the context on click, and returns on the next selection', () => {
+    const { root, handle } = setup()
+    const x = root.querySelector<HTMLButtonElement>('#scopeHintX')!
+    const label = root.querySelector('#scopeHintLabel')!
+    expect(x.hidden).toBe(true)
+    handle.setSelectionScope({ hasSelection: false })
+    expect(x.hidden).toBe(true)
+    handle.setSelectionScope({ hasSelection: true, preview: 'Q3' })
+    expect(x.hidden).toBe(false)
+    expect(x.getAttribute('aria-label')).toBe('Ignore this selection until it changes')
+    x.click()
+    expect(x.hidden).toBe(true)
+    expect(label.textContent).toBe('Whole document')
+    handle.setSelectionScope({ hasSelection: true, preview: 'Q4' })
+    expect(x.hidden).toBe(false)
+    expect(label.textContent).toBe('Selection: "Q4..."')
+  })
+
+  it('the pill x has a Hebrew label', () => {
+    const { root, handle } = setup()
+    handle.setLang('he')
+    expect(root.querySelector('#scopeHintX')!.getAttribute('aria-label')).toBe('התעלם מהבחירה עד שתשתנה')
+  })
+
   it('saving settings with a language change updates panel strings via Save, not live', () => {
     const { root, onSettingsSave } = setup()
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
