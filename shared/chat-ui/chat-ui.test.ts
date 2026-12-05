@@ -1244,6 +1244,17 @@ describe('mountChatUI', () => {
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('4 emails')
   })
 
+  it('Outlook calendar view pill: the selected event, else the dates and calendars on screen', () => {
+    const { root, handle } = setup({ scopeUnit: 'mailbox' })
+    const label = () => root.querySelector('#scopeHintLabel')!.textContent
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarEvent', subject: 'Design review' } })
+    expect(label()).toBe('Design review')
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarView', firstDate: '2026-12-06', lastDate: '2026-12-12', calendars: ['Calendar'] } })
+    expect(label()).toBe('Calendar · 2026-12-06 – 2026-12-12 · Calendar')
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarView', firstDate: '2026-12-07', lastDate: '2026-12-07', calendars: ['A', 'B'] } })
+    expect(label()).toBe('Calendar · 2026-12-07 · 2 calendars')
+  })
+
   it('an Outlook item window shows its subject, or names the draft or event before it has one', () => {
     const { root, handle } = setup({ scopeUnit: 'mailbox' })
     handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'appointment', subject: 'Sync' } })

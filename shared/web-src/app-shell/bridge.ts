@@ -101,7 +101,12 @@ export interface RawSelectionPayload {
   conversationTopic?: string | null
   // Outlook item window (OutlookAiAddIn/ItemPaneHost.cs): the one mail draft or appointment the pane belongs to.
   // entryId is '' until the item's first save.
-  itemKind?: 'mail' | 'appointment'
+  // 'calendarEvent' / 'calendarView': the main window's calendar view (TaskPaneHost.cs): the selected appointment, else the dates on screen.
+  itemKind?: 'mail' | 'appointment' | 'calendarEvent' | 'calendarView'
+  viewMode?: string
+  firstDate?: string
+  lastDate?: string
+  calendars?: string[]
   entryId?: string
   to?: string
   cc?: string

@@ -192,6 +192,36 @@ describe('an Outlook item window', () => {
   })
 })
 
+describe('the Outlook calendar view', () => {
+  it('gives the selected appointment, with its event_id', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'calendarEvent', entryId: 'E7', subject: 'Design review',
+      location: 'Room 4', start: '2026-12-07 10:00', end: '2026-12-07 11:00', allDay: false,
+    })
+    send('who is invited?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('selected the appointment \\"Design review')
+    expect(sent).toContain('event_id (Outlook EntryID) is E7')
+    expect(sent).not.toContain('edit_current_body')
+  })
+
+  it('gives the dates on screen and the visible calendars when nothing is selected', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'calendarView', viewMode: 'Week',
+      firstDate: '2026-12-06', lastDate: '2026-12-12', calendars: ['Calendar', 'Team'],
+    })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('showing 2026-12-06 to 2026-12-12')
+    expect(sent).toContain('Visible calendars: Calendar, Team')
+    expect(sent).toContain('No appointment is selected')
+  })
+})
+
 describe('editing modes switched off by policy.json', () => {
   beforeEach(() => { h.disabledModes = [] })
 

@@ -78,6 +78,15 @@ shared-calendar path — each because the COM object model either can't do the j
   (`shared/web-src/app-shell/bootstrap.ts`) carrying each item's `EntryID`, so the
   model prefers the selection over searching. The scope pill shows the subject (one
   message) or a count (`scopeUnit: 'mailbox'`).
+  In a calendar view (`Explorer.CurrentView` is a `CalendarView`) the context is instead a
+  `calendarEvent` (the selected `AppointmentItem`: subject, start/end, location, `event_id`) or,
+  with none selected, a `calendarView` (view mode, first/last date from `DisplayedDates`
+  via `CalendarContext.Span`, and the calendars ticked in the Calendar navigation pane, falling
+  back to the current folder's name). The pill reads "Calendar · first – last · calendar" or the
+  event's subject. Pushed on selection, view and folder switch. `list_events` keeps its own date
+  arguments. **Not verified against live Outlook** (compiles, and the pure span logic and TS are
+  unit-tested): navigating to other dates inside the same view raises no Explorer event, so the
+  dates the model sees refresh on the next selection/view/folder change.
 - **`message_id` / `event_id` / `task_id` = Outlook `EntryID`**, re-resolved via
   `Namespace.GetItemFromID` on every call. EntryID is stable within a folder but
   **changes on `Move` and across stores** — `move_email` / `delete_email` return the

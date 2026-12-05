@@ -85,6 +85,8 @@ export type SelectionContext =
       conversationTopic: string | null
     }
   | { kind: 'outlookMailItem'; entryId: string; subject: string; to: string; cc: string; bcc: string; bodyPreview: string }
+  | { kind: 'calendarEvent'; entryId: string; subject: string; location: string; start: string; end: string; allDay: boolean }
+  | { kind: 'calendarView'; viewMode: string; firstDate: string; lastDate: string; calendars: string[] }
   | {
       kind: 'outlookAppointment'
       entryId: string
@@ -116,6 +118,20 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       effectiveAddress: raw.effectiveAddress ?? null,
       effectiveCellCount: raw.effectiveCellCount ?? 0,
     }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return {
+      kind: 'calendarEvent',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      location: raw.location ?? '',
+      start: raw.start ?? '',
+      end: raw.end ?? '',
+      allDay: raw.allDay ?? false,
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { kind: 'calendarView', viewMode: raw.viewMode ?? '', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', calendars: raw.calendars ?? [] }
   }
   if (raw.app === 'outlook' && raw.itemKind === 'mail') {
     return {
@@ -282,6 +298,20 @@ format_element's paragraphIndex takes that index.` : '') +
         `. Their message_ids (Outlook EntryIDs) are: ${ctx.entryIds.join(', ')}.`
       )
     }
+    case 'calendarEvent':
+      return (
+        `The user is looking at their calendar and has selected the appointment "${ctx.subject}"` +
+        (ctx.allDay ? `, all day, from ${ctx.start} to ${ctx.end}` : `, from ${ctx.start} to ${ctx.end}`) +
+        (ctx.location ? `, location: ${ctx.location}` : '') +
+        `. Its event_id (Outlook EntryID) is ${ctx.entryId} - pass that straight to get_event, draft_event, respond_meeting, etc.`
+      )
+    case 'calendarView':
+      return (
+        `The user is looking at their calendar (${ctx.viewMode || 'calendar'} view)` +
+        (ctx.firstDate ? (ctx.firstDate === ctx.lastDate ? `, showing ${ctx.firstDate}` : `, showing ${ctx.firstDate} to ${ctx.lastDate}`) : '') +
+        (ctx.calendars.length ? `. Visible calendars: ${ctx.calendars.join(', ')}` : '') +
+        `. No appointment is selected. Treat "this week", "today" or "these days" as the dates on screen; list_events keeps its own date arguments, so pass them.`
+      )
     case 'outlookMailItem':
       return (
         `This chat belongs to the email the user is writing in its own Outlook window.` +
@@ -363,6 +393,12 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
       return { hasSelection: true, extent: { kind: 'cell', address: raw.address ?? '' } }
     }
     return { hasSelection: true, extent: { kind: 'range', address: raw.address ?? '', rows: raw.rows ?? 0, cols: raw.cols ?? 0 } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return { hasSelection: true, extent: { kind: 'calendarEvent', subject: raw.subject ?? '' } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { hasSelection: true, extent: { kind: 'calendarView', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', calendars: raw.calendars ?? [] } }
   }
   if (raw.app === 'outlook' && raw.itemKind) {
     return { hasSelection: true, extent: { kind: 'outlookItem', itemKind: raw.itemKind, subject: raw.subject ?? '' } }

@@ -146,6 +146,7 @@ namespace OutlookAiAddIn
             {
                 Outlook.Explorer active = Globals.ThisAddIn.Application.ActiveExplorer();
                 if (active != null && active.CurrentFolder != null) folderName = active.CurrentFolder.Name;
+                if (active != null && PostCalendarContext(active, selection)) return;
             }
             catch { }
 
@@ -198,6 +199,74 @@ namespace OutlookAiAddIn
                 folderName,
                 conversationTopic,
             }, signature);
+        }
+
+        // In a calendar view the context is the selected appointment, else the dates on screen and the visible
+        // calendars (issue #87; see TaskPaneHost.cs.md). Returns false when the Explorer is not in a calendar view.
+        private bool PostCalendarContext(Outlook.Explorer active, Outlook.Selection selection)
+        {
+            Outlook.CalendarView view = active.CurrentView as Outlook.CalendarView;
+            if (view == null) return false;
+
+            try
+            {
+                for (int i = 1; selection != null && i <= selection.Count; i++)
+                {
+                    Outlook.AppointmentItem appt = selection[i] as Outlook.AppointmentItem;
+                    if (appt == null) continue;
+                    PostSelection(new
+                    {
+                        kind = "selection-changed",
+                        app = "outlook",
+                        hasSelection = true,
+                        itemKind = "calendarEvent",
+                        entryId = appt.EntryID,
+                        subject = appt.Subject ?? "",
+                        location = appt.Location ?? "",
+                        start = appt.Start.ToString("yyyy-MM-dd HH:mm"),
+                        end = appt.End.ToString("yyyy-MM-dd HH:mm"),
+                        allDay = appt.AllDayEvent,
+                    }, "outlook:calendar-event:" + appt.EntryID);
+                    return true;
+                }
+
+                var days = new List<DateTime>();
+                var shown = view.DisplayedDates as System.Collections.IEnumerable;
+                if (shown != null) foreach (object d in shown) if (d is DateTime) days.Add((DateTime)d);
+                var span = CalendarContext.Span(days);
+
+                // The calendars ticked in the navigation pane; the folder itself when that cannot be read.
+                var names = new List<string>();
+                try
+                {
+                    Outlook.CalendarModule mod = active.NavigationPane.Modules.GetNavigationModule(Outlook.OlNavigationModuleType.olModuleCalendar) as Outlook.CalendarModule;
+                    if (mod != null)
+                        foreach (Outlook.NavigationGroup g in mod.NavigationGroups)
+                            foreach (Outlook.NavigationFolder nf in g.NavigationFolders)
+                                if (nf.IsSelected) names.Add(nf.DisplayName);
+                }
+                catch (Exception ex) { DebugLog.WriteException("calendar names", ex); }
+                if (names.Count == 0 && active.CurrentFolder != null) names.Add(active.CurrentFolder.Name);
+
+                string first = span.HasValue ? span.Value.First : "";
+                string last = span.HasValue ? span.Value.Last : "";
+                PostSelection(new
+                {
+                    kind = "selection-changed",
+                    app = "outlook",
+                    hasSelection = true,
+                    itemKind = "calendarView",
+                    viewMode = view.CalendarViewMode.ToString().Replace("olCalendarView", ""),
+                    firstDate = first,
+                    lastDate = last,
+                    calendars = names.ToArray(),
+                }, "outlook:calendar-view:" + first + ":" + last + ":" + string.Join("|", names));
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("PostCalendarContext", ex);
+            }
+            return true;
         }
     }
 }
