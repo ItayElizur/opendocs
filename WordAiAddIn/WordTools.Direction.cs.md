@@ -64,10 +64,10 @@ between "iPhone" and "הוא" sits at the wrong end of the English word, so the 
 the Latin group stays left to right. This is the rule `insert_content`'s XML uses; an earlier rule of its own for COM writes
 was replaced by it (PowerPoint rendered five mixed lines the same with both; digits and the neutrals around them inside Hebrew
 now get the mark too). `Range` has no `RtlRun`, hence the Selection, which is saved and
-restored. Main-text paragraphs only: selecting in a header or text box would switch the view. Not in table cells either:
-a cell's `Range.Text` ends with the two characters "\r\a" but its range counts the end-of-cell mark once, so the length check
-in `MarkRtlNeutrals` fails and nothing is marked (seen live: "iPhone הוא" in an `edit_table` cell keeps the space in the
-Latin run). Not fixed here.
+restored. Main-text paragraphs only: selecting in a header or text box would switch the view. Table cells are marked
+too: a cell's `Range.Text` ends with the two characters "\r\a" but its range counts the end-of-cell mark once, which made
+the length check in `MarkRtlNeutrals` fail and skip every cell (seen live: "iPhone הוא" in an `edit_table` cell kept the
+space in the Latin run); the check now drops one character of that mark.
 
 ## Inserts no longer go through here
 

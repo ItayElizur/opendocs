@@ -44,6 +44,8 @@ namespace WordAiAddIn
         {
             if (paragraph.StoryType != Word.WdStoryType.wdMainTextStory) return;
             string text = paragraph.Text;
+            // A table cell's text ends with "\r\a" (two characters) but its range counts the end-of-cell mark once.
+            if (text != null && text.EndsWith("\r\a")) text = text.Substring(0, text.Length - 1);
             if (text == null || text.Length != paragraph.End - paragraph.Start) return;
             List<TextSpan> spans = Bidi.RtlSpans(text);
             if (spans.Count == 0) return;

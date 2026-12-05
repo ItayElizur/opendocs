@@ -14,8 +14,7 @@ right-to-left runs come from `Bidi.RtlRunFlags` (see the `insert_content` row). 
 runs. The other writers (`edit_table` cells, content controls, footnotes/endnotes, headers/footers, SmartArt nodes) set the
 reading order with `Range.Text` and, in a right-to-left main-text paragraph, give the runs `Bidi.RtlSpans` picks a right-to-left
 run (`Selection.RtlRun`, selection restored), because left in the Latin run Word puts the space of "iPhone הוא" on the wrong
-side. That marking is not done in table cells (the cell's text is longer than its range because of the end-of-cell mark, so the
-length check skips it), headers, footers or notes.
+side. That marking is done in the main text and in table cells, not in headers, footers or notes.
 
 ## Top-level tools (22)
 
