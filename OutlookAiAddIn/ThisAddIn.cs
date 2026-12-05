@@ -22,6 +22,9 @@ namespace OutlookAiAddIn
             // carry no sender, so each handler is a closure over its explorer.
             public Outlook.ExplorerEvents_10_CloseEventHandler OnClose;
             public Outlook.ExplorerEvents_10_SelectionChangeEventHandler OnSelectionChange;
+            // Switching to or from a calendar changes the context without a selection change.
+            public Outlook.ExplorerEvents_10_ViewSwitchEventHandler OnViewSwitch;
+            public Outlook.ExplorerEvents_10_FolderSwitchEventHandler OnFolderSwitch;
         }
 
         // A pane inside one item window (a mail draft, an appointment or meeting), created on the first button press
@@ -181,7 +184,11 @@ namespace OutlookAiAddIn
                 {
                     try { RemovePane(key); } catch { }
                 };
+                entry.OnViewSwitch = () => entry.OnSelectionChange();
+                entry.OnFolderSwitch = () => entry.OnSelectionChange();
                 events.SelectionChange += entry.OnSelectionChange;
+                events.ViewSwitch += entry.OnViewSwitch;
+                events.FolderSwitch += entry.OnFolderSwitch;
                 events.Close += entry.OnClose;
 
                 _panes[key] = entry;
@@ -213,6 +220,8 @@ namespace OutlookAiAddIn
             {
                 var events = (Outlook.ExplorerEvents_10_Event)entry.Explorer;
                 if (entry.OnSelectionChange != null) events.SelectionChange -= entry.OnSelectionChange;
+                if (entry.OnViewSwitch != null) events.ViewSwitch -= entry.OnViewSwitch;
+                if (entry.OnFolderSwitch != null) events.FolderSwitch -= entry.OnFolderSwitch;
                 if (entry.OnClose != null) events.Close -= entry.OnClose;
             }
             catch { }

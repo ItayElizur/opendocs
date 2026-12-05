@@ -171,6 +171,10 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   // Outlook item window: the one draft or event the pane belongs to, before it has a subject.
   scopeThisDraft:       { en: 'This draft', he: 'הטיוטה הזו' },
   scopeThisEvent:       { en: 'This event', he: 'האירוע הזה' },
+  // Outlook calendar view: the selected appointment, else the dates on screen.
+  scopeSelectedEvent:   { en: 'Selected event', he: 'אירוע נבחר' },
+  scopeCalendar:        { en: 'Calendar', he: 'לוח שנה' },
+  scopeCalendars:       { en: 'calendars', he: 'לוחות שנה' },
   // Issue #82: the pill's "x" - work on the whole scope until the selection changes.
   dismissContext:       { en: 'Ignore this selection until it changes', he: 'התעלם מהבחירה עד שתשתנה' },
 }
@@ -191,6 +195,8 @@ export type SelectionExtent =
   | { kind: 'wordObject'; objectKind: 'table' | 'chart' | 'smartart'; objectIndex: number }
   | { kind: 'mailSelection'; count: number; subject: string }
   | { kind: 'outlookItem'; itemKind: 'mail' | 'appointment'; subject: string }
+  | { kind: 'calendarEvent'; subject: string }
+  | { kind: 'calendarView'; firstDate: string; lastDate: string; calendars: string[] }
 
 export interface SettingsSavePayload {
   provider: AiProviderId
@@ -978,6 +984,13 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         return extent.count === 1 ? extent.subject || t('scopeEmail') : `${extent.count} ${t('scopeEmails')}`
       case 'outlookItem':
         return extent.subject || t(extent.itemKind === 'mail' ? 'scopeThisDraft' : 'scopeThisEvent')
+      case 'calendarEvent':
+        return extent.subject || t('scopeSelectedEvent')
+      case 'calendarView': {
+        const dates = !extent.firstDate ? '' : extent.firstDate === extent.lastDate ? extent.firstDate : `${extent.firstDate} – ${extent.lastDate}`
+        const cals = extent.calendars.length > 1 ? `${extent.calendars.length} ${t('scopeCalendars')}` : extent.calendars[0] ?? ''
+        return [t('scopeCalendar'), dates, cals].filter(Boolean).join(' · ')
+      }
       default:
         return ''
     }
