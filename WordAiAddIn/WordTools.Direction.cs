@@ -20,7 +20,7 @@ namespace WordAiAddIn
                 // The text is already written, so a refused direction must not turn a successful edit into an error.
                 try
                 {
-                    switch (TextUtil.DetectDirection(paragraph.Range.Text))
+                    switch (Bidi.DetectDirection(paragraph.Range.Text))
                     {
                         case TextDirection.Rtl:
                             paragraph.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
@@ -45,7 +45,7 @@ namespace WordAiAddIn
             if (paragraph.StoryType != Word.WdStoryType.wdMainTextStory) return;
             string text = paragraph.Text;
             if (text == null || text.Length != paragraph.End - paragraph.Start) return;
-            List<int> offsets = TextUtil.RtlNeutralOffsets(text);
+            List<int> offsets = Bidi.RtlNeutralOffsets(text);
             if (offsets.Count == 0) return;
             Word.Document doc = paragraph.Document;
             Word.Selection selection = doc.ActiveWindow.Selection;
@@ -71,7 +71,7 @@ namespace WordAiAddIn
         {
             node.TextFrame2.TextRange.Text = text;
             dynamic paragraph = node.TextFrame2.TextRange.ParagraphFormat;
-            switch (TextUtil.DetectDirection(text))
+            switch (Bidi.DetectDirection(text))
             {
                 case TextDirection.Rtl:
                     paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft;

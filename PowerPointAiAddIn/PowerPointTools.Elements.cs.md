@@ -27,7 +27,7 @@ chat-ui.ts's dir="auto" fix, but PowerPoint's COM object model has
 no built-in "auto" direction - it has to be decided per write from
 the text's own first strong letter, per paragraph (#110: a script-majority
 count made a Hebrew sentence with many English words come out left-to-right).
-The detection (TextUtil.DetectDirection) lives in TextUtil since it's free of
+The detection (Bidi.DetectDirection) lives in TextUtil since it's free of
 COM types.
 
 Left-to-right text used to leave an earlier Hebrew write in place: a
@@ -113,5 +113,5 @@ Checked in real PowerPoint with exported slide images: in a right-to-left paragr
 the space between "iPhone" and "הוא" disappears (the words touch), a "(" before a Latin group lands on the wrong
 side and the final period jumps. Setting `LanguageID` to Hebrew on those characters fixes it, as typing with a Hebrew
 keyboard does; setting the complex-script font on them did nothing. Setting it on every neutral or on the whole
-paragraph scrambles "Q3 12%", so `TextUtil.RtlNeutralOffsets` (unit tested) picks only the characters that need it.
+paragraph scrambles "Q3 12%", so `Bidi.RtlNeutralOffsets` (unit tested) picks only the characters that need it.
 Word's equivalent is `RtlRun` (`WordTools.Direction.cs.md`).

@@ -114,7 +114,7 @@ namespace PowerPointAiAddIn
                         default: align = "aligned " + (int)pf.Alignment; break;
                     }
                     PowerPoint.Font f = p.Font;
-                    string name = MailHtml.FirstStrongIsRtl(p.Text ?? "") == true ? f.NameComplexScript : f.Name;
+                    string name = Bidi.FirstStrongIsRtl(p.Text ?? "") == true ? f.NameComplexScript : f.Name;
                     if (string.IsNullOrEmpty(name)) mixed = true; else direct.Add(name);
                     if (f.Size <= 0) mixed = true; else direct.Add(f.Size.ToString("0.##") + "pt");
                     foreach (var emphasis in new[] { new KeyValuePair<string, MsoTriState>("bold", f.Bold), new KeyValuePair<string, MsoTriState>("italic", f.Italic), new KeyValuePair<string, MsoTriState>("underline", f.Underline) })

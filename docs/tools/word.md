@@ -9,9 +9,9 @@ architecture.
 footnotes/endnotes, headers/footers, SmartArt nodes) sets it per paragraph from the written text: a paragraph whose first
 letter is Hebrew/Arabic becomes right-to-left, and so does one that starts with a Latin letter but has at least as many
 Hebrew letters as Latin ones ("iPhone הוא…"); other text with letters becomes left-to-right, and text with no letters
-changes nothing (`TextUtil.DetectDirection`, unit tested). Word mirrors a left/right alignment with the reading order and
+changes nothing (`Bidi.DetectDirection`, unit tested). Word mirrors a left/right alignment with the reading order and
 keeps a centered or justified one, so alignment is never written. In a right-to-left main-text paragraph the spaces and
-punctuation that need it (`TextUtil.RtlNeutralOffsets`, unit tested) also get a right-to-left run (`Selection.RtlRun`,
+punctuation that need it (`Bidi.RtlNeutralOffsets`, unit tested) also get a right-to-left run (`Selection.RtlRun`,
 selection restored), because left in the Latin run Word puts the space of "iPhone הוא" on the wrong side; headers, text
 boxes and notes keep the default run direction. Verified in real Word (hidden-window render of the page) through the
 add-in's own `ApplyAutoDirection`, loaded by reflection, not through the chat panel.

@@ -181,38 +181,4 @@ public class TextUtilTests
         // Every non-space character here is an "a"/"A" - 4 matches.
         Assert.Equal(4, TextUtil.CountOccurrences("Aa aA", "a", StringComparison.OrdinalIgnoreCase));
     }
-
-    // ---- DetectDirection ----
-
-    [Theory]
-    [InlineData("שלום עולם", TextDirection.Rtl)]
-    [InlineData("Hello world", TextDirection.Ltr)]
-    [InlineData("aב", TextDirection.Rtl)]                   // Latin first, tie goes to Hebrew
-    [InlineData("שלום world and more words", TextDirection.Rtl)]
-    [InlineData("123 - שלום", TextDirection.Rtl)]
-    [InlineData("(Q3) report ועוד", TextDirection.Ltr)]      // English sentence with a Hebrew word
-    [InlineData("iPhone הוא טלפון חדש", TextDirection.Rtl)]    // Hebrew sentence led by a name
-    [InlineData("Q3 סיכום מכירות: עלו ב-12%.", TextDirection.Rtl)]
-    [InlineData("123 - 456 !", TextDirection.Neutral)]
-    [InlineData("", TextDirection.Neutral)]
-    [InlineData(null, TextDirection.Neutral)]
-    public void DetectDirection_HebrewFirstOrHebrewMajority(string text, TextDirection expected)
-    {
-        Assert.Equal(expected, TextUtil.DetectDirection(text));
-    }
-
-    // ---- RtlNeutralOffsets ----
-
-    [Theory]
-    [InlineData("iPhone הוא טלפון", new[] { 6, 10 })]                          // spaces beside Hebrew
-    [InlineData("שלום (Q3 12%).", new[] { 4, 5, 12, 13 })]                     // not the space inside "Q3 12%"
-    [InlineData("שלום, John Smith (CEO) אמר", new[] { 4, 5, 22 })]             // not "(", not the ")" that Hebrew follows
-    [InlineData("(Q3 12%) ואז: 5", new[] { 0, 7, 8, 12, 13 })]            // "(" starts the paragraph, so its ")" is marked too
-    [InlineData("(Q3 12%) report", new int[0])]                                // no Hebrew: nothing
-    [InlineData("שלום", new int[0])]                                           // no neutrals
-    [InlineData("", new int[0])]
-    public void RtlNeutralOffsets_MarksTheNeutralsAHebrewKeyboardWould(string text, int[] expected)
-    {
-        Assert.Equal(expected, TextUtil.RtlNeutralOffsets(text).ToArray());
-    }
 }

@@ -175,7 +175,7 @@ namespace PowerPointAiAddIn
 
         // A COM text write never auto-flips direction/alignment for RTL text (typing
         // in the editor does) - decided per write from each paragraph's first strong
-        // letter (TextUtil.DetectDirection), so a mixed Hebrew/English text box gets each paragraph's own direction. See PowerPointTools.Elements.cs.md.
+        // letter (Bidi.DetectDirection), so a mixed Hebrew/English text box gets each paragraph's own direction. See PowerPointTools.Elements.cs.md.
         private static void ApplyAutoDirection(PowerPoint.TextRange range)
         {
             int count = range.Paragraphs().Count;
@@ -190,7 +190,7 @@ namespace PowerPointAiAddIn
         // PowerPoint, where this is the lever: a complex-script font alone did nothing). See PowerPointTools.Elements.cs.md.
         private static void MarkRtlNeutrals(PowerPoint.TextRange paragraph)
         {
-            List<int> offsets = TextUtil.RtlNeutralOffsets(paragraph.Text);
+            List<int> offsets = Bidi.RtlNeutralOffsets(paragraph.Text);
             for (int i = 0; i < offsets.Count; )
             {
                 int j = i;
@@ -202,7 +202,7 @@ namespace PowerPointAiAddIn
 
         private static void ApplyParagraphDirection(PowerPoint.TextRange range)
         {
-            switch (TextUtil.DetectDirection(range.Text))
+            switch (Bidi.DetectDirection(range.Text))
             {
                 case TextDirection.Rtl:
                     range.ParagraphFormat.TextDirection = PowerPoint.PpDirection.ppDirectionRightToLeft;
@@ -343,7 +343,7 @@ namespace PowerPointAiAddIn
                     Apply("fontName", () =>
                     {
                         range.Font.Name = fontName.GetString();
-                        if (MailHtml.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
+                        if (Bidi.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
                     });
                 if (input.TryGetProperty("underline", out var underline))
                     Apply("underline", () => range.Font.Underline = Tri(underline.ValueKind == JsonValueKind.True));

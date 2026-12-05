@@ -7,7 +7,7 @@ box) comes out left-to-right and left-aligned. Word's editor flips direction whi
 person types, but a COM write does not. Confirmed by hand with the mock server:
 Hebrew into a body paragraph, a table cell, a text box and a SmartArt node all
 stayed left-to-right. The direction is therefore decided per write from the
-paragraph's own text with `TextUtil.DetectDirection` (first strong letter, #110), the same detector
+paragraph's own text with `Bidi.DetectDirection` (first strong letter, #110), the same detector
 PowerPoint uses.
 
 ## Why only `ReadingOrder`, never `Alignment`
@@ -61,5 +61,5 @@ between "iPhone" and "הוא" sits at the wrong end of the English word, so the 
 `LanguageID`, `LanguageIDOther` or both to Hebrew on that space changed nothing. `Selection.RtlRun()` on it fixed it
 (typing with a Hebrew keyboard marks the space the same way). Applied to every space, though, it also reorders
 "(Q3 12%)", so only spaces and punctuation that touch a Hebrew letter are marked
-(`TextUtil.RtlNeutralOffsets`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
+(`Bidi.RtlNeutralOffsets`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
 restored. Main-text paragraphs only: selecting in a header or text box would switch the view.
