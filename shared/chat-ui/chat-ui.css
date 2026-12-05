@@ -590,7 +590,7 @@
      scope for the message about to be sent, not a standalone panel setting) */
   .ai-scope-hint {
     display: inline-flex; align-items: center; gap: 6px; margin: 12px 14px 0; padding: 3px 10px; border-radius: var(--radius-30);
-    background: var(--docs-brand-ghost); color: var(--color-brand-secondary); font-size: 12px; font-weight: 500; cursor: help;
+    background: var(--docs-brand-ghost); color: var(--color-brand-secondary); font-size: 12px; font-weight: 500;
     max-width: calc(100% - 28px);
   }
   .ai-scope-hint .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
