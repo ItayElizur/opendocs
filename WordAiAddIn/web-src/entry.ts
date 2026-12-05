@@ -13,7 +13,7 @@ startAddIn({
   toolDisplay: { ...WORD_TOOL_DISPLAY, ...SHARED_TOOL_DISPLAY },
   systemPrompt: SYSTEM_PROMPT,
   starters: STARTERS,
-  readOnlyTools: ['get_document_context', 'read_blocks', 'find_text', 'get_headings', 'read_object'],
+  readOnlyTools: ['get_document_context', 'read_blocks', 'find_text', 'get_headings', 'read_object', 'search_contacts'],
   commentOnlyExtraTools: ['add_comment'],
   useSelectionContext: true,
 })

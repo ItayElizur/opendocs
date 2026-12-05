@@ -11,7 +11,7 @@ namespace OfficeAi.Shared
     // search_contacts over EWS ResolveName, shared by every add-in: Outlook calls ResolveNamesAsync with the endpoint it
     // already knows; Word/Excel/PowerPoint call RunToolAsync, which finds the endpoint from the signed-in Windows user's
     // own address (AD) and Autodiscover. Windows Integrated Auth only, on-prem Exchange; no stored credentials. Not
-    // Interop.Outlook (its Contact/Folder/... names collide with EWS's). See OutlookEws.cs.md for the ResolveName rationale.
+    // Interop.Outlook (its Contact/Folder/... names collide with EWS's). See ExchangeContacts.cs.md.
     public static class ExchangeContacts
     {
         private const int TimeoutMs = 15000;
@@ -25,7 +25,7 @@ namespace OfficeAi.Shared
 
         private static Uri _cachedUrl; // per process; Outlook never sets it, it passes its own url
 
-        private static Ews.ExchangeService NewService(Uri url)
+        public static Ews.ExchangeService NewService(Uri url)
         {
             return new Ews.ExchangeService(Ews.ExchangeVersion.Exchange2010_SP2)
             {
@@ -43,46 +43,58 @@ namespace OfficeAi.Shared
         // The tool for apps with no mail account of their own. Never throws; failures come back as an error result.
         public static async Task<ToolResult> RunToolAsync(JsonElement input)
         {
-            const string tool = "search_contacts";
-            string query = input.ValueKind == JsonValueKind.Object && input.TryGetProperty("query", out JsonElement q) &&
-                           q.ValueKind == JsonValueKind.String ? q.GetString() : null;
-            if (string.IsNullOrWhiteSpace(query))
-                return new ToolResult { Output = "query is required.", IsError = true, Summary = tool };
-            int limit = 10;
-            if (input.TryGetProperty("limit", out JsonElement l) && l.ValueKind == JsonValueKind.Number && l.TryGetInt32(out int n))
-                limit = Math.Max(1, n);
-
             try
             {
-                Uri url = _cachedUrl ?? (_cachedUrl = await Task.Run(DiscoverUrl));
-                IReadOnlyList<ContactMatch> matches = await ResolveNamesAsync(url, query);
-                return new ToolResult { Output = ContactSearchFormat.Format(matches, query, limit), Summary = tool };
+                string query = ToolArgs.RequiredString(input, "query");
+                int limit = Math.Max(1, ToolArgs.OptionalInt(input, "limit", 10));
+                if (_cachedUrl == null)
+                {
+                    // The AD lookup is outside EWS's own timeout, so bound it here (off the VPN it can hang).
+                    string smtp = await WithTimeout(Task.Run((Func<string>)WindowsUserEmail));
+                    _cachedUrl = await DiscoverUrlAsync(smtp);
+                }
+                IReadOnlyList<ContactMatch> matches = await ResolveNamesAsync(_cachedUrl, query);
+                return new ToolResult { Output = ContactSearchFormat.Format(matches, query, limit), Summary = "search_contacts" };
             }
             catch (Exception ex)
             {
                 DebugLog.WriteException("search_contacts", ex);
-                return new ToolResult { Output = Explain(ex), IsError = true, Summary = tool };
+                return new ToolResult { Output = Explain(ex), IsError = true, Summary = "search_contacts" };
             }
         }
 
-        // Off the UI thread. UserPrincipal reads the user's own AD entry; off a domain it throws, which Explain reports.
-        private static Uri DiscoverUrl()
+        private static async Task<T> WithTimeout<T>(Task<T> task)
+        {
+            if (await Task.WhenAny(task, Task.Delay(TimeoutMs)) != task) throw new TimeoutException();
+            return await task;
+        }
+
+        // Reads the user's own AD entry; off a domain it throws, which Explain reports.
+        private static string WindowsUserEmail()
         {
             string smtp;
             using (UserPrincipal me = UserPrincipal.Current)
                 smtp = !string.IsNullOrEmpty(me.EmailAddress) ? me.EmailAddress : me.UserPrincipalName;
             if (string.IsNullOrEmpty(smtp) || !smtp.Contains("@"))
                 throw new InvalidOperationException("Could not find your email address from your Windows account (are you signed in to a domain?).");
+            return smtp;
+        }
 
-            var svc = new Ews.ExchangeService(Ews.ExchangeVersion.Exchange2010_SP2) { UseDefaultCredentials = true, Timeout = TimeoutMs };
-            svc.AutodiscoverUrl(smtp, u => u != null && u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
-            return svc.Url;
+        // Autodiscover for an address, off the UI thread. Outlook's fallback uses it too.
+        public static Task<Uri> DiscoverUrlAsync(string smtp)
+        {
+            return Task.Run(() =>
+            {
+                var svc = new Ews.ExchangeService(Ews.ExchangeVersion.Exchange2010_SP2) { UseDefaultCredentials = true, Timeout = TimeoutMs };
+                svc.AutodiscoverUrl(smtp, u => u != null && u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+                return svc.Url;
+            });
         }
 
         private static string Explain(Exception ex)
         {
             if (IsTimeout(ex)) return "The Exchange contact search timed out after 15s. Try again, or check your network / VPN connection.";
-            if (ex is InvalidOperationException) return ex.Message;
+            if (ex is InvalidOperationException || ex is ArgumentException) return ex.Message;
             if (ex is WebException web && web.Status == WebExceptionStatus.ProtocolError)
                 return "Windows authentication to Exchange failed (are you connected to the domain network / VPN?).";
             if (ex is Ews.ServiceRequestException || ex is Ews.ServiceValidationException)
@@ -90,11 +102,8 @@ namespace OfficeAi.Shared
             return "Contact search failed: " + ex.Message;
         }
 
-        // Queries Contacts and the Directory (GAL) separately and merges both,
-        // rather than the single-call ResolveNameSearchLocation.
-        // ContactsThenDirectory this used to use - that short-circuits the GAL
-        // ANR on any Contacts hit. See OutlookEws.cs.md for how this was
-        // confirmed. ContactSearchFormat.Format (the caller) already dedupes.
+        // Queries Contacts and the Directory (GAL) separately and merges both: ContactsThenDirectory
+        // short-circuits the GAL on any Contacts hit. See ExchangeContacts.cs.md.
         private static IReadOnlyList<ContactMatch> ResolveNames(Uri url, string query)
         {
             var results = new List<ContactMatch>();
@@ -166,11 +175,8 @@ namespace OfficeAi.Shared
             return null;
         }
 
-        // The directory's own display name - may be org-formatted (e.g.
-        // "Dept/Unit/Title") and look nothing like the person's actual name.
-        // Kept separate from FullNameFrom below so a caller can show both when
-        // they disagree. See OutlookEws.cs.md for the live incident that
-        // motivated splitting these.
+        // The directory's own display name - may be org-formatted and look nothing like the person's name;
+        // kept apart from FullNameFrom on purpose. See ExchangeContacts.cs.md.
         private static string DisplayNameFrom(Ews.NameResolution nr, string emailFallback)
         {
             Ews.Contact contact = nr.Contact;

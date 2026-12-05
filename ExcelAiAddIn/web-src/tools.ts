@@ -586,7 +586,7 @@ export const ALL_TOOLS = [
 
 export const READ_ONLY_TOOL_NAMES = [
   'get_workbook_context', 'read_range', 'read_cells',
-  'select_range', 'read_formats', 'read_sheet_features', 'find_cells', 'trace_precedents', 'trace_dependents',
+  'select_range', 'read_formats', 'read_sheet_features', 'find_cells', 'trace_precedents', 'trace_dependents', 'search_contacts',
 ]
 
 // FT-1 Task 5: settings-screen labels/descriptions, one entry per tool above -

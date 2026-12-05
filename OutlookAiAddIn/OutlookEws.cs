@@ -16,58 +16,15 @@ namespace OutlookAiAddIn
     // and for the fuller rationale behind this file's two operations.
     internal static class OutlookEws
     {
-        private const int TimeoutMs = 15000;
-
-        static OutlookEws()
-        {
-            // EWS over HTTPS to on-prem Exchange fails with "The underlying connection
-            // was closed: An unexpected error occurred on a send" when the process's
-            // default security protocol doesn't offer TLS 1.2 - the .NET Framework
-            // default and the EWS Managed API 2.2 (2014) vintage can both leave it off.
-            // OR it in without disturbing anything already enabled.
-            try
-            {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            }
-            catch { }
-        }
-
         // Resolved once per process. Written on the UI thread after the first
         // successful discovery (the agent loop runs tool calls sequentially, so
         // there is never a concurrent writer).
         internal static Uri CachedUrl { get; set; }
 
-        private static bool AllowHttpsRedirection(string redirectionUrl)
-        {
-            return redirectionUrl != null &&
-                   redirectionUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static Ews.ExchangeService NewService(Uri url)
-        {
-            var svc = new Ews.ExchangeService(Ews.ExchangeVersion.Exchange2010_SP2)
-            {
-                UseDefaultCredentials = true, // do NOT also set Credentials
-                Timeout = TimeoutMs,
-                Url = url,
-            };
-            return svc;
-        }
-
-        // Autodiscover fallback for when Account.AutoDiscoverXml was empty or
-        // unparseable. Runs the AD SCP lookup + HTTP off the UI thread.
+        // Autodiscover fallback for when Account.AutoDiscoverXml was empty or unparseable.
         public static Task<Uri> DiscoverUrlAsync(string smtp)
         {
-            return Task.Run(() =>
-            {
-                var svc = new Ews.ExchangeService(Ews.ExchangeVersion.Exchange2010_SP2)
-                {
-                    UseDefaultCredentials = true,
-                    Timeout = TimeoutMs,
-                };
-                svc.AutodiscoverUrl(smtp, AllowHttpsRedirection);
-                return svc.Url;
-            });
+            return ExchangeContacts.DiscoverUrlAsync(smtp);
         }
 
         public static Task<IReadOnlyList<ContactMatch>> ResolveNamesAsync(Uri url, string query)
@@ -93,7 +50,7 @@ namespace OutlookAiAddIn
 
         private static WorkWeekInfo? GetWorkingHours(Uri url, string smtp)
         {
-            Ews.ExchangeService svc = NewService(url);
+            Ews.ExchangeService svc = ExchangeContacts.NewService(url);
             var window = new Ews.TimeWindow(DateTime.Today, DateTime.Today.AddDays(7));
             Ews.GetUserAvailabilityResults results;
             try
@@ -155,7 +112,7 @@ namespace OutlookAiAddIn
 
         private static IReadOnlyList<SharedCalendarEventRow> GetSharedCalendarEvents(Uri url, string mailboxSmtp, DateTime start, DateTime end, int limit)
         {
-            Ews.ExchangeService svc = NewService(url);
+            Ews.ExchangeService svc = ExchangeContacts.NewService(url);
             var folderId = new Ews.FolderId(Ews.WellKnownFolderName.Calendar, new Ews.Mailbox(mailboxSmtp));
             var view = new Ews.CalendarView(start, end, Math.Max(1, limit));
             view.PropertySet = new Ews.PropertySet(
@@ -283,18 +240,9 @@ namespace OutlookAiAddIn
             }
         }
 
-        // Timeouts surface inconsistently across EWS Managed API paths - as a
-        // bare TimeoutException, or a WebException(Timeout), or either wrapped in
-        // a ServiceRequestException. Walk the whole inner chain.
         public static bool IsTimeout(Exception ex)
         {
-            for (Exception e = ex; e != null; e = e.InnerException)
-            {
-                if (e is TimeoutException) return true;
-                var web = e as WebException;
-                if (web != null && web.Status == WebExceptionStatus.Timeout) return true;
-            }
-            return false;
+            return ExchangeContacts.IsTimeout(ex);
         }
     }
 }

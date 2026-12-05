@@ -28,6 +28,8 @@ namespace ExcelAiAddIn
         private static readonly HashSet<string> AlwaysAllowedTools = new HashSet<string>
         {
             "get_workbook_context", "read_range", "read_cells", "select_range", "read_formats", "read_sheet_features", "find_cells", "trace_precedents", "trace_dependents",
+            // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
+            "search_contacts",
         };
 
         // Shape names: OfficeAi.Shared.ShapeTypes; mirrors tools.ts's shapeType enum (PP-16) - edit both together.

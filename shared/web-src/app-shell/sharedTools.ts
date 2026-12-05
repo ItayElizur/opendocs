@@ -1,7 +1,8 @@
 // Tools defined once and added to the Word, Excel and PowerPoint entry.ts files as `...SHARED_TOOLS` /
 // `...SHARED_TOOL_DISPLAY`. A new shared tool is one more entry in each of the two exports below; the apps do not change.
-// Shared tools are not added to any app's readOnlyTools / commentOnlyExtraTools: unless a tool is read-only it is
-// advertised from Track Changes up, which is what `save` needs.
+// Shared tools are not added to any app's readOnlyTools / commentOnlyExtraTools unless they are read-only: `save` is
+// advertised from Track Changes up; `search_contacts` is read-only, so each app lists it in its read-only tools
+// (and in its C# AlwaysAllowedTools, which TierListsAgreeTests checks).
 
 const SAVE_TOOL = {
   name: 'save',
