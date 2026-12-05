@@ -19,6 +19,12 @@ namespace OutlookAiAddIn
             return body + Signature;
         }
 
+        // New message: model text, then the user's default new-message signature, then the OpenDocs line (last, #98).
+        private static string NewMailHtml(string body, bool reply)
+        {
+            return MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(reply), MailHtml.ToHtml(BodyInsert.SignatureText));
+        }
+
         private static string PrependHtml(string body, string existingHtml)
         {
             return MailHtml.ToHtml(SeedSignature(body)) + "<br>" + (existingHtml ?? "");
@@ -173,7 +179,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                m.HTMLBody = MailHtml.ToHtml(SeedSignature(body));
+                m.HTMLBody = NewMailHtml(body, false);
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
@@ -250,7 +256,7 @@ namespace OutlookAiAddIn
                     mfwd.Close(Outlook.OlInspectorClose.olDiscard);
                     return new ToolResult { Output = "Not sent - couldn't resolve: " + string.Join(", ", unresolved) + ".", IsError = true, Summary = tool };
                 }
-                try { mfwd.Body = SeedSignature(body) + "\n\n" + mfwd.Body; }
+                try { mfwd.Body = MailSignature.CombineText(body, UserSignatureText(true), BodyInsert.SignatureText) + "\n\n" + mfwd.Body; }
                 catch (Exception ex) { DebugLog.WriteException("ComposeEmail meeting forward body", ex); }
                 ToolResult fr = FinishCompose(mbxKey, tool, send, "forward", to, origSubject, () => mfwd.Display(false), () => mfwd.Send());
                 if (!send) fr.Output += FormatUnresolvedAttendeesNote(unresolved);
@@ -310,7 +316,8 @@ namespace OutlookAiAddIn
             m.To = string.Join("; ", addresses);
             m.Subject = "RE: " + subject;
             string when = ""; try { when = Iso(appt.Start) + " - " + Iso(appt.End); } catch { }
-            m.HTMLBody = MailHtml.ToHtml(SeedSignature(body) + "\n\n-----Original meeting-----\nSubject: " + subject + "\nWhen: " + when +
+            m.HTMLBody = MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(true), MailHtml.ToHtml(BodyInsert.SignatureText)) + "<br>" +
+                     MailHtml.ToHtml("-----Original meeting-----\nSubject: " + subject + "\nWhen: " + when +
                      "\nWhere: " + (appt.Location ?? "") + "\nOrganizer: " + (appt.Organizer ?? ""));
             if (send && !m.Recipients.ResolveAll())
             {
@@ -377,7 +384,7 @@ namespace OutlookAiAddIn
             Outlook.AppointmentItem a = (Outlook.AppointmentItem)App.CreateItem(Outlook.OlItemType.olAppointmentItem);
             a.Subject = Str(input, "subject", "");
             a.Location = Str(input, "location", "");
-            a.Body = SeedSignature(Str(input, "body", ""));
+            a.Body = MailSignature.CombineText(Str(input, "body", ""), UserSignatureText(false), BodyInsert.SignatureText);
             if (start.HasValue) a.Start = start.Value;
             if (end.HasValue) a.End = end.Value;
 
