@@ -463,6 +463,16 @@ describe('mountChatUI', () => {
     expect(label.textContent).toBe('Selection: "Q4..."')
   })
 
+  it('the pill x is not shown on the Outlook draft or event window pill, but is on a mail selection', () => {
+    const { root, handle } = setup()
+    const x = root.querySelector<HTMLButtonElement>('#scopeHintX')!
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'mail', subject: 'Draft subject' } })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Draft subject')
+    expect(x.hidden).toBe(true) // the item the pane belongs to, not a selection: nothing would bring the context back
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'mailSelection', count: 1, subject: 'Selected mail' } })
+    expect(x.hidden).toBe(false)
+  })
+
   it('the pill x has a Hebrew label', () => {
     const { root, handle } = setup()
     handle.setLang('he')

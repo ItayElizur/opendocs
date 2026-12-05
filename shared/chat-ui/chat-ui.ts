@@ -985,7 +985,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
   function refreshScopeHint(): void {
     const shown = !!lastSelection && lastSelection.hasSelection && !selectionDismissed
-    scopeHintX.hidden = !shown
+    // The pill of an Outlook draft or event window ("This draft", the subject) is the item the pane belongs to, not a
+    // selection: nothing there changes, so nothing would bring the context back after an "x".
+    scopeHintX.hidden = !shown || lastSelection?.extent?.kind === 'outlookItem'
     if (shown && lastSelection) {
       if (lastSelection.extent) {
         scopeHintLabel.textContent = buildExtentLabel(lastSelection.extent)
