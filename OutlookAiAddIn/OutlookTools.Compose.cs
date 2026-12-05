@@ -20,14 +20,43 @@ namespace OutlookAiAddIn
         }
 
         // New message: model text, then the user's default new-message signature, then the OpenDocs line (last, #98).
-        private static string NewMailHtml(string body, bool reply)
+        private static string NewMailHtml(string body)
         {
-            return MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(reply), MailHtml.ToHtml(BodyInsert.SignatureText));
+            return MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(false), MailHtml.ToHtml(BodyInsert.SignatureText));
         }
 
+        // Reply or forward of a mail: the model's text goes on top. Outlook has already put its own signature into the body
+        // (above the quoted original), and the OpenDocs line goes right after it, last (#98); with no such signature the line
+        // follows the model text.
         private static string PrependHtml(string body, string existingHtml)
         {
-            return MailHtml.ToHtml(SeedSignature(body)) + "<br>" + (existingHtml ?? "");
+            string existing = existingHtml ?? "";
+            string placed = MailSignature.InsertBeforeQuote(existing, MailHtml.ToHtml(BodyInsert.SignatureText));
+            if (placed != null) return MailHtml.ToHtml(body) + "<br>" + placed;
+            return MailHtml.ToHtml(SeedSignature(body)) + "<br>" + existing;
+        }
+
+        // Sets the body of a message the add-in composes. A signature picture given as a file path becomes an embedded (cid)
+        // attachment, so the recipient gets the picture and not a link to a file on this computer, and Outlook shows it inline.
+        private static void SetHtmlBody(Outlook.MailItem m, string html)
+        {
+            var images = new List<KeyValuePair<string, string>>();
+            string rewritten = MailSignature.EmbedImages(html, images);
+            try
+            {
+                foreach (KeyValuePair<string, string> image in images)
+                {
+                    Outlook.Attachment att = m.Attachments.Add(image.Value, Outlook.OlAttachmentType.olByValue, Type.Missing, Type.Missing);
+                    att.PropertyAccessor.SetProperty("http://schemas.microsoft.com/mapi/proptag/0x3712001F", image.Key); // PR_ATTACH_CONTENT_ID
+                    att.PropertyAccessor.SetProperty("http://schemas.microsoft.com/mapi/proptag/0x7FFE000B", true);       // PR_ATTACHMENT_HIDDEN: inline, not in the list
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("SetHtmlBody images", ex);
+                rewritten = html; // the picture stays a link, as it was
+            }
+            m.HTMLBody = rewritten;
         }
 
         private static readonly Dictionary<string, Outlook.OlRecurrenceType> RecurrenceTypeMap = new Dictionary<string, Outlook.OlRecurrenceType>
@@ -179,7 +208,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                m.HTMLBody = NewMailHtml(body, false);
+                SetHtmlBody(m, NewMailHtml(body));
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
@@ -316,9 +345,9 @@ namespace OutlookAiAddIn
             m.To = string.Join("; ", addresses);
             m.Subject = "RE: " + subject;
             string when = ""; try { when = Iso(appt.Start) + " - " + Iso(appt.End); } catch { }
-            m.HTMLBody = MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(true), MailHtml.ToHtml(BodyInsert.SignatureText)) + "<br>" +
+            SetHtmlBody(m, MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(true), MailHtml.ToHtml(BodyInsert.SignatureText)) + "<br>" +
                      MailHtml.ToHtml("-----Original meeting-----\nSubject: " + subject + "\nWhen: " + when +
-                     "\nWhere: " + (appt.Location ?? "") + "\nOrganizer: " + (appt.Organizer ?? ""));
+                     "\nWhere: " + (appt.Location ?? "") + "\nOrganizer: " + (appt.Organizer ?? "")));
             if (send && !m.Recipients.ResolveAll())
             {
                 m.Close(Outlook.OlInspectorClose.olDiscard);
