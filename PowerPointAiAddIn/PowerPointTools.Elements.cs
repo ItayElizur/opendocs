@@ -174,17 +174,36 @@ namespace PowerPointAiAddIn
         }
 
         // A COM text write never auto-flips direction/alignment for RTL text (typing
-        // in the editor does) - decided per write from the text's own script
-        // mix via TextUtil.DetectDirection. See PowerPointTools.Elements.cs.md.
-        private static void ApplyAutoDirection(PowerPoint.TextRange range, string text)
+        // in the editor does) - decided per write from each paragraph's first strong
+        // letter (Bidi.DetectDirection), so a mixed Hebrew/English text box gets each paragraph's own direction. See PowerPointTools.Elements.cs.md.
+        private static void ApplyAutoDirection(PowerPoint.TextRange range)
         {
-            switch (TextUtil.DetectDirection(text))
+            int count = range.Paragraphs().Count;
+            for (int i = 1; i <= count; i++)
+            {
+                ApplyParagraphDirection(range.Paragraphs(i, 1));
+            }
+        }
+
+        // Spaces and punctuation of a Hebrew paragraph get the Hebrew language, as typing with a Hebrew keyboard gives
+        // them; left Latin, "iPhone הוא" loses its space and brackets and the final period jump (checked in real
+        // PowerPoint, where this is the lever: a complex-script font alone did nothing). See PowerPointTools.Elements.cs.md.
+        private static void MarkRtlNeutrals(PowerPoint.TextRange paragraph)
+        {
+            foreach (TextSpan span in Bidi.RtlSpans(paragraph.Text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDHebrew;
+        }
+
+        private static void ApplyParagraphDirection(PowerPoint.TextRange range)
+        {
+            switch (Bidi.DetectDirection(range.Text))
             {
                 case TextDirection.Rtl:
                     range.ParagraphFormat.TextDirection = PowerPoint.PpDirection.ppDirectionRightToLeft;
                     // Only the default left alignment is the leftover to flip; centered or justified is deliberate.
                     if (range.ParagraphFormat.Alignment == PowerPoint.PpParagraphAlignment.ppAlignLeft)
                         range.ParagraphFormat.Alignment = PowerPoint.PpParagraphAlignment.ppAlignRight;
+                    MarkRtlNeutrals(range);
                     break;
                 case TextDirection.Ltr:
                     // Undo an earlier Hebrew write, but never touch text that is already left-to-right, and keep a
@@ -318,7 +337,7 @@ namespace PowerPointAiAddIn
                     Apply("fontName", () =>
                     {
                         range.Font.Name = fontName.GetString();
-                        if (MailHtml.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
+                        if (Bidi.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
                     });
                 if (input.TryGetProperty("underline", out var underline))
                     Apply("underline", () => range.Font.Underline = Tri(underline.ValueKind == JsonValueKind.True));

@@ -483,8 +483,7 @@ namespace WordAiAddIn
                     if (name != null) shape.Name = name;
                     if (text != null)
                     {
-                        shape.TextFrame.TextRange.Text = text;
-                        ApplyAutoDirection((Word.Range)shape.TextFrame.TextRange);
+                        SetTextFrameText((Word.Range)shape.TextFrame.TextRange, text);
                     }
                     // AddTextbox positions are relative to the anchor paragraph; x/y are documented as points from the page corner.
                     shape.RelativeHorizontalPosition = 1; // wdRelativeHorizontalPositionPage
@@ -531,10 +530,9 @@ namespace WordAiAddIn
             {
                 try
                 {
-                    info.Shape.TextFrame.TextRange.Text = text;
+                    SetTextFrameText((Word.Range)info.Shape.TextFrame.TextRange, text);
                 }
                 catch (Exception ex) { throw new ArgumentException("edit_textbox: shape " + target + " (" + info.TypeName + ") has no editable text frame: " + ex.Message); }
-                ApplyAutoDirection((Word.Range)info.Shape.TextFrame.TextRange);
             }
             if (x.HasValue) { info.Shape.RelativeHorizontalPosition = 1; info.Shape.Left = x.Value; } // points from the page corner
             if (y.HasValue) { info.Shape.RelativeVerticalPosition = 1; info.Shape.Top = y.Value; }

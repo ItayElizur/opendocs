@@ -40,10 +40,6 @@ export const WORD_TOOL_DISPLAY = {
     label: { en: 'Insert image', he: 'הוספת תמונה' },
     description: { en: 'Inserts an image from a local file into the document.', he: 'מוסיף תמונה מקובץ מקומי אל המסמך.' },
   },
-  add_table: {
-    label: { en: 'Insert table', he: 'הוספת טבלה' },
-    description: { en: 'Adds a new table, optionally pre-filled with text.', he: 'מוסיף טבלה חדשה, ניתן למלא מראש בטקסט.' },
-  },
   edit_table: {
     label: { en: 'Edit table', he: 'עריכת טבלה' },
     description: { en: 'Edits an existing table\'s cells, rows/columns, or style.', he: 'עורך את התאים, השורות/העמודות או העיצוב של טבלה קיימת.' },

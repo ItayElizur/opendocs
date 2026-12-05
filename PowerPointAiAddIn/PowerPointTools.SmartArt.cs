@@ -148,7 +148,7 @@ namespace PowerPointAiAddIn
             text = TextUtil.NormalizeParagraphBreaks(text);
             node.TextFrame2.TextRange.Text = text;
             dynamic paragraph = node.TextFrame2.TextRange.ParagraphFormat;
-            switch (TextUtil.DetectDirection(text))
+            switch (Bidi.DetectDirection(text))
             {
                 case TextDirection.Rtl:
                     paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft;

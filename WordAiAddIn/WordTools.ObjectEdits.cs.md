@@ -9,7 +9,7 @@ text; a TOC has heading levels; a text box has geometry. One generic tool would 
 `oneOf` that the model re-reads on every call, plus a big dispatcher in C#, for a small saving.
 So each family gets one tool with a small `action` enum over params that every action shares:
 `edit_content_control`, `edit_header_footer`, `edit_note`, `edit_toc`, `edit_textbox`. The existing
-`add_table`/`edit_table`, `add_smartart`/`edit_smartart`, `edit_chart` and `add_image` are left alone
+`edit_table`, `add_smartart`/`edit_smartart`, `edit_chart` and `add_image` are left alone
 for the same reason.
 
 All five are mutating, so they are advertised from Track Changes up with no tier-list entry (they are

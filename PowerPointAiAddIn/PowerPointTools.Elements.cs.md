@@ -25,8 +25,10 @@ object model behaves the same, checked by hand) - every write here
 always came out left-to-right/left-aligned, even for Hebrew. Same bidi mismatch class as
 chat-ui.ts's dir="auto" fix, but PowerPoint's COM object model has
 no built-in "auto" direction - it has to be decided per write from
-the text's own script mix. The detection (TextUtil.DetectDirection)
-lives in TextUtil since it's free of COM types.
+the text's own first strong letter, per paragraph (#110: a script-majority
+count made a Hebrew sentence with many English words come out left-to-right).
+The detection (Bidi.DetectDirection) lives in TextUtil since it's free of
+COM types.
 
 Left-to-right text used to leave an earlier Hebrew write in place: a
 Hebrew text box overwritten with English stayed right-to-left and
@@ -104,3 +106,12 @@ auto-renames) - two shapes end up identically named, confusing
 read_slide output. Dedupe it the same way an explicit
 name would be, using the duplicate's own (source-inherited) name
 as the "desired" one.
+
+## Spaces and punctuation of a Hebrew paragraph (`MarkRtlNeutrals`, #110)
+
+Checked in real PowerPoint with exported slide images: in a right-to-left paragraph written through `TextRange.Text`
+the space between "iPhone" and "הוא" disappears (the words touch), a "(" before a Latin group lands on the wrong
+side and the final period jumps. Setting `LanguageID` to Hebrew on those characters fixes it, as typing with a Hebrew
+keyboard does; setting the complex-script font on them did nothing. Setting it on every neutral or on the whole
+paragraph scrambles "Q3 12%", so `Bidi.RtlSpans` (unit tested; one call per stretch, the characters `Bidi.RtlRunFlags` makes right-to-left runs, the Latin group left out) picks only the characters that need it. Rendered again after the rule changed from a neutral-by-neutral one to `RtlRunFlags`: five mixed Hebrew/English lines looked the same.
+Word's equivalent is `RtlRun` (`WordTools.Direction.cs.md`).

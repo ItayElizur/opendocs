@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using OfficeAi.Shared;
 using Word = Microsoft.Office.Interop.Word;
@@ -19,10 +20,11 @@ namespace WordAiAddIn
                 // The text is already written, so a refused direction must not turn a successful edit into an error.
                 try
                 {
-                    switch (TextUtil.DetectDirection(paragraph.Range.Text))
+                    switch (Bidi.DetectDirection(paragraph.Range.Text))
                     {
                         case TextDirection.Rtl:
                             paragraph.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
+                            MarkRtlNeutrals(paragraph.Range);
                             break;
                         case TextDirection.Ltr:
                             paragraph.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
@@ -33,6 +35,34 @@ namespace WordAiAddIn
             }
         }
 
+        // Spaces and punctuation next to Hebrew get a right-to-left run, as typing in Hebrew gives them; left in the
+        // Latin run, Word puts the space of "iPhone הוא" on the wrong side. Only Selection has RtlRun, so the user's
+        // selection is restored afterwards. See WordTools.Direction.cs.md.
+        // shortcut: main text only (Select on another story would switch the view) and plain-text paragraphs (offsets
+        // must match Range positions); headers, text boxes and footnotes keep the default run direction until needed.
+        private static void MarkRtlNeutrals(Word.Range paragraph)
+        {
+            if (paragraph.StoryType != Word.WdStoryType.wdMainTextStory) return;
+            string text = paragraph.Text;
+            // A table cell's text ends with "\r\a" (two characters) but its range counts the end-of-cell mark once.
+            if (text != null && text.EndsWith("\r\a")) text = text.Substring(0, text.Length - 1);
+            if (text == null || text.Length != paragraph.End - paragraph.Start) return;
+            List<TextSpan> spans = Bidi.RtlSpans(text);
+            if (spans.Count == 0) return;
+            Word.Document doc = paragraph.Document;
+            Word.Selection selection = doc.ActiveWindow.Selection;
+            int selStart = selection.Start, selEnd = selection.End;
+            try
+            {
+                foreach (TextSpan span in spans)
+                {
+                    doc.Range(paragraph.Start + span.Start, paragraph.Start + span.Start + span.Length).Select();
+                    selection.RtlRun();
+                }
+            }
+            finally { doc.Range(selStart, selEnd).Select(); }
+        }
+
         // SmartArt node text is TextFrame2, which ApplyAutoDirection (Word.Range) cannot take. Sets only the paragraph
         // direction, not alignment: the layout owns alignment. Left-to-right text only resets a node that is currently
         // right-to-left.
@@ -40,7 +70,7 @@ namespace WordAiAddIn
         {
             node.TextFrame2.TextRange.Text = text;
             dynamic paragraph = node.TextFrame2.TextRange.ParagraphFormat;
-            switch (TextUtil.DetectDirection(text))
+            switch (Bidi.DetectDirection(text))
             {
                 case TextDirection.Rtl:
                     paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft;

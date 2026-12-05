@@ -19,28 +19,11 @@ namespace OfficeAi.Shared
 
         private static string Enc(string text) => WebUtility.HtmlEncode(text);
 
-        private static bool IsRtlChar(char c) =>
-            (c >= '֐' && c <= 'ࣿ') || (c >= 'יִ' && c <= '﷿') || (c >= 'ﹰ' && c <= '﻿');
-
-        /// <summary>First strong character decides: Hebrew/Arabic (incl. presentation forms) = true, any other letter =
-        /// false, null if there is none (digits, punctuation, spaces are skipped).</summary>
-        public static bool? FirstStrongIsRtl(string text)
+        // Same rule as Word and PowerPoint (Bidi.DetectDirection); null when the text has no letters.
+        private static bool? DirOf(string text)
         {
-            if (text == null) return null;
-            foreach (char c in text)
-            {
-                if (IsRtlChar(c)) return true;
-                if (char.IsLetter(c)) return false;
-            }
-            return null;
-        }
-
-        /// <summary>True if any character is Hebrew or Arabic, wherever it sits in the text.</summary>
-        public static bool ContainsRtl(string text)
-        {
-            if (text == null) return false;
-            foreach (char c in text) if (IsRtlChar(c)) return true;
-            return false;
+            TextDirection d = Bidi.DetectDirection(text);
+            return d == TextDirection.Neutral ? (bool?)null : d == TextDirection.Rtl;
         }
 
         public static string ToHtml(string body)
@@ -54,7 +37,7 @@ namespace OfficeAi.Shared
             bool lastRtl = false;
             var pText = new StringBuilder();   // raw text of the open paragraph, to pick its direction
             var pHtml = new StringBuilder();
-            Func<string, string> dirOf = t => { lastRtl = FirstStrongIsRtl(t) ?? lastRtl; return lastRtl ? " dir=\"rtl\"" : " dir=\"ltr\""; };
+            Func<string, string> dirOf = t => { lastRtl = DirOf(t) ?? lastRtl; return lastRtl ? " dir=\"rtl\"" : " dir=\"ltr\""; };
 
             Action closeLi = () => { if (liOpen) { sb.Append("</li>"); liOpen = false; } };
             Action closePara = () =>
