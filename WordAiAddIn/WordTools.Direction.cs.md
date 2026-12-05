@@ -53,3 +53,13 @@ the catch is a guard that was never seen to fire.
 
 Rendering of the result in a live document was not looked at by eye, and the add-in
 build and every call site were not exercised against running Word.
+
+## Spaces and punctuation next to Hebrew (`MarkRtlNeutrals`, #110)
+
+Checked in a real Word with a rendered page: in a right-to-left paragraph written through `Range.Text`, the space
+between "iPhone" and "הוא" sits at the wrong end of the English word, so the two words touch. Setting
+`LanguageID`, `LanguageIDOther` or both to Hebrew on that space changed nothing. `Selection.RtlRun()` on it fixed it
+(typing with a Hebrew keyboard marks the space the same way). Applied to every space, though, it also reorders
+"(Q3 12%)", so only spaces and punctuation that touch a Hebrew letter are marked
+(`TextUtil.RtlNeutralOffsets`, unit tested). `Range` has no `RtlRun`, hence the Selection, which is saved and
+restored. Main-text paragraphs only: selecting in a header or text box would switch the view.

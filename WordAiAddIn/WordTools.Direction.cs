@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using OfficeAi.Shared;
 using Word = Microsoft.Office.Interop.Word;
@@ -23,6 +24,7 @@ namespace WordAiAddIn
                     {
                         case TextDirection.Rtl:
                             paragraph.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
+                            MarkRtlNeutrals(paragraph.Range);
                             break;
                         case TextDirection.Ltr:
                             paragraph.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
@@ -31,6 +33,35 @@ namespace WordAiAddIn
                 }
                 catch (COMException) { }
             }
+        }
+
+        // Spaces and punctuation next to Hebrew get a right-to-left run, as typing in Hebrew gives them; left in the
+        // Latin run, Word puts the space of "iPhone הוא" on the wrong side. Only Selection has RtlRun, so the user's
+        // selection is restored afterwards. See WordTools.Direction.cs.md.
+        // shortcut: main text only (Select on another story would switch the view) and plain-text paragraphs (offsets
+        // must match Range positions); headers, text boxes and footnotes keep the default run direction until needed.
+        private static void MarkRtlNeutrals(Word.Range paragraph)
+        {
+            if (paragraph.StoryType != Word.WdStoryType.wdMainTextStory) return;
+            string text = paragraph.Text;
+            if (text == null || text.Length != paragraph.End - paragraph.Start) return;
+            List<int> offsets = TextUtil.RtlNeutralOffsets(text);
+            if (offsets.Count == 0) return;
+            Word.Document doc = paragraph.Document;
+            Word.Selection selection = doc.ActiveWindow.Selection;
+            int selStart = selection.Start, selEnd = selection.End;
+            try
+            {
+                for (int i = 0; i < offsets.Count; )
+                {
+                    int j = i;
+                    while (j + 1 < offsets.Count && offsets[j + 1] == offsets[j] + 1) j++;
+                    doc.Range(paragraph.Start + offsets[i], paragraph.Start + offsets[j] + 1).Select();
+                    selection.RtlRun();
+                    i = j + 1;
+                }
+            }
+            finally { doc.Range(selStart, selEnd).Select(); }
         }
 
         // SmartArt node text is TextFrame2, which ApplyAutoDirection (Word.Range) cannot take. Sets only the paragraph

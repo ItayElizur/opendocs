@@ -19,7 +19,7 @@ namespace OfficeAi.Shared
 
         private static string Enc(string text) => WebUtility.HtmlEncode(text);
 
-        private static bool IsRtlChar(char c) =>
+        public static bool IsRtlChar(char c) =>
             (c >= '֐' && c <= 'ࣿ') || (c >= 'יִ' && c <= '﷿') || (c >= 'ﹰ' && c <= '﻿');
 
         /// <summary>First strong character decides: Hebrew/Arabic (incl. presentation forms) = true, any other letter =

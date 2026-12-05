@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Xunit;
 using OfficeAi.Shared;
@@ -186,15 +187,31 @@ public class TextUtilTests
     [Theory]
     [InlineData("שלום עולם", TextDirection.Rtl)]
     [InlineData("Hello world", TextDirection.Ltr)]
-    [InlineData("aב", TextDirection.Ltr)]
+    [InlineData("aב", TextDirection.Rtl)]                   // Latin first, tie goes to Hebrew
     [InlineData("שלום world and more words", TextDirection.Rtl)]
     [InlineData("123 - שלום", TextDirection.Rtl)]
-    [InlineData("(Q3) report ועוד", TextDirection.Ltr)]
+    [InlineData("(Q3) report ועוד", TextDirection.Ltr)]      // English sentence with a Hebrew word
+    [InlineData("iPhone הוא טלפון חדש", TextDirection.Rtl)]    // Hebrew sentence led by a name
+    [InlineData("Q3 סיכום מכירות: עלו ב-12%.", TextDirection.Rtl)]
     [InlineData("123 - 456 !", TextDirection.Neutral)]
     [InlineData("", TextDirection.Neutral)]
     [InlineData(null, TextDirection.Neutral)]
-    public void DetectDirection_FirstStrongLetterDecides(string text, TextDirection expected)
+    public void DetectDirection_HebrewFirstOrHebrewMajority(string text, TextDirection expected)
     {
         Assert.Equal(expected, TextUtil.DetectDirection(text));
+    }
+
+    // ---- RtlNeutralOffsets ----
+
+    [Theory]
+    [InlineData("iPhone הוא טלפון", new[] { 6, 10 })]          // spaces beside Hebrew
+    [InlineData("שלום (Q3 12%).", new[] { 4 })]                // only the space after Hebrew; "(", "Q3 12%)." untouched
+    [InlineData("אחרי מספר.", new[] { 4, 9 })]                 // space and final period both touch Hebrew
+    [InlineData("(Q3 12%) report", new int[0])]                // all Latin: nothing
+    [InlineData("שלום", new int[0])]                           // no neutrals
+    [InlineData("", new int[0])]
+    public void RtlNeutralOffsets_OnlySpacesAndPunctuationNextToHebrew(string text, int[] expected)
+    {
+        Assert.Equal(expected, TextUtil.RtlNeutralOffsets(text).ToArray());
     }
 }

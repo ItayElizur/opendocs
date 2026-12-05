@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Text;
 
@@ -99,14 +100,42 @@ namespace OfficeAi.Shared
             return count;
         }
 
-        // A COM text write (PowerPoint or Word) never auto-flips paragraph
-        // direction the way typing does - direction has to be decided per write.
-        // First strong letter decides (the Unicode paragraph rule, same as Outlook's MailHtml): a Hebrew sentence with
-        // many English words stays RTL, an English one with a Hebrew word stays LTR. Neutral = no letters at all.
+        // Offsets of spaces and punctuation that touch a Hebrew/Arabic letter. A COM write leaves them in the
+        // surrounding (Latin) run, so inside a right-to-left paragraph Word lays "iPhone הוא" out with the space on
+        // the wrong side; typing with a Hebrew keyboard makes exactly these characters right-to-left. Digits, letters
+        // and control characters are never returned, and neutrals between Latin text ("(Q3 12%)") are left alone.
+        public static List<int> RtlNeutralOffsets(string text)
+        {
+            var offsets = new List<int>();
+            if (string.IsNullOrEmpty(text)) return offsets;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (char.IsLetterOrDigit(c) || char.IsControl(c) || MailHtml.IsRtlChar(c)) continue;
+                if ((i > 0 && MailHtml.IsRtlChar(text[i - 1])) || (i + 1 < text.Length && MailHtml.IsRtlChar(text[i + 1])))
+                    offsets.Add(i);
+            }
+            return offsets;
+        }
+
+        // A COM text write (PowerPoint or Word) never auto-flips paragraph direction the way typing does, so it is
+        // decided per write. A first strong letter in Hebrew/Arabic decides (the Unicode rule, as in Outlook's MailHtml).
+        // A Latin first letter ("iPhone הוא...", "Q3 סיכום...") is a name or acronym leading a Hebrew sentence as often as
+        // an English sentence, and rendered left to right the sentence's punctuation lands on the wrong side (checked in
+        // real Word), so those go right to left when the Hebrew letters are at least as many as the Latin ones.
+        // Neutral = no letters at all.
         public static TextDirection DetectDirection(string text)
         {
             bool? rtl = MailHtml.FirstStrongIsRtl(text);
-            return rtl == null ? TextDirection.Neutral : rtl.Value ? TextDirection.Rtl : TextDirection.Ltr;
+            if (rtl == null) return TextDirection.Neutral;
+            if (rtl.Value) return TextDirection.Rtl;
+            int rtlLetters = 0, latinLetters = 0;
+            foreach (char c in text)
+            {
+                if (MailHtml.IsRtlChar(c)) rtlLetters++;
+                else if (char.IsLetter(c)) latinLetters++;
+            }
+            return rtlLetters >= latinLetters ? TextDirection.Rtl : TextDirection.Ltr;
         }
     }
 }
