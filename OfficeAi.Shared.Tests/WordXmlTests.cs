@@ -76,6 +76,13 @@ namespace OfficeAi.Shared.Tests
         }
 
         [Fact]
+        public void ParagraphWithoutLetters_SaysNothingAndTakesTheDocumentsDefault()
+        {
+            XElement p = Body(FromHtml("<p>123 - 456 (7)</p>")).Elements(W + "p").Single();
+            Assert.Null(p.Element(W + "pPr"));
+        }
+
+        [Fact]
         public void LatinFirstButMostlyHebrew_IsStillRightToLeft()
         {
             XElement p = Body(FromHtml("<p>Q3 סיכום מכירות: הכנסות עלו ב-12%.</p>")).Elements(W + "p").Single();

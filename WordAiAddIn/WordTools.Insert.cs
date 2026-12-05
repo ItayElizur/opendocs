@@ -117,7 +117,23 @@ namespace WordAiAddIn
             at.InsertXML(build.Xml);
             int inserted = doc.Content.End - lengthBefore;
             if (build.EndsWithTable) TrimEmptyParagraphsAfterLastTable(doc, doc.Range(start, start + inserted));
+            KeepLatinParagraphsLeftToRight(doc, doc.Range(start, start + inserted));
             return build;
+        }
+
+        // The XML says nothing for left-to-right paragraphs, so they take the document's default direction: right for a
+        // document whose Normal style is right to left, which is what a paragraph with no letters should do. Paragraphs
+        // with Latin text must still be left to right, and Word drops an explicit <w:bidi w:val="0"/> on insert (checked),
+        // so they are set by hand, only in such documents.
+        private static void KeepLatinParagraphsLeftToRight(Word.Document doc, Word.Range inserted)
+        {
+            object normal = Word.WdBuiltinStyle.wdStyleNormal;
+            if (doc.Styles[ref normal].ParagraphFormat.ReadingOrder != Word.WdReadingOrder.wdReadingOrderRtl) return;
+            foreach (Word.Paragraph p in inserted.Paragraphs)
+            {
+                if (p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl && Bidi.DetectDirection(p.Range.Text) == TextDirection.Ltr)
+                    p.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
+            }
         }
 
         // Word leaves an empty paragraph after an inserted table even when other text follows; it is only needed when the

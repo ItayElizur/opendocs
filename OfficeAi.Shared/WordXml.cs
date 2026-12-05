@@ -105,6 +105,9 @@ namespace OfficeAi.Shared
             var plain = new StringBuilder();
             foreach (Segment s in segments) plain.Append(s.LineBreak ? "\n" : s.Text);
             string text = plain.ToString();
+            // Only right-to-left is written. Left to right (and text without letters) takes the document's own default; Word
+            // drops an explicit <w:bidi w:val="0"/> on insert, so the Word tool fixes English paragraphs by hand in a document
+            // whose default is right to left (WordTools.Insert.cs).
             bool rtl = Bidi.DetectDirection(text) == TextDirection.Rtl;
             bool[] flags = rtl ? Bidi.RtlRunFlags(text) : null;
 
