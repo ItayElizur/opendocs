@@ -171,6 +171,12 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   // Outlook item window: the one draft or event the pane belongs to, before it has a subject.
   scopeThisDraft:       { en: 'This draft', he: 'הטיוטה הזו' },
   scopeThisEvent:       { en: 'This event', he: 'האירוע הזה' },
+  // Outlook calendar view: the selected appointment, else the dates on screen.
+  scopeSelectedEvent:   { en: 'Selected event', he: 'אירוע נבחר' },
+  scopeCalendar:        { en: 'Calendar', he: 'לוח שנה' },
+  scopeCalendars:       { en: 'calendars', he: 'לוחות שנה' },
+  // Issue #82: the pill's "x" - work on the whole scope until the selection changes.
+  dismissContext:       { en: 'Ignore this selection until it changes', he: 'התעלם מהבחירה עד שתשתנה' },
 }
 
 /** The structured facts of an Excel/PowerPoint selection (FT-2 Task 5); bootstrap.ts
@@ -189,6 +195,8 @@ export type SelectionExtent =
   | { kind: 'wordObject'; objectKind: 'table' | 'chart' | 'smartart'; objectIndex: number }
   | { kind: 'mailSelection'; count: number; subject: string }
   | { kind: 'outlookItem'; itemKind: 'mail' | 'appointment'; subject: string }
+  | { kind: 'calendarEvent'; subject: string }
+  | { kind: 'calendarView'; firstDate: string; lastDate: string; calendars: string[] }
 
 export interface SettingsSavePayload {
   provider: AiProviderId
@@ -254,6 +262,8 @@ export interface ChatUIOptions {
   onSettingsTest?: (settings: SettingsSavePayload) => Promise<string>
   starters: Array<{ en: string; he: string }>
   onCollapseChange: (collapsed: boolean) => void
+  /** The user clicked the pill's "x": the host stops sending the selection to the model until setSelectionScope() is called again (issue #82). */
+  onDismissSelection?: () => void
   /** Every tool this app implements, for the full settings view's tool list (FT-1). Omit to leave the section empty. */
   tools?: ToolDisplayEntry[]
   /** Fires immediately when a tool is toggled on/off in the settings view - registration takes effect right away, not gated behind Save. */
@@ -741,7 +751,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       <div class="ai-composer">
         <div class="ai-palette" id="palette" hidden></div>
         <div class="ai-input-box">
-          <span class="ai-scope-hint"><span class="dot"></span><span class="label" id="scopeHintLabel">Whole document</span></span>
+          <span class="ai-scope-hint"><span class="dot"></span><span class="label" id="scopeHintLabel">Whole document</span><button type="button" class="ai-scope-x" id="scopeHintX" data-t-title="dismissContext" hidden>&times;</button></span>
           <textarea class="ai-textarea" rows="1" dir="auto" placeholder="Ask OpenDocs to edit this document..." data-t-placeholder="inputPlaceholder"></textarea>
           <div class="ai-input-footer">
             <div style="position: relative;">
@@ -771,6 +781,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const modeMenu = root.querySelector<HTMLDivElement>('#modeMenu')!
   const modeBtnLabel = root.querySelector<HTMLSpanElement>('#modeBtnLabel')!
   const scopeHintLabel = root.querySelector<HTMLSpanElement>('#scopeHintLabel')!
+  const scopeHintX = root.querySelector<HTMLButtonElement>('#scopeHintX')!
 
   const dockEl = root.querySelector<HTMLDivElement>('.ai-dock')!
   const railEl = root.querySelector<HTMLDivElement>('.ai-rail')!
@@ -873,6 +884,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
   let currentLang: Lang = 'en'
   let lastSelection: { hasSelection: boolean; preview?: string; extent?: SelectionExtent } | null = null
+  let selectionDismissed = false
   const WHOLE_SCOPE_KEYS: Record<string, string> = { doc: 'scopeWholeDoc', sheet: 'scopeWholeSheet', deck: 'scopeWholeDeck', mailbox: 'scopeWholeMailbox' }
   const wholeScopeKey = WHOLE_SCOPE_KEYS[options.scopeUnit ?? 'doc']!
 
@@ -972,13 +984,24 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         return extent.count === 1 ? extent.subject || t('scopeEmail') : `${extent.count} ${t('scopeEmails')}`
       case 'outlookItem':
         return extent.subject || t(extent.itemKind === 'mail' ? 'scopeThisDraft' : 'scopeThisEvent')
+      case 'calendarEvent':
+        return extent.subject || t('scopeSelectedEvent')
+      case 'calendarView': {
+        const dates = !extent.firstDate ? '' : extent.firstDate === extent.lastDate ? extent.firstDate : `${extent.firstDate} – ${extent.lastDate}`
+        const cals = extent.calendars.length > 1 ? `${extent.calendars.length} ${t('scopeCalendars')}` : extent.calendars[0] ?? ''
+        return [t('scopeCalendar'), dates, cals].filter(Boolean).join(' · ')
+      }
       default:
         return ''
     }
   }
 
   function refreshScopeHint(): void {
-    if (lastSelection && lastSelection.hasSelection) {
+    const shown = !!lastSelection && lastSelection.hasSelection && !selectionDismissed
+    // The pill of an Outlook draft or event window ("This draft", the subject) is the item the pane belongs to, not a
+    // selection: nothing there changes, so nothing would bring the context back after an "x".
+    scopeHintX.hidden = !shown || lastSelection?.extent?.kind === 'outlookItem'
+    if (shown && lastSelection) {
       if (lastSelection.extent) {
         scopeHintLabel.textContent = buildExtentLabel(lastSelection.extent)
       } else {
@@ -988,6 +1011,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       scopeHintLabel.textContent = t(wholeScopeKey)
     }
   }
+
+  scopeHintX.addEventListener('click', () => {
+    selectionDismissed = true
+    refreshScopeHint()
+    options.onDismissSelection?.()
+  })
 
   function refreshModeLabel(): void {
     const selected = root.querySelector<HTMLElement>('.ai-mode-menu-item.selected')
@@ -2191,6 +2220,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     },
     setSelectionScope(selection) {
       lastSelection = selection
+      selectionDismissed = false // any selection message is a real change: the context returns
       refreshScopeHint()
     },
     setToolScope(available, registered) {

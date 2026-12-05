@@ -85,6 +85,8 @@ export type SelectionContext =
       conversationTopic: string | null
     }
   | { kind: 'outlookMailItem'; entryId: string; subject: string; to: string; cc: string; bcc: string; bodyPreview: string }
+  | { kind: 'calendarEvent'; entryId: string; subject: string; location: string; start: string; end: string; allDay: boolean }
+  | { kind: 'calendarView'; viewMode: string; firstDate: string; lastDate: string; selectedDate: string; calendars: string[] }
   | {
       kind: 'outlookAppointment'
       entryId: string
@@ -116,6 +118,20 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       effectiveAddress: raw.effectiveAddress ?? null,
       effectiveCellCount: raw.effectiveCellCount ?? 0,
     }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return {
+      kind: 'calendarEvent',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      location: raw.location ?? '',
+      start: raw.start ?? '',
+      end: raw.end ?? '',
+      allDay: raw.allDay ?? false,
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { kind: 'calendarView', viewMode: raw.viewMode ?? '', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', selectedDate: raw.selectedDate ?? '', calendars: raw.calendars ?? [] }
   }
   if (raw.app === 'outlook' && raw.itemKind === 'mail') {
     return {
@@ -282,6 +298,30 @@ format_element's paragraphIndex takes that index.` : '') +
         `. Their message_ids (Outlook EntryIDs) are: ${ctx.entryIds.join(', ')}.`
       )
     }
+    case 'calendarEvent':
+      return (
+        `The user is looking at their calendar and has selected the appointment "${ctx.subject}"` +
+        (ctx.allDay ? `, all day, from ${ctx.start} to ${ctx.end}` : `, from ${ctx.start} to ${ctx.end}`) +
+        (ctx.location ? `, location: ${ctx.location}` : '') +
+        `. Its event_id (Outlook EntryID) is ${ctx.entryId} - pass that straight to get_event, draft_event, respond_meeting, etc.`
+      )
+    case 'calendarView': {
+      // "This week" is the screen when it shows up to a week, even when that is not the current week; the month view shows
+      // several weeks, so it is the week of the selected day. "Today" and "tomorrow" are the real dates (the date line).
+      const days = daysOnScreen(ctx.firstDate, ctx.lastDate)
+      const thisWeek = days > 7
+        ? `The screen shows several weeks, so "this week" means the week of the selected day${ctx.selectedDate ? ` (${ctx.selectedDate})` : ', or the current week when no day is selected'}`
+        : days > 0
+          ? '"This week", "these days" and "here" mean the dates on screen, even when they are not the current week'
+          : '"This week" means the current week'
+      return (
+        `The user is looking at their calendar (${ctx.viewMode || 'calendar'} view)` +
+        (ctx.firstDate ? (ctx.firstDate === ctx.lastDate ? `, showing ${ctx.firstDate}` : `, showing ${ctx.firstDate} to ${ctx.lastDate}`) : '') +
+        (ctx.calendars.length ? `. Visible calendars: ${ctx.calendars.join(', ')}` : '') +
+        `. No appointment is selected. ${thisWeek}; "today" and "tomorrow" always mean the real dates (see the date line). ` +
+        'Say which dates you used. list_events keeps its own date arguments, so pass them.'
+      )
+    }
     case 'outlookMailItem':
       return (
         `This chat belongs to the email the user is writing in its own Outlook window.` +
@@ -364,7 +404,13 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
     }
     return { hasSelection: true, extent: { kind: 'range', address: raw.address ?? '', rows: raw.rows ?? 0, cols: raw.cols ?? 0 } }
   }
-  if (raw.app === 'outlook' && raw.itemKind) {
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return { hasSelection: true, extent: { kind: 'calendarEvent', subject: raw.subject ?? '' } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { hasSelection: true, extent: { kind: 'calendarView', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', calendars: raw.calendars ?? [] } }
+  }
+  if (raw.app === 'outlook' && (raw.itemKind === 'mail' || raw.itemKind === 'appointment')) {
     return { hasSelection: true, extent: { kind: 'outlookItem', itemKind: raw.itemKind, subject: raw.subject ?? '' } }
   }
   if (raw.app === 'outlook') {
@@ -427,6 +473,13 @@ export interface AddInConfig {
   autoSendTools?: string[]
   /** How the Approve card looks for some calls (see ConfirmRule). Whether a card is shown at all is the policy's call (policy.json requireApproval). */
   confirmActions?: ConfirmRule[]
+}
+
+/** How many days a calendar view shows, from its first and last date (yyyy-MM-dd); 0 when either is missing or invalid. */
+export function daysOnScreen(firstDate: string, lastDate: string): number {
+  const first = Date.parse(firstDate + 'T00:00:00Z')
+  const last = Date.parse(lastDate + 'T00:00:00Z')
+  return Number.isFinite(first) && Number.isFinite(last) && last >= first ? Math.round((last - first) / 86400000) + 1 : 0
 }
 
 // Gives the model ground truth for "today" (relative-date tool args otherwise
@@ -683,6 +736,8 @@ export function startAddIn(config: AddInConfig): void {
       registeredTools = new Set(registered)
     },
     onCollapseChange: (collapsed) => postCollapse(collapsed),
+    // Issue #82: behave as if nothing were selected until the next selection-changed message.
+    onDismissSelection: () => { latestSelectionContext = { kind: 'none' } },
     initialSettings: (() => {
       const s = getSettings()
       const slot = s.ai.providers[s.ai.provider]
