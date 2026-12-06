@@ -37,22 +37,6 @@ namespace OfficeAi.Shared
             return (float)e.GetDouble();
         }
 
-        /// <summary>
-        /// The operation's name from its "kind" field. Models often write "type" instead (the usual name for the tag of a
-        /// JSON object), so "type" is accepted when "kind" is absent and "type" names a known kind. Null when neither does.
-        /// </summary>
-        public static string OperationKind(JsonElement op, IReadOnlyCollection<string> knownKinds)
-        {
-            if (op.ValueKind != JsonValueKind.Object) return null;
-            if (op.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String) return kind.GetString();
-            if (op.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String)
-            {
-                string name = type.GetString();
-                foreach (string known in knownKinds) if (known == name) return name;
-            }
-            return null;
-        }
-
         public static void ValidateRequired(string kind, JsonElement element, IReadOnlyDictionary<string, string[]> requiredFields, string noun,
             IReadOnlyDictionary<string, string[]> nonNullFields = null)
         {

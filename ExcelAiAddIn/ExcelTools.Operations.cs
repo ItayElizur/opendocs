@@ -93,9 +93,12 @@ namespace ExcelAiAddIn
                 string kind = null;
                 try
                 {
-                    kind = ToolArgs.OperationKind(op, KnownOperationKinds);
-                    if (kind == null)
-                        throw new ArgumentException("Operation is missing a string \"kind\" field (the operation's name, such as \"set_cell\"; not \"type\").");
+                    JsonElement kindEl;
+                    if (!op.TryGetProperty("kind", out kindEl) || kindEl.ValueKind != JsonValueKind.String)
+                        throw new ArgumentException(op.TryGetProperty("type", out JsonElement typeEl) && typeEl.ValueKind == JsonValueKind.String
+                            ? "Operation has \"type\" but no \"kind\". The field is named \"kind\": use \"kind\": \"" + typeEl.GetString() + "\"."
+                            : "Operation is missing a string \"kind\" field (the operation's name, such as \"set_cell\").");
+                    kind = kindEl.GetString();
                     ToolArgs.ValidateRequired(kind, op, RequiredFields, "Operation");
                     switch (kind)
                     {
