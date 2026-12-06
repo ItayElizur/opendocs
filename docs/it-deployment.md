@@ -131,7 +131,7 @@ Claude Code uses); `deploy\skills\README.md` shows the layout and the `SKILL.md`
 - **Skills for everyone:** put them in a folder with one subfolder per app (`Word`, `Excel`, `PowerPoint`,
   `Outlook`) and build the MSI with `-SkillsDir` (see below). For an all-users install they sit under Program Files, where users
   cannot change them (in a per-user install the user can, as with `policy.json`: see "Security notes"), and every upgrade replaces them with the package's copy.
-- **A user's own skills:** `%LOCALAPPDATA%\<App>AiAddIn\Skills\` (for example `WordAiAddIn\Skills\`). A skill IT
+- **A user's own skills:** `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\` (for example `.opendocs\WordAiAddIn\Skills\`). A skill IT
   installed wins over a user's skill of the same name.
 - Office reads skills when an app starts: restart it after adding or changing one.
 - **What a skill can do:** only what the user's editing mode, the policy and the Approve card already allow. A skill

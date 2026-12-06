@@ -434,7 +434,7 @@ description and instructions, plus any references, templates or images). Type `/
 to list them, pick one with the arrow keys and Tab, add any arguments, and press Enter. The chat shows what you
 typed; the assistant gets the skill's instructions. The assistant can also load a skill by itself when your request
 matches its description. IT installs skills for everyone (see [`docs/it-deployment.md`](docs/it-deployment.md));
-your own go in `%LOCALAPPDATA%\<App>AiAddIn\Skills\<name>\SKILL.md` and appear after Office restarts.
+your own go in `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\<name>\SKILL.md` and appear after Office restarts.
 
 ### Running a tool without the model
 

@@ -85,7 +85,7 @@ A skill is a folder in the Agent Skills format that Claude Code uses: a `SKILL.m
 `description`, optional `argument-hint`, `disable-model-invocation`, `user-invocable`, then markdown instructions),
 plus any references, templates or images next to it. Each app has its own skills, in two folders: the machine's
 `InstallRoot\skills\<App>\` (installed by IT, next to `policy.json`) and the user's
-`%LOCALAPPDATA%\<App>AiAddIn\Skills\`. A machine skill wins over a user skill of the same name.
+`%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\`. A machine skill wins over a user skill of the same name.
 
 - **Reading.** `OfficeAi.Shared/SkillCatalog.cs` reads both folders once per Office process and the host hands the
   catalog to the page as `window.__opendocsSkills`, before its scripts run (see `SkillCatalog.cs.md`).

@@ -23,7 +23,7 @@ namespace OfficeAi.Shared
     }
 
     // Reads an app's skills from the machine folder (InstallRoot\skills\<App>\, next to policy.json) and the user's
-    // folder (%LOCALAPPDATA%\<App>AiAddIn\Skills\), and serves read_skill_file. The model only ever names a skill and a
+    // folder (%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\), and serves read_skill_file. The model only ever names a skill and a
     // file from that skill's scanned list, so it can never pick the folder it reads from. See SkillCatalog.cs.md.
     public static class SkillCatalog
     {
@@ -46,7 +46,7 @@ namespace OfficeAi.Shared
                 if (!Cache.TryGetValue(addIn, out skills))
                 {
                     string machine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "skills", ModePolicy.AppOf(addIn));
-                    string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), addIn, "Skills");
+                    string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ".opendocs", addIn, "Skills");
                     skills = Load(machine, user);
                     Cache[addIn] = skills;
                 }
