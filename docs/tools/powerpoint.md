@@ -99,6 +99,7 @@ Verified in real PowerPoint (exported slide images) through the add-in's own `Se
 | Tool | Notes |
 |---|---|
 | `save` | Saves the open file in place, or opens the Save As file dialog (`Application.FileDialog[msoFileDialogSaveAs]` — PowerPoint has no `Dialogs` collection; `Show()` picks the target, `Execute()` saves) when `saveAs` is true (default false) or the file has never been saved. `saveAs` must be true whenever the user wants a copy, a new name, another location or another format. A cancelled dialog returns a non-error "cancelled" result with `Mutated: false`; the dialog is modal on PowerPoint's UI thread and Stop cannot dismiss it (`PowerPointTools.File.cs`). **NOT VERIFIED AGAINST LIVE POWERPOINT** — compiles clean in Debug and Release, dialog members confirmed by reflection against the PIA, never exercised against a running instance. Track Changes mode and up. |
+| `search_contacts` | Looks up people in Exchange (personal Contacts, then the Global Address List) by name or email fragment, with the same output as Outlook's tool. Windows Integrated Auth as the signed-in user, on-prem Exchange only; the address used for Autodiscover comes from the user's AD entry. It runs in the pane host off the UI thread, not through `Execute()`. Available in every editing mode (read-only tool). **NOT VERIFIED AGAINST LIVE EXCHANGE** — build clean only. |
 
 ## Missing entirely (confirmed absent from both the C# switch and the advertised tool list)
 
@@ -120,3 +121,13 @@ Shapes are addressed by **positional index** (`slideIndex`, `shapeIndex` into
 a stable id — indices shift whenever shapes are added/removed/reordered/grouped, Several tools' descriptions explicitly tell the
 model to re-read the slide after a structural change, but there's no protection against
 acting on a stale index otherwise.
+
+## Skill tools (shared by every app)
+
+Offered only when this app has at least one skill, in every editing mode (both only read). See
+`docs/architecture.md`, "Skills".
+
+| Tool | Notes |
+|---|---|
+| `load_skill` | Returns a skill's instructions, starting with `Base directory for this skill: <dir>` and ending with the skill's file list. Answered by the panel from the catalog the host injected; refuses a skill marked `disable-model-invocation`. Never reaches the add-in. |
+| `read_skill_file` | Returns one file from that list as text (at most 256 KB), or, for a binary file, its full path for a tool that takes a file path. Answered once for every app in `PaneHostBase`; only files found when the skill folder was scanned, never through a link (`OfficeAi.Shared/SkillCatalog.cs.md`). **NOT VERIFIED AGAINST LIVE OFFICE**: unit-tested and built clean in Debug and Release, never called from a running pane. |

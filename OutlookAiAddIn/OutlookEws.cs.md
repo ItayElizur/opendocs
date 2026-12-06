@@ -6,11 +6,9 @@ The non-COM calls in the Outlook add-in - the raw EWS wire layer.
 Tool-facing orchestration built on top of this (which account/endpoint
 to use, turning a result into a ToolResult) lives in
 OutlookTools.Ews.cs, not here; this file only wraps the EWS Managed API
-itself. Two operations: ResolveNamesAsync (search_contacts - a
-server-side Ambiguous Name Resolution over Contacts then the GAL,
-exactly what the native Address Book dialog does and what the
-mcp-outlook reference's account.protocol.resolve_names does) and
-GetWorkingHoursAsync (find_meeting_slots' work-week default - see its
+itself. Operations: ResolveNamesAsync (search_contacts - delegates to
+OfficeAi.Shared/ExchangeContacts.cs, shared with Word/Excel/PowerPoint;
+see ExchangeContacts.cs.md), GetWorkingHoursAsync (find_meeting_slots' work-week default - see its
 own comment). Both are deliberately NOT Microsoft.Office.Interop.Outlook:
 the COM object model can do neither a multi-result directory search nor
 expose a mailbox's configured work week, and EWS is plain HTTP with no
@@ -86,25 +84,3 @@ A timeout is deliberately NOT caught here - it propagates to
 GetSharedCalendarEvents' loop, which needs to distinguish "this was a
 timeout" (stop calling ConvertId for the rest of the batch) from any
 other failure (fine to keep trying subsequent items).
-
-## `ResolveNames`
-
-Queries Contacts and the Directory (GAL) separately and merges both,
-rather than the single-call ResolveNameSearchLocation.ContactsThenDirectory
-this used to use. ContactsThenDirectory short-circuits: Exchange's ANR
-match against a personal Contacts folder only checks DisplayName (not
-GivenName/Surname/company/etc.), and if that phase returns anything at
-all, the fuller GAL ANR (which does cover first/last name) never runs -
-confirmed as the cause of search_contacts matching display name only.
-ContactSearchFormat.Format (the caller) already dedupes by email/name
-and applies the limit, so merging both lists here is safe.
-
-## `DisplayNameFrom`
-
-The directory's own display name - may be org-formatted (e.g. a GAL
-entry whose AD displayName attribute reads "Dept/Unit/Title") and look
-nothing like the person's actual name. Kept separate from
-FullNameFrom (below) specifically so a caller can show both when they
-disagree - confirmed live 2026-10-01: an agent saw only this field,
-it didn't resemble the searched name, and it wrongly concluded the
-search had failed even though the match was correct.

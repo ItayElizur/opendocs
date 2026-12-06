@@ -35,7 +35,7 @@ namespace OutlookAiAddIn
         // Must stay in sync with entry.ts's itemReadOnlyTools.
         private static readonly HashSet<string> ItemReadTools = new HashSet<string>
         {
-            "search_emails", "get_email", "open_email", "get_attachment", "list_folders", "search_contacts",
+            "search_emails", "get_email", "open_email", "get_attachment", "list_folders", "search_contacts", "get_group_members", "get_member_groups",
             "list_events", "get_event", "find_meeting_slots", "list_color_categories", "list_tasks",
             "get_current_item", "read_main_chat",
         };

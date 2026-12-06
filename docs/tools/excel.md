@@ -16,6 +16,8 @@ current number of operations).
 
 `save` (`ExcelTools.File.cs`) saves the workbook in place, or opens the modal Save As dialog (`Application.Dialogs[xlDialogSaveAs]`, after resetting a pointer the chat pane may have left hidden) when `saveAs` is true (default false — must be true whenever the user wants a copy, a new name, another location or another format) or the workbook has never been saved. A cancelled dialog returns a non-error "cancelled" result with `Mutated: false`. Track Changes mode and up. **NOT VERIFIED AGAINST LIVE EXCEL** — compiles clean in Debug and Release and it builds against the PIA and the earlier GetSaveAsFilename-based version was exercised by hand, but this exact dialog + pointer-reset combination has not been confirmed in a running instance.
 
+`search_contacts` (shared, `OfficeAi.Shared/ExchangeContacts.cs`) looks up people in Exchange (personal Contacts, then the Global Address List) by name or email fragment, with the same output as Outlook's tool. Windows Integrated Auth as the signed-in user, on-prem Exchange only; the address used for Autodiscover comes from the user's AD entry. It runs in the pane host off the UI thread, not through `Execute()`. Available in every editing mode (read-only tool). **NOT VERIFIED AGAINST LIVE EXCHANGE** — build clean only.
+
 `find_cells` and `propose_operations`' `find_replace` op both default to **the active
 sheet only** (matching Ctrl+F/Ctrl+H's default "Within: Sheet"), with an `allSheets`
 boolean to search the whole workbook ("Within: Workbook") or `sheetId` to name one
@@ -80,3 +82,13 @@ rebinding to a new range (`dataRange`+`dataSheet`+`plotBy`).
 No `dataSource`/provenance-enforcement mechanism exists anywhere (see
 [`docs/architecture.md`](../architecture.md) — nothing analogous exists in
 OpenDocs's Excel or PowerPoint chart tools).
+
+## Skill tools (shared by every app)
+
+Offered only when this app has at least one skill, in every editing mode (both only read). See
+`docs/architecture.md`, "Skills".
+
+| Tool | Notes |
+|---|---|
+| `load_skill` | Returns a skill's instructions, starting with `Base directory for this skill: <dir>` and ending with the skill's file list. Answered by the panel from the catalog the host injected; refuses a skill marked `disable-model-invocation`. Never reaches the add-in. |
+| `read_skill_file` | Returns one file from that list as text (at most 256 KB), or, for a binary file, its full path for a tool that takes a file path. Answered once for every app in `PaneHostBase`; only files found when the skill folder was scanned, never through a link (`OfficeAi.Shared/SkillCatalog.cs.md`). **NOT VERIFIED AGAINST LIVE OFFICE**: unit-tested and built clean in Debug and Release, never called from a running pane. |

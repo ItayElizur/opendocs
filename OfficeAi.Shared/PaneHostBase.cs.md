@@ -97,3 +97,12 @@ decides: another program in front means "away"; the window in front again after 
 the cursor back in the box Chromium remembers; the window in front without ever being away (the user clicked the document) means do nothing.
 The timer runs only between a blur and that decision. Not exercised in a live Office window: whether Office re-takes focus after our
 `Focus()` call, and the 250 ms sampling, are untested.
+
+### Do not steal focus from a click (#116)
+
+Suspected cause of "typing goes to the chat after clicking a cell in Excel": the click that re-activates the app lands on a cell, then the
+next 250 ms tick sees the window in front after being away and calls `WebView.Focus()`, taking keyboard focus back from the grid.
+Each tick now also samples the left mouse button (`GetAsyncKeyState`, "pressed since last call" bit) with the cursor inside the app's
+top-level window; `FocusReturn.Next(..., clickedInWindow)` returns Stop in that case. A taskbar click (cursor outside the window) or a
+keyboard-only alt-tab still restores. Both outcomes are logged to `%TEMP%\OpenDocsDebug.log` ("focus-return: ..."). NOT reproduced live and
+the fix is not exercised against a running Office; only the pure decision is unit tested.

@@ -36,6 +36,8 @@ namespace WordAiAddIn
             // which both blocked them in Read Only mode and wrapped them in a
             // pointless undo custom record.
             "find_text", "get_headings",
+            // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
+            "search_contacts",
         };
 
         public static ToolResult Execute(string docKey, string name, JsonElement input)

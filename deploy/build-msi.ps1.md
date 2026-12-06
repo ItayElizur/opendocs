@@ -28,6 +28,11 @@ HKCU for one.
   `%LOCALAPPDATA%\Programs\OpenDocs\<App>AiAddIn\`): the whole build output from `deploy\dist`, harvested with WiX's
   `Files` element, so a new file in the build needs no change here.
 - `policy.json` next to those folders: the file passed as `-PolicyFile` (default `deploy\policy.json`).
+- `skills\` next to `policy.json` (`C:\Program Files\OpenDocs\skills\`, per-user: under `%LOCALAPPDATA%\Programs\OpenDocs\`): the folder passed as
+  `-SkillsDir` (default `deploy\skills`, which holds only its README), harvested with `Files` like the add-ins. Before
+  building, the script reads each `<App>` folder with `SkillCatalog.Load`, the add-ins' own reader, and stops when a
+  folder with a `SKILL.md` would be skipped, for the same reason as the policy check below. Skills are replaced on
+  upgrade like every other file.
 - `HKLM\SOFTWARE\Microsoft\Office\<App>\Addins\<App>AiAddIn` (per-user: the same key under HKCU) with
   `Description`, `FriendlyName`, `LoadBehavior=3` and `Manifest`. For all users, the x64 MSI writes both registry
   views: a 64-bit Office reads `SOFTWARE`, a 32-bit Office on 64-bit Windows reads `SOFTWARE\WOW6432Node`. The x86
