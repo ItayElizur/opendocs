@@ -36,9 +36,9 @@ namespace ExcelAiAddIn
             int chartTypeCode = 51; // xlColumnClustered
             if (op.TryGetProperty("chartType", out var ct) && ct.ValueKind == JsonValueKind.String)
             {
-                if (!ChartTypes.ForExcel.TryGetValue(ct.GetString(), out chartTypeCode))
+                if (!ChartTypes.ByName.TryGetValue(ct.GetString(), out chartTypeCode))
                     throw new ArgumentException("add_chart: unknown chartType '" + ct.GetString() +
-                                                "'. Valid: " + string.Join(", ", ChartTypes.ForExcel.Keys) + ".");
+                                                "'. Valid: " + string.Join(", ", ChartTypes.ByName.Keys) + ".");
             }
             chart.ChartType = chartTypeCode;
             if (op.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String)
@@ -64,7 +64,7 @@ namespace ExcelAiAddIn
             dynamic chart = chartObj.Chart;
 
             // Axis settings on what will be a pie or doughnut cannot be applied: say so before anything is changed.
-            int resultingType = op.TryGetProperty("chartType", out var requested) && requested.ValueKind == JsonValueKind.String && ChartTypes.ForExcel.TryGetValue(requested.GetString(), out int named)
+            int resultingType = op.TryGetProperty("chartType", out var requested) && requested.ValueKind == JsonValueKind.String && ChartTypes.ByName.TryGetValue(requested.GetString(), out int named)
                 ? named : (int)chart.ChartType;
             ChartEditArgs.RequireAxesFor(op, resultingType == 5 || resultingType == -4120);
 
@@ -93,9 +93,9 @@ namespace ExcelAiAddIn
             if (op.TryGetProperty("chartType", out var ct) && ct.ValueKind == JsonValueKind.String)
             {
                 int typeCode;
-                if (!ChartTypes.ForExcel.TryGetValue(ct.GetString(), out typeCode))
+                if (!ChartTypes.ByName.TryGetValue(ct.GetString(), out typeCode))
                     throw new ArgumentException("edit_chart: unknown chartType '" + ct.GetString() +
-                                                "'. Valid: " + string.Join(", ", ChartTypes.ForExcel.Keys) + ".");
+                                                "'. Valid: " + string.Join(", ", ChartTypes.ByName.Keys) + ".");
                 chart.ChartType = typeCode;
             }
 

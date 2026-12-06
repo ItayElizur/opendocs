@@ -76,7 +76,7 @@ Known limitations:
 covers font name/size/color, strikethrough, underline (enum-or-boolean),
 horizontal/vertical alignment, wrap, rotation, indent, and full border control
 (preset+edges+style+color); `add_chart` shares the same chart-type vocabulary as
-`edit_chart` (column/columnStacked/bar/barStacked/line/area/pie/doughnut, plus `scatter`, `radar` and `bubble`, which only Excel offers: `ChartTypes.ExcelOnly`; scatter needs numbers in the first column, bubble three columns X, Y and size) and supports
+`edit_chart` (column/columnStacked/bar/barStacked/line/area/pie/doughnut, `scatter`, `radar` and `bubble`: the shared `ChartTypes.ByName`; scatter needs numbers in the first column, bubble three columns X, Y and size) and supports
 rebinding to a new range (`dataRange`+`dataSheet`+`plotBy`).
 
 `edit_chart` checks its arguments before it touches the chart (`OfficeAi.Shared/ChartEditArgs.cs`, unit tested): a property it does not have, a value of the wrong type or outside its list fails with a message naming the fix. Before this, `legend` given as an object and `seriesColors` given as a list were skipped and the call still said it worked. A legend title is refused outright: Excel's legend has no title. Beyond type, title, legend, data labels, `seriesColors` and `seriesData`, it sets (each property verified through COM in a real Excel, `ExcelTools.ChartStyle.cs`):

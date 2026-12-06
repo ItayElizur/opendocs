@@ -122,7 +122,7 @@ namespace ExcelAiAddIn
         // The edit_chart names for the types it can set, plus the ones Excel reports after a series gets its own type or markers.
         private static string ChartTypeName(int code)
         {
-            string name = ChartTypes.ForExcel.Where(kv => kv.Value == code).Select(kv => kv.Key).FirstOrDefault();
+            string name = ChartTypes.ByName.Where(kv => kv.Value == code).Select(kv => kv.Key).FirstOrDefault();
             if (name != null) return name;
             if (code == -4111) return "combination (series have their own types)";
             if (code >= 63 && code <= 66) return "line with markers";

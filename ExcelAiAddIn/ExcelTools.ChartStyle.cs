@@ -164,8 +164,8 @@ namespace ExcelAiAddIn
             dynamic series = chart.SeriesCollection(index.GetInt32() + 1);
             if (o.TryGetProperty("chartType", out var ct))
             {
-                if (!ChartTypes.ForExcel.TryGetValue(ct.GetString(), out int type))
-                    throw new ArgumentException("edit_chart: unknown chartType '" + ct.GetString() + "' in seriesOptions. Valid: " + string.Join(", ", ChartTypes.ForExcel.Keys) + ".");
+                if (!ChartTypes.ByName.TryGetValue(ct.GetString(), out int type))
+                    throw new ArgumentException("edit_chart: unknown chartType '" + ct.GetString() + "' in seriesOptions. Valid: " + string.Join(", ", ChartTypes.ByName.Keys) + ".");
                 series.ChartType = type; // a different type for one series makes a combo chart
             }
             if (o.TryGetProperty("secondaryAxis", out var sec)) series.AxisGroup = sec.GetBoolean() ? 2 : 1;

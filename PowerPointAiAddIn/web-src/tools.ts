@@ -392,7 +392,7 @@ const MUTATION_TOOLS = [
         slideIndex: SLIDE_INDEX,
         kind: { type: 'string', enum: ['create', 'update'] },
         shapeIndex: { type: 'number', description: 'update only: the chart to edit.' },
-        chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'], description: 'Required for create; optional for update.' },
+        chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'], description: 'Required for create; optional for update. scatter: the categories are the X values (numbers) and each series is a set of Y values. bubble: the first series is Y and the second is the bubble size. radar: one spoke per category.' },
         title: { type: 'string' },
         categories: { type: 'array', items: { type: 'string' }, description: 'create only.' },
         series: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, values: { type: 'array', items: { type: 'number' } } } }, description: 'create only.' },
