@@ -92,3 +92,11 @@ describe('skills', () => {
     expect(refused.output).toContain('Skills: a.')
   })
 })
+
+describe('filterSkills', () => {
+  it('puts an exact name before longer names that share its prefix', async () => {
+    const { filterSkills } = await import('./tool-palette')
+    const s = (name: string) => ({ name, description: '', argumentHint: '' })
+    expect(filterSkills([s('brand-voice'), s('brand')], 'brand').map((x) => x.name)).toEqual(['brand', 'brand-voice'])
+  })
+})

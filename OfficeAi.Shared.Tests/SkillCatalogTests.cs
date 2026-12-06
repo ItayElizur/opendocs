@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 using OfficeAi.Shared;
@@ -161,6 +162,26 @@ public class SkillCatalogTests : IDisposable
         Assert.False(r.IsError);
         Assert.Contains("binary", r.Output);
         Assert.Contains(logo, r.Output);
+    }
+
+    [Fact]
+    public void ReadSkillFile_Utf16Text_IsDecodedNotBinary()
+    {
+        Write(@"user\brand\SKILL.md", "---\nname: brand\ndescription: b\n---\nb");
+        string notes = Path.Combine(_root, @"user\brand\notes.md");
+        File.WriteAllBytes(notes, Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("hello")).ToArray());
+        var skills = SkillCatalog.Load(Path.Combine(_root, "m"), Path.Combine(_root, "user"));
+
+        Assert.Equal("hello", Read(skills, "brand", "notes.md").Output);
+    }
+
+    [Fact]
+    public void Load_StopsAtMaxSkills()
+    {
+        for (int i = 0; i < SkillCatalog.MaxSkills + 5; i++)
+            Write(@"user\s" + i.ToString("D3") + @"\SKILL.md", "---\ndescription: d\n---\nb");
+
+        Assert.Equal(SkillCatalog.MaxSkills, SkillCatalog.Load(Path.Combine(_root, "m"), Path.Combine(_root, "user")).Count);
     }
 
     [Fact]

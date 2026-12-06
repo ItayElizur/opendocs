@@ -53,7 +53,8 @@ export function skillMenuQuery(text: string): string | null {
 
 export function filterSkills(skills: readonly PaletteSkill[], query: string): PaletteSkill[] {
   const q = query.toLowerCase()
-  return skills.filter((s) => s.name.startsWith(q))
+  // An exact name goes first, so Enter on "/brand" sends it even when "brand-voice" also exists.
+  return skills.filter((s) => s.name.startsWith(q)).sort((a, b) => Number(b.name === q) - Number(a.name === q))
 }
 
 /** Prefix match on the tool name; read tools first, otherwise in the app's own order. */

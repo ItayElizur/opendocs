@@ -29,6 +29,8 @@ namespace OfficeAi.Shared
     {
         public const string ReadToolName = "read_skill_file";
         public const int MaxFiles = 200;
+        // shortcut: a count cap, not lazy bodies. Every body is in the page's startup script; fetch bodies on load_skill if libraries outgrow this.
+        public const int MaxSkills = 100;
         public const int MaxFileBytes = 256 * 1024;
 
         private static readonly Regex NamePattern = new Regex("^[a-z0-9]+(-[a-z0-9]+)*$");
@@ -61,6 +63,7 @@ namespace OfficeAi.Shared
             {
                 foreach (Skill s in LoadRoot(root.Item1, root.Item2))
                 {
+                    if (result.Count >= MaxSkills) { DebugLog.Write("skills: " + s.Dir + " skipped, the limit of " + MaxSkills + " skills is reached"); continue; }
                     if (byName.ContainsKey(s.Name)) { DebugLog.Write("skills: " + s.Dir + " skipped, '" + s.Name + "' already exists in " + byName[s.Name].Dir); continue; }
                     byName[s.Name] = s;
                     result.Add(s);
@@ -235,6 +238,9 @@ namespace OfficeAi.Shared
             var file = new FileInfo(full);
             if (file.Length > MaxFileBytes) return Error("'" + path + "' is larger than " + (MaxFileBytes / 1024) + " KB. Its full path is " + full + ".");
             byte[] bytes = File.ReadAllBytes(full);
+            Encoding utf16 = bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE ? Encoding.Unicode
+                : bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF ? Encoding.BigEndianUnicode : null;
+            if (utf16 != null) return new ToolResult { Output = utf16.GetString(bytes).TrimStart('﻿'), Summary = ReadToolName };
             if (Array.IndexOf(bytes, (byte)0) >= 0)
                 return new ToolResult { Output = "'" + path + "' is a binary file. To use it with a tool that takes a file path (such as inserting an image), pass " + full, Summary = ReadToolName };
             return new ToolResult { Output = new UTF8Encoding(false).GetString(bytes).TrimStart('﻿'), Summary = ReadToolName };
