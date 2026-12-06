@@ -141,6 +141,7 @@ namespace OfficeAi.Shared
                     BusinessPhone = PhoneFrom(nr, Ews.PhoneNumberKey.BusinessPhone),
                     MobilePhone = PhoneFrom(nr, Ews.PhoneNumberKey.MobilePhone),
                     HomePhone = PhoneFrom(nr, Ews.PhoneNumberKey.HomePhone),
+                    IsGroup = nr.Mailbox != null && nr.Mailbox.MailboxType == Ews.MailboxType.PublicGroup,
                 });
             }
         }

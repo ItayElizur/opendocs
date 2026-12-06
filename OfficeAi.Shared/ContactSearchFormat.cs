@@ -16,6 +16,8 @@ namespace OfficeAi.Shared
         public string BusinessPhone;
         public string MobilePhone;
         public string HomePhone;
+        // A distribution group (EWS MailboxType PublicGroup / an Exchange distribution list), not a person.
+        public bool IsGroup;
     }
 
     // Pure formatting + dedupe for search_contacts' output, factored out of the
@@ -23,7 +25,9 @@ namespace OfficeAi.Shared
     // Exchange server.
     public static class ContactSearchFormat
     {
-        public static string Format(IReadOnlyList<ContactMatch> matches, string query, int limit)
+        // The same person seen twice (Contacts, then the GAL) collapses to one entry, keeping the first and filling its
+        // empty phone fields from the later one. limit caps how many distinct people are kept.
+        public static List<ContactMatch> Dedupe(IReadOnlyList<ContactMatch> matches, int limit)
         {
             var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var kept = new List<ContactMatch>();
@@ -53,6 +57,12 @@ namespace OfficeAi.Shared
                 seen[key] = kept.Count;
                 kept.Add(m);
             }
+            return kept;
+        }
+
+        public static string Format(IReadOnlyList<ContactMatch> matches, string query, int limit)
+        {
+            List<ContactMatch> kept = Dedupe(matches, limit);
 
             if (kept.Count == 0)
                 return "No contacts matched \"" + query + "\".";
@@ -63,7 +73,8 @@ namespace OfficeAi.Shared
             return sb.ToString();
         }
 
-        private static string FormatLine(ContactMatch m)
+        // One result line; shared by the group tools (GroupFormat).
+        public static string FormatLine(ContactMatch m)
         {
             string full = m.FullName ?? "";
             string display = m.DisplayName ?? "";
@@ -78,6 +89,7 @@ namespace OfficeAi.Shared
             string line = "- " + primary;
             if (showDisplaySeparately) line += " (" + display + ")";
             if (email.Length > 0 && primary != email) line += " <" + email + ">";
+            if (m.IsGroup) line += " [group]";
             // Phones only when the resolution carried them (no extra EWS call).
             string phones = "";
             if (!string.IsNullOrEmpty(m.BusinessPhone)) phones += ", work " + m.BusinessPhone;

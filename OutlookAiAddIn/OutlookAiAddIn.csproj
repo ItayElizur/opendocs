@@ -167,6 +167,10 @@
       <SubType>Code</SubType>
       <DependentUpon>OutlookTools.cs</DependentUpon>
     </Compile>
+    <Compile Include="OutlookTools.Groups.cs">
+      <SubType>Code</SubType>
+      <DependentUpon>OutlookTools.cs</DependentUpon>
+    </Compile>
     <Compile Include="OutlookTools.Calendar.cs">
       <SubType>Code</SubType>
       <DependentUpon>OutlookTools.cs</DependentUpon>
