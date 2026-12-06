@@ -90,10 +90,16 @@ namespace ExcelAiAddIn
             // No selection change is reported while a cell is being edited, so this is the selection from before the edit.
             if (!_committingEdit)
             {
-                _selSheet = sheet.Name;
-                _selAddress = target.Address;
-                try { _selActive = ((Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { _selActive = null; }
+                try
+                {
+                    _selSheet = sheet.Name;
+                    _selAddress = target.Address;
+                    try { _selActive = ((Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { _selActive = null; }
+                    DebugLog.Write("edit-commit: remembered " + _selSheet + "!" + _selAddress + " (active " + _selActive + ")");
+                }
+                catch (System.Exception ex) { DebugLog.WriteException("edit-commit: remembering the selection", ex); }
             }
+            else DebugLog.Write("edit-commit: selection change ignored while committing");
 
             string address = target.Address[false, false];
             int areaCount = target.Areas.Count;
