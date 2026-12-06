@@ -18,6 +18,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   postMode: () => {},
   injectedDisabledModes: () => h.disabledModes,
   injectedApprovals: () => ({}),
+  injectedSkills: () => [],
   postNewChatDivider: () => {},
   postTlsBypass: () => {},
   requestDocSettings: () => {},
@@ -57,7 +58,6 @@ function boot(extra: Record<string, unknown> = {}) {
     tools: [{ name: 'read_doc', description: 'reads', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] as any,
     toolDisplay: { read_doc: { label: { en: 'Read', he: 'Read' }, description: { en: 'reads', he: 'reads' } } },
     systemPrompt: 'sys',
-    skillId: 'test',
     starters: [],
     readOnlyTools: ['read_doc'],
     ...extra,
@@ -131,6 +131,17 @@ describe('direct tool call in the app shell', () => {
     expect(messages[1].toolCalls[0].input.text).toBe(`sk-ABCDEFGHIJKLMNOPQRSTUVWX ${MODEL_KEY}`)
   })
 
+  it('prints the result of a direct call in the chat', async () => {
+    const { send, root } = boot()
+    send('!read_doc({})')
+    finishCall('DIRECT-RESULT')
+    await flush()
+    const reply = root.querySelector('.ai-msg-assistant')!
+    expect(reply.textContent).toContain('read_doc')
+    expect(reply.textContent).toContain('DIRECT-RESULT')
+    expect(root.querySelector('.ai-msg-user .direct-tok')!.textContent).toBe('!read_doc')
+  })
+
   it('saves a reply after the typed line, so the call survives a reload', async () => {
     const { send } = boot()
     send('!read_doc({})')
@@ -140,7 +151,7 @@ describe('direct tool call in the app shell', () => {
       { role: 'user', text: '!read_doc({})' },
       { role: 'assistant', text: 'read_doc: DIRECT-RESULT' },
     ])
-    const loop = new AgentLoop({ transport: { stream: () => ({ cancel() {} }) } as any, skill: { tools: [], executeTool: async () => ({ output: '', isError: false, summary: '' }) } as any })
+    const loop = new AgentLoop({ transport: { stream: () => ({ cancel() {} }) } as any, toolset: { tools: [], executeTool: async () => ({ output: '', isError: false, summary: '' }) } as any })
     loop.restore(h.persisted as any)
     expect(JSON.stringify(loop.messages)).toContain('!read_doc')
   })
@@ -190,6 +201,102 @@ describe('an Outlook item window', () => {
     expect(sent).toContain('Optional attendees: Noa')
     expect(sent).toContain('cannot change it')
     expect(sent).toContain('event_id (Outlook EntryID) is E1')
+  })
+})
+
+describe('the Outlook calendar view', () => {
+  it('gives the selected appointment, with its event_id', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'calendarEvent', entryId: 'E7', subject: 'Design review',
+      location: 'Room 4', start: '2026-12-07 10:00', end: '2026-12-07 11:00', allDay: false,
+    })
+    send('who is invited?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('selected the appointment \\"Design review')
+    expect(sent).toContain('event_id (Outlook EntryID) is E7')
+    expect(sent).not.toContain('edit_current_body')
+  })
+
+  it('gives the dates on screen and the visible calendars when nothing is selected', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'calendarView', viewMode: 'Week',
+      firstDate: '2026-12-06', lastDate: '2026-12-12', calendars: ['Calendar', 'Team'],
+    })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('showing 2026-12-06 to 2026-12-12')
+    expect(sent).toContain('Visible calendars: Calendar, Team')
+    expect(sent).toContain('No appointment is selected')
+  })
+})
+
+describe('the Outlook calendar view: what "this week" means', () => {
+  const view = { hasSelection: true, app: 'outlook', itemKind: 'calendarView', calendars: ['Calendar'] }
+
+  it('a week on screen is this week, even when it is not the current week', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Week', firstDate: '2026-08-24', lastDate: '2026-08-30', selectedDate: '2026-08-26' })
+    send('find a slot this week')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('mean the dates on screen, even when they are not the current week')
+    expect(sent).toContain('always mean the real dates')
+    expect(sent).toContain('Say which dates you used')
+    expect(sent).not.toContain('several weeks')
+  })
+
+  it('the month view: this week is the week of the selected day', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Month', firstDate: '2026-11-29', lastDate: '2027-01-09', selectedDate: '2026-12-17' })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('the week of the selected day (2026-12-17)')
+    expect(sent).not.toContain('mean the dates on screen')
+    expect(sent).toContain('always mean the real dates')
+  })
+
+  it('the month view with no selected day: the current week', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Month', firstDate: '2026-11-29', lastDate: '2027-01-09' })
+    send('what is on this week?')
+    await flush()
+    expect(lastMessages()).toContain('or the current week when no day is selected')
+  })
+
+  it('no dates known: this week is the current week, not the screen', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Week' })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('means the current week')
+    expect(sent).not.toContain('mean the dates on screen')
+  })
+})
+
+describe('dismissing the selection pill (#82)', () => {
+  const text = { hasSelection: true, preview: 'SELECTED', fullText: 'SELECTED-PARAGRAPH-TEXT' }
+
+  it('stops sending the selection after the x, and sends it again after the next selection change', async () => {
+    const { root, send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged(text)
+    root.querySelector<HTMLButtonElement>('#scopeHintX')!.click()
+    send('first')
+    await flush()
+    expect(lastMessages()).not.toContain('SELECTED-PARAGRAPH-TEXT')
+    h.streams.at(-1)!.cb.onDelta('ok')
+    h.streams.at(-1)!.cb.onDone()
+    await flush()
+
+    h.bridge.onSelectionChanged(text)
+    send('second')
+    await flush()
+    expect(lastMessages()).toContain('SELECTED-PARAGRAPH-TEXT')
   })
 })
 

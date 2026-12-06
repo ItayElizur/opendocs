@@ -138,7 +138,25 @@ namespace OfficeAi.Shared
                     FullName = FullNameFrom(nr),
                     DisplayName = DisplayNameFrom(nr, email),
                     Email = email,
+                    BusinessPhone = PhoneFrom(nr, Ews.PhoneNumberKey.BusinessPhone),
+                    MobilePhone = PhoneFrom(nr, Ews.PhoneNumberKey.MobilePhone),
+                    HomePhone = PhoneFrom(nr, Ews.PhoneNumberKey.HomePhone),
                 });
+            }
+        }
+
+        // A property the server did not return throws ServiceObjectPropertyException on access; that must read as "no phone",
+        // not break the whole contact search.
+        private static string PhoneFrom(Ews.NameResolution nr, Ews.PhoneNumberKey key)
+        {
+            try
+            {
+                string v;
+                return nr.Contact != null && nr.Contact.PhoneNumbers != null && nr.Contact.PhoneNumbers.TryGetValue(key, out v) ? v : null;
+            }
+            catch (Ews.ServiceObjectPropertyException)
+            {
+                return null;
             }
         }
 

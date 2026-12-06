@@ -1,4 +1,4 @@
-import { AgentLoop, randomId, type AgentSkill, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
+import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
 import { streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
@@ -9,6 +9,7 @@ import {
   postMode,
   injectedDisabledModes,
   injectedApprovals,
+  injectedSkills,
   postNewChatDivider,
   postTlsBypass,
   requestDocSettings,
@@ -20,7 +21,10 @@ import {
   type RawSelectionPayload,
 } from './bridge'
 import { getSettings, makeTransport, setSettings } from './settings'
+import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
+import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -56,6 +60,7 @@ export type SelectionContext =
       fullText: string
       startBlockIndex: number
       endBlockIndex: number
+      listItems: string | null
       objectKind: 'table' | 'chart' | 'smartart' | null
       objectIndex: number
     }
@@ -73,7 +78,7 @@ export type SelectionContext =
     }
   | { kind: 'slides'; slideIndexes: number[]; layoutName: string | null }
   | { kind: 'shapes'; slideIndex: number; shapeIndexes: number[]; names: string[]; textPreview: string[]; layoutName: string | null }
-  | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; layoutName: string | null }
+  | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; paragraphs: string | null; layoutName: string | null }
   | {
       kind: 'mail'
       count: number
@@ -84,6 +89,8 @@ export type SelectionContext =
       conversationTopic: string | null
     }
   | { kind: 'outlookMailItem'; entryId: string; subject: string; to: string; cc: string; bcc: string; bodyPreview: string }
+  | { kind: 'calendarEvent'; entryId: string; subject: string; location: string; start: string; end: string; allDay: boolean }
+  | { kind: 'calendarView'; viewMode: string; firstDate: string; lastDate: string; selectedDate: string; calendars: string[] }
   | {
       kind: 'outlookAppointment'
       entryId: string
@@ -115,6 +122,20 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       effectiveAddress: raw.effectiveAddress ?? null,
       effectiveCellCount: raw.effectiveCellCount ?? 0,
     }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return {
+      kind: 'calendarEvent',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      location: raw.location ?? '',
+      start: raw.start ?? '',
+      end: raw.end ?? '',
+      allDay: raw.allDay ?? false,
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { kind: 'calendarView', viewMode: raw.viewMode ?? '', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', selectedDate: raw.selectedDate ?? '', calendars: raw.calendars ?? [] }
   }
   if (raw.app === 'outlook' && raw.itemKind === 'mail') {
     return {
@@ -170,7 +191,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       }
     }
     if (raw.selKind === 'shapeText') {
-      return { kind: 'shapeText', slideIndex: raw.slideIndex ?? 0, shapeIndex: raw.shapeIndex ?? 0, text: raw.text ?? '', layoutName: raw.layoutName ?? null }
+      return { kind: 'shapeText', slideIndex: raw.slideIndex ?? 0, shapeIndex: raw.shapeIndex ?? 0, text: raw.text ?? '', paragraphs: raw.paragraphs ?? null, layoutName: raw.layoutName ?? null }
     }
     return { kind: 'none' }
   }
@@ -181,6 +202,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
     fullText: raw.fullText ?? '',
     startBlockIndex: raw.startBlockIndex ?? -1,
     endBlockIndex: raw.endBlockIndex ?? -1,
+    listItems: raw.listItems ?? null,
     objectKind: raw.objectKind ?? null,
     objectIndex: raw.objectIndex ?? -1,
   }
@@ -211,6 +233,9 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
       if (ctx.startBlockIndex < 0) return `Content selected by the user:\n${ctx.fullText}`
       return (
         `The user has selected paragraphs [${ctx.startBlockIndex}-${ctx.endBlockIndex}] (0-based, inclusive):\n${ctx.fullText}\n` +
+        (ctx.listItems
+          ? `List paragraphs in the selection (index, kind, level): ${ctx.listItems}. Use read_blocks with format:"html" to see the nesting.\n`
+          : '') +
         `To replace or transform this selection in place, use replace_blocks with startIndex:${ctx.startBlockIndex}, endIndex:${ctx.endBlockIndex} rather than insert_content.`
       )
     case 'range': {
@@ -255,6 +280,9 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
       return (
         `The user has selected text inside shape ${ctx.shapeIndex} on slide ${ctx.slideIndex}: "${ctx.text}" - ` +
         `the selection is a run within that shape, not the whole shape.` +
+        (ctx.paragraphs ? ` Its paragraphs (index within the shape: level, bullet, direction):
+${ctx.paragraphs}
+format_element's paragraphIndex takes that index.` : '') +
         (ctx.layoutName ? ` That slide's layout is "${ctx.layoutName}".` : '')
       )
     case 'mail': {
@@ -272,6 +300,30 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
         (ctx.folderName ? ` in the ${ctx.folderName} folder` : '') +
         (ctx.conversationTopic ? ` (conversation: "${ctx.conversationTopic}")` : '') +
         `. Their message_ids (Outlook EntryIDs) are: ${ctx.entryIds.join(', ')}.`
+      )
+    }
+    case 'calendarEvent':
+      return (
+        `The user is looking at their calendar and has selected the appointment "${ctx.subject}"` +
+        (ctx.allDay ? `, all day, from ${ctx.start} to ${ctx.end}` : `, from ${ctx.start} to ${ctx.end}`) +
+        (ctx.location ? `, location: ${ctx.location}` : '') +
+        `. Its event_id (Outlook EntryID) is ${ctx.entryId} - pass that straight to get_event, draft_event, respond_meeting, etc.`
+      )
+    case 'calendarView': {
+      // "This week" is the screen when it shows up to a week, even when that is not the current week; the month view shows
+      // several weeks, so it is the week of the selected day. "Today" and "tomorrow" are the real dates (the date line).
+      const days = daysOnScreen(ctx.firstDate, ctx.lastDate)
+      const thisWeek = days > 7
+        ? `The screen shows several weeks, so "this week" means the week of the selected day${ctx.selectedDate ? ` (${ctx.selectedDate})` : ', or the current week when no day is selected'}`
+        : days > 0
+          ? '"This week", "these days" and "here" mean the dates on screen, even when they are not the current week'
+          : '"This week" means the current week'
+      return (
+        `The user is looking at their calendar (${ctx.viewMode || 'calendar'} view)` +
+        (ctx.firstDate ? (ctx.firstDate === ctx.lastDate ? `, showing ${ctx.firstDate}` : `, showing ${ctx.firstDate} to ${ctx.lastDate}`) : '') +
+        (ctx.calendars.length ? `. Visible calendars: ${ctx.calendars.join(', ')}` : '') +
+        `. No appointment is selected. ${thisWeek}; "today" and "tomorrow" always mean the real dates (see the date line). ` +
+        'Say which dates you used. list_events keeps its own date arguments, so pass them.'
       )
     }
     case 'outlookMailItem':
@@ -356,7 +408,13 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
     }
     return { hasSelection: true, extent: { kind: 'range', address: raw.address ?? '', rows: raw.rows ?? 0, cols: raw.cols ?? 0 } }
   }
-  if (raw.app === 'outlook' && raw.itemKind) {
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return { hasSelection: true, extent: { kind: 'calendarEvent', subject: raw.subject ?? '' } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { hasSelection: true, extent: { kind: 'calendarView', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', calendars: raw.calendars ?? [] } }
+  }
+  if (raw.app === 'outlook' && (raw.itemKind === 'mail' || raw.itemKind === 'appointment')) {
     return { hasSelection: true, extent: { kind: 'outlookItem', itemKind: raw.itemKind, subject: raw.subject ?? '' } }
   }
   if (raw.app === 'outlook') {
@@ -389,11 +447,10 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
 
 export interface AddInConfig {
   /** every tool this app implements */
-  tools: AgentSkill['tools']
+  tools: Toolset['tools']
   /** FT-1 Task 5: localized settings-screen label/description, keyed by tool name. */
   toolDisplay: Record<string, ToolDisplayInfo>
   systemPrompt: string
-  skillId: string
   starters: Array<{ en: string; he: string }>
   /** tool names available in Read only mode */
   readOnlyTools: string[]
@@ -420,6 +477,13 @@ export interface AddInConfig {
   autoSendTools?: string[]
   /** How the Approve card looks for some calls (see ConfirmRule). Whether a card is shown at all is the policy's call (policy.json requireApproval). */
   confirmActions?: ConfirmRule[]
+}
+
+/** How many days a calendar view shows, from its first and last date (yyyy-MM-dd); 0 when either is missing or invalid. */
+export function daysOnScreen(firstDate: string, lastDate: string): number {
+  const first = Date.parse(firstDate + 'T00:00:00Z')
+  const last = Date.parse(lastDate + 'T00:00:00Z')
+  return Number.isFinite(first) && Number.isFinite(last) && last >= first ? Math.round((last - first) / 86400000) + 1 : 0
 }
 
 // Gives the model ground truth for "today" (relative-date tool args otherwise
@@ -455,13 +519,21 @@ export function startAddIn(config: AddInConfig): void {
   const modes = allModes.filter((m) => !disabledModes.has(m))
   let editingMode: EditingMode = defaultModeFor(modes, config.defaultMode ?? 'trackChanges')
 
-  const readOnlySet = new Set(config.readOnlyTools)
+  // This app's skills (SkillCatalog.cs). With none, the tools and the prompt are exactly what the app configured. The
+  // two skill tools only read, so this page counts them read-only in every mode and no app's tier list names them.
+  const skills = injectedSkills()
+  const skillTools = skills.length > 0 ? SKILL_TOOLS : []
+  const tools = [...config.tools, ...skillTools]
+  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}) }
+  const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name)]
+
+  const readOnlySet = new Set(readOnlyTools)
 
   // Administrator approvals (policy.json requireApproval; see OfficeAi.Shared/ModePolicy.cs.md): tool -> modes that
   // need an Approve. "*" is every tool that is not read-only, and a tool's own entry overrides it. Full autonomy never
   // asks. A tool name this app does not have is ignored: getting the names right is the administrator's job.
   const approvals = injectedApprovals()
-  const knownTools = new Set(config.tools.map((t) => t.name))
+  const knownTools = new Set(tools.map((t) => t.name))
   const has = (name: string) => Object.prototype.hasOwnProperty.call(approvals, name)
   function needsApproval(name: string): boolean {
     // Full autonomy never asks, and a name this app does not have is never asked about (the call fails in the app).
@@ -470,17 +542,17 @@ export function startAddIn(config: AddInConfig): void {
     const modes = has(name) ? approvals[name] : approvals['*']
     return Array.isArray(modes) && modes.includes(editingMode)
   }
-  const commentOnlySet = new Set([...config.readOnlyTools, ...(config.commentOnlyExtraTools ?? [])])
+  const commentOnlySet = new Set([...readOnlyTools, ...(config.commentOnlyExtraTools ?? [])])
   // null (every app but Outlook) = "no opinion" - trackChanges falls through
   // to "everything", unchanged from before this field existed.
   const trackChangesSet = config.trackChangesExtraTools ? new Set([...commentOnlySet, ...config.trackChangesExtraTools]) : null
 
   function availableForMode(): string[] {
     if (modes.length === 0) return []
-    if (editingMode === 'readOnly') return config.tools.filter((t) => readOnlySet.has(t.name)).map((t) => t.name)
-    if (editingMode === 'commentOnly') return config.tools.filter((t) => commentOnlySet.has(t.name)).map((t) => t.name)
-    if (editingMode === 'trackChanges' && trackChangesSet) return config.tools.filter((t) => trackChangesSet.has(t.name)).map((t) => t.name)
-    return config.tools.map((t) => t.name)
+    if (editingMode === 'readOnly') return tools.filter((t) => readOnlySet.has(t.name)).map((t) => t.name)
+    if (editingMode === 'commentOnly') return tools.filter((t) => commentOnlySet.has(t.name)).map((t) => t.name)
+    if (editingMode === 'trackChanges' && trackChangesSet) return tools.filter((t) => trackChangesSet.has(t.name)).map((t) => t.name)
+    return tools.map((t) => t.name)
   }
 
   // FT-1 Task 4: `null` means "no override - use the scope's full default set".
@@ -489,12 +561,12 @@ export function startAddIn(config: AddInConfig): void {
   // switch that would make it stale or, worse, too permissive.
   let registeredTools: Set<string> | null = null
 
-  function activeTools(): AgentSkill['tools'] {
+  function activeTools(): Toolset['tools'] {
     const available = new Set(availableForMode())
     // Intersect with `available` even when an override is present - Task 4
     // Step 3: this is what keeps an out-of-scope tool from ever reaching the
     // model even if the override set is stale or was tampered with.
-    return config.tools.filter((t) => available.has(t.name) && (registeredTools === null || registeredTools.has(t.name)))
+    return tools.filter((t) => available.has(t.name) && (registeredTools === null || registeredTools.has(t.name)))
   }
 
   // The lowest editing mode that offers a tool, for the "!" palette's pill. Same sets availableForMode() filters by.
@@ -508,8 +580,8 @@ export function startAddIn(config: AddInConfig): void {
   // toolDisplay map, so entry.ts only needs to supply {label, description}
   // per tool name - one shared place decides the fallback-on-drift behavior
   // (Task 5 Step 4) instead of every app reimplementing it.
-  const toolDisplayList: ToolDisplayEntry[] = config.tools.map((t) => {
-    const entry = config.toolDisplay[t.name]
+  const toolDisplayList: ToolDisplayEntry[] = tools.map((t) => {
+    const entry = toolDisplay[t.name]
     if (!entry) {
       // eslint-disable-next-line no-console
       console.warn(`[app-shell] tool "${t.name}" has no toolDisplay entry - falling back to its raw schema name`)
@@ -536,14 +608,13 @@ export function startAddIn(config: AddInConfig): void {
     activeDocMessage = savedDocMessage
   }
 
-  const skill: AgentSkill = {
-    id: config.skillId,
+  const toolset: Toolset = {
     systemPrompt: config.systemPrompt,
     // Live getter (not a fixed array): AgentLoop.startTurn() reads
-    // this.options.skill.tools fresh every turn (see
+    // this.options.toolset.tools fresh every turn (see
     // shared/web-src/agent-core/loop.ts), so this recomputes the tool list
     // per-turn from the current editingMode without needing to rebuild the
-    // whole skill object or touch agent-core.
+    // whole toolset object or touch agent-core.
     get tools() {
       return activeTools()
     },
@@ -566,6 +637,7 @@ export function startAddIn(config: AddInConfig): void {
   // mode (needsApproval). The app's matching confirmActions rule shapes the card; a tool with none gets a plain card
   // with its name and simple arguments. A typed "!" call (runDirectCall) skips this: the user wrote the call themselves.
   async function executeConfirmed(call: AgentToolCall, signal?: AbortSignal): Promise<ToolExecution> {
+    if (call.name === LOAD_SKILL) return runTool(call)
     if (needsApproval(call.name)) {
       const rule = config.confirmActions?.find((r) => r.name === call.name && (r.when?.(call.input) ?? true))
       const lang = effectiveLang(currentLangPref)
@@ -588,7 +660,7 @@ export function startAddIn(config: AddInConfig): void {
       if (rule) {
         for (const f of rule.fields?.(call.input) ?? []) if (f.value) rows.push({ label: ui.translate(`confirmField_${f.key}`), value: f.value })
       } else {
-        const shown = config.toolDisplay[call.name]
+        const shown = toolDisplay[call.name]
         rows.push({ label: ui.translate('confirmField_action'), value: shown?.label[lang] ?? call.name })
         if (shown?.description[lang]) rows.push({ label: ui.translate('confirmField_what'), value: shown.description[lang] })
         rows.push(...argumentRows(call.input))
@@ -597,6 +669,12 @@ export function startAddIn(config: AddInConfig): void {
       const approved = await ui.confirmAction({ title, rows, danger: rule?.danger === true }, signal)
       if (!approved) return { output: DECLINED_TEXT, isError: true, summary: call.name }
     }
+    return runTool(call)
+  }
+
+  // load_skill is answered from the catalog this page already holds; every other tool runs in the app.
+  function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
+    if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
     return callDotNetTool(call.name, call.input)
   }
 
@@ -667,6 +745,7 @@ export function startAddIn(config: AddInConfig): void {
   const ui = mountChatUI(root, {
     starters: config.starters,
     tools: toolDisplayList,
+    skills: skills.filter((s) => s.userInvocable).map(({ name, description, argumentHint }) => ({ name, description, argumentHint })),
     scopeUnit: config.scopeUnit,
     modes: allModes,
     disabledModes: allModes.filter((m) => disabledModes.has(m)),
@@ -677,6 +756,8 @@ export function startAddIn(config: AddInConfig): void {
       registeredTools = new Set(registered)
     },
     onCollapseChange: (collapsed) => postCollapse(collapsed),
+    // Issue #82: behave as if nothing were selected until the next selection-changed message.
+    onDismissSelection: () => { latestSelectionContext = { kind: 'none' } },
     initialSettings: (() => {
       const s = getSettings()
       const slot = s.ai.providers[s.ai.provider]
@@ -726,7 +807,8 @@ export function startAddIn(config: AddInConfig): void {
       ui.beginAssistantMessage()
       ui.setBusy(true)
       persistMessage('user', text)
-      loop.run(text)
+      // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
+      loop.run(toModelText(text, skills, loop.messages))
     },
     onNewChat: () => {
       postNewChatDivider()
@@ -918,7 +1000,7 @@ export function startAddIn(config: AddInConfig): void {
     ui.setBusy(true, false)
     const group = ui.beginToolGroup()
     const step = group.addStep(name, args)
-    void Promise.resolve(callDotNetTool(call.name, call.input))
+    void Promise.resolve(runTool(call))
       .catch((e: unknown): ToolExecution => ({ output: e instanceof Error ? e.message : String(e), isError: true, summary: name }))
       .then((execution) => {
         if (generation !== directCallGeneration) return
@@ -927,6 +1009,8 @@ export function startAddIn(config: AddInConfig): void {
         ui.setBusy(false)
         step.complete({ output: execution.output, isError: execution.isError, mutated: execution.mutated })
         group.end()
+        // The result is printed in the chat, not only kept inside the collapsed step.
+        ui.endAssistantMessage(directResultText(name, execution.output, execution.isError))
         loop.recordToolExchange(text, call, execution)
         // A reply after the typed line keeps the exchange when the saved chat is restored (restore drops unanswered user lines).
         persistMessage('assistant', `${name}${execution.isError ? ' failed' : ''}: ${execution.output.replace(/\s+/g, ' ').slice(0, 200)}`)
@@ -943,19 +1027,19 @@ export function startAddIn(config: AddInConfig): void {
     pendingQueuedText = null
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    loop.run(queued)
+    loop.run(toModelText(queued, skills, loop.messages))
   }
 
   const loop = new AgentLoop({
     transport: makeTransport(),
-    skill,
+    toolset,
     redact: redactModelKeys,
     // Called every turn. The date line (todayContextLine()) is computed
     // fresh each call, on purpose - see its own comment. activeDocMessage
     // only changes at conversation-start boundaries - see beginConversation()
     // above - and is labeled explicitly as user-supplied so the model treats
     // it as standing instructions from the user, not as system policy.
-    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : ''),
+    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
     events: {
       onText: (text) => {
         textStreamedSinceGroup = true
@@ -1025,7 +1109,10 @@ export function startAddIn(config: AddInConfig): void {
   initBridge({
     onHistoryLoaded: (messages) => {
       ui.showHistoric(messages)
-      loop.restore(messages.map((m) => ({ role: m.role, text: m.text })))
+      // Saved "/skill" lines are expanded again, in order, so the model sees what it saw before the reload.
+      const restored: Array<{ role: 'user' | 'assistant'; text: string }> = []
+      for (const m of messages) restored.push({ role: m.role, text: m.role === 'user' ? toModelText(m.text, skills, restored as AgentMessage[]) : m.text })
+      loop.restore(restored)
     },
     onSelectionChanged: (raw) => {
       latestSelectionContext = toSelectionContext(raw)

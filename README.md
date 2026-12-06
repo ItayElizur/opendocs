@@ -334,7 +334,14 @@ For example:
     -v:minimal
 ```
 
-Each add-in's TypeScript entry point is bundled with esbuild **before** MSBuild runs:
+Each add-in's TypeScript entry point is bundled with esbuild **before** MSBuild runs. The shared code's npm dependencies (the Vercel AI SDK) live in `shared/`, so install them once, along with each add-in's own:
+
+```powershell
+cd shared; npm ci; cd ..
+cd WordAiAddIn; npm ci; cd ..
+```
+
+Then bundle:
 
 ```powershell
 cd WordAiAddIn
@@ -419,6 +426,16 @@ The shared chat UI uses Vitest:
 cd shared/chat-ui
 npx vitest run
 ```
+
+### Skills
+
+Each app can have skills: folders in the Agent Skills format that Claude Code uses (a `SKILL.md` with a name, a
+description and instructions, plus any references, templates or images). Type `/` anywhere in the message box
+to list them, pick one with the arrow keys and Tab, add any arguments, and press Enter. The chat shows what you
+typed; the assistant gets the skill's instructions. The assistant can also load a skill by itself when your request
+matches its description. A skill mentioned after other text runs without arguments, and its instructions
+go before your message. IT installs skills for everyone (see [`docs/it-deployment.md`](docs/it-deployment.md));
+your own go in `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\<name>\SKILL.md` and appear after Office restarts.
 
 ### Running a tool without the model
 

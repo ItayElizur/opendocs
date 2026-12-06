@@ -30,6 +30,9 @@
     --direct: #b4236f;
     --direct-ghost: rgb(180 35 111 / 9%);
     --direct-ring: rgb(180 35 111 / 45%);
+    --skill: #0f766e;
+    --skill-ghost: rgb(15 118 110 / 9%);
+    --skill-ring: rgb(15 118 110 / 45%);
 
     --radius-6: 6px; --radius-8: 8px; --radius-12: 12px; --radius-16: 16px; --radius-30: 30px;
     --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -59,6 +62,9 @@
     --direct: #f06bb0;
     --direct-ghost: rgb(240 107 176 / 13%);
     --direct-ring: rgb(240 107 176 / 50%);
+    --skill: #2dd4bf;
+    --skill-ghost: rgb(45 212 191 / 13%);
+    --skill-ring: rgb(45 212 191 / 50%);
     --color-brand-secondary: #4a9eff;
     --mode-readonly: #9ca3af;
     --mode-comment: #2dd4bf;
@@ -354,7 +360,7 @@
     align-self: flex-end; background: var(--color-bg-subtle); padding: 8px 16px;
     border-radius: var(--radius-16) var(--radius-16) 4px var(--radius-16);
     max-width: 80%; line-height: 1.5; font-size: 16px;
-    overflow-wrap: break-word;
+    overflow-wrap: break-word; white-space: pre-wrap;
   }
   [dir='rtl'] .ai-msg-user { align-self: flex-start; border-radius: var(--radius-16) var(--radius-16) var(--radius-16) 4px; }
 
@@ -540,6 +546,20 @@
 
   /* "!" direct-call palette (Developer tools): a popup above the message box, in the style of Claude Code's / menu. */
   .ai-composer:has(.ai-palette:not([hidden])) .ai-input-box { border-color: var(--direct); box-shadow: 0 0 0 3px var(--direct-ring), var(--docs-shadow-composer); }
+  /* The "/" skill list has its own colour, so it reads differently from the "!" tool list. */
+  .ai-composer:has(.ai-palette[data-kind='skills']:not([hidden])) .ai-input-box { border-color: var(--skill); box-shadow: 0 0 0 3px var(--skill-ring), var(--docs-shadow-composer); }
+  .ai-palette[data-kind='skills'] { --direct: var(--skill); --direct-ghost: var(--skill-ghost); --direct-ring: var(--skill-ring); }
+  .ai-textarea-wrap { position: relative; margin: 12px 0 4px; } /* the margin is here, not on the textarea, so the mirror's inset:0 matches the textarea exactly */
+  .ai-textarea-mirror, textarea.ai-textarea { padding: 0 14px; font-size: 16px; line-height: 24px; font-family: inherit; }
+  .ai-textarea-mirror {
+    position: absolute; inset: 0; overflow-y: auto; pointer-events: none;
+    white-space: pre-wrap; overflow-wrap: break-word; color: var(--color-text-primary);
+  }
+  .ai-textarea-mirror[hidden] { display: none; }
+  .skill-tok { color: var(--skill); } /* colour only in the box: bold is wider than the textarea's own text and would push the caret off */
+  .direct-tok { color: var(--direct); }
+  .ai-msg-user .skill-tok, .ai-msg-user .direct-tok { font-weight: 600; }
+  textarea.ai-textarea.has-skill { color: transparent; caret-color: var(--color-text-primary); }
   .ai-palette {
     position: absolute; inset-inline: 12px; bottom: calc(100% - 6px); z-index: 20; max-height: 60vh; display: flex; flex-direction: column;
     background: var(--color-bg-page); border: 1px solid var(--color-border-strong); border-radius: var(--radius-12);
@@ -555,6 +575,7 @@
   .ai-dock[dir='rtl'] .ai-palette-row.sel { box-shadow: inset -2px 0 0 var(--direct); }
   .ai-palette-row .nm { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; unicode-bidi: isolate; }
   .ai-palette-row .nm mark { background: none; color: var(--direct); font-weight: 700; }
+  .ai-palette-row .nm .hint { color: var(--color-text-tertiary); }
   .ai-palette-row .ds { grid-column: 1; font-size: 11.5px; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ai-palette-tier { grid-row: 1 / span 2; grid-column: 2; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
   .tier-readOnly { color: var(--mode-readonly); } .tier-commentOnly { color: var(--mode-comment); } .tier-trackChanges { color: var(--mode-track); } .tier-fullAutonomy { color: var(--mode-auto); }
@@ -590,15 +611,19 @@
      scope for the message about to be sent, not a standalone panel setting) */
   .ai-scope-hint {
     display: inline-flex; align-items: center; gap: 6px; margin: 12px 14px 0; padding: 3px 10px; border-radius: var(--radius-30);
-    background: var(--docs-brand-ghost); color: var(--color-brand-secondary); font-size: 12px; font-weight: 500; cursor: help;
+    background: var(--docs-brand-ghost); color: var(--color-brand-secondary); font-size: 12px; font-weight: 500;
     max-width: calc(100% - 28px);
   }
   .ai-scope-hint .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
   .ai-scope-hint .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* flex + gap only (no left/right), so the x sits at the end of the pill in both LTR and RTL */
+  .ai-scope-x { flex-shrink: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; border-radius: 50%; }
+  .ai-scope-x:hover, .ai-scope-x:focus-visible { background: var(--docs-brand-ring); }
+  .ai-scope-x[hidden] { display: none; }
 
   textarea.ai-textarea {
     display: block; width: 100%; resize: none; border: none; background: none; outline: none;
-    padding: 0 14px; margin: 12px 0 4px; font-size: 16px; line-height: 24px; font-family: inherit;
+    padding: 0 14px; margin: 0; font-size: 16px; line-height: 24px; font-family: inherit;
     min-height: 48px; max-height: 168px; overflow-y: auto; color: var(--color-text-primary);
   }
   textarea.ai-textarea::placeholder { color: var(--color-text-tertiary); }

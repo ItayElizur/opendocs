@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { caretLineMeasurement, defaultModeFor, mountChatUI, type ToolDisplayEntry } from './chat-ui'
 
 const TEST_TOOLS: ToolDisplayEntry[] = [
@@ -443,6 +445,40 @@ describe('mountChatUI', () => {
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Whole document')
   })
 
+  it('the pill x shows only with a selection, hides the context on click, and returns on the next selection', () => {
+    const { root, handle } = setup()
+    const x = root.querySelector<HTMLButtonElement>('#scopeHintX')!
+    const label = root.querySelector('#scopeHintLabel')!
+    expect(x.hidden).toBe(true)
+    handle.setSelectionScope({ hasSelection: false })
+    expect(x.hidden).toBe(true)
+    handle.setSelectionScope({ hasSelection: true, preview: 'Q3' })
+    expect(x.hidden).toBe(false)
+    expect(x.getAttribute('aria-label')).toBe('Ignore this selection until it changes')
+    x.click()
+    expect(x.hidden).toBe(true)
+    expect(label.textContent).toBe('Whole document')
+    handle.setSelectionScope({ hasSelection: true, preview: 'Q4' })
+    expect(x.hidden).toBe(false)
+    expect(label.textContent).toBe('Selection: "Q4..."')
+  })
+
+  it('the pill x is not shown on the Outlook draft or event window pill, but is on a mail selection', () => {
+    const { root, handle } = setup()
+    const x = root.querySelector<HTMLButtonElement>('#scopeHintX')!
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'mail', subject: 'Draft subject' } })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Draft subject')
+    expect(x.hidden).toBe(true) // the item the pane belongs to, not a selection: nothing would bring the context back
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'mailSelection', count: 1, subject: 'Selected mail' } })
+    expect(x.hidden).toBe(false)
+  })
+
+  it('the pill x has a Hebrew label', () => {
+    const { root, handle } = setup()
+    handle.setLang('he')
+    expect(root.querySelector('#scopeHintX')!.getAttribute('aria-label')).toBe('התעלם מהבחירה עד שתשתנה')
+  })
+
   it('saving settings with a language change updates panel strings via Save, not live', () => {
     const { root, onSettingsSave } = setup()
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
@@ -831,6 +867,15 @@ describe('mountChatUI', () => {
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
+  })
+
+  it('user messages keep their newlines (text verbatim, bubble styled pre-wrap)', () => {
+    const { root, handle } = setup()
+    handle.addUserMessage('line one\nline two')
+    expect(root.querySelector('.ai-msg-user')!.textContent).toBe('line one\nline two')
+    // jsdom does no layout, so assert the rule that makes the browser honor the newline.
+    const css = readFileSync(fileURLToPath(import.meta.resolve('./chat-ui.css')), 'utf8')
+    expect(css).toMatch(/\.ai-msg-user \{[^}]*white-space: pre-wrap/)
   })
 
   it('the tools list renders one row per tool with localized labels that relocalize on language switch', () => {
@@ -1231,6 +1276,17 @@ describe('mountChatUI', () => {
 
     handle.setSelectionScope({ hasSelection: true, extent: { kind: 'mailSelection', count: 4, subject: 'Q3 planning' } })
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('4 emails')
+  })
+
+  it('Outlook calendar view pill: the selected event, else the dates and calendars on screen', () => {
+    const { root, handle } = setup({ scopeUnit: 'mailbox' })
+    const label = () => root.querySelector('#scopeHintLabel')!.textContent
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarEvent', subject: 'Design review' } })
+    expect(label()).toBe('Design review')
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarView', firstDate: '2026-12-06', lastDate: '2026-12-12', calendars: ['Calendar'] } })
+    expect(label()).toBe('Calendar · 2026-12-06 – 2026-12-12 · Calendar')
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarView', firstDate: '2026-12-07', lastDate: '2026-12-07', calendars: ['A', 'B'] } })
+    expect(label()).toBe('Calendar · 2026-12-07 · 2 calendars')
   })
 
   it('an Outlook item window shows its subject, or names the draft or event before it has one', () => {
@@ -1721,5 +1777,183 @@ describe('confirmAction card', () => {
     const { root, handle } = setup()
     void handle.confirmAction({ title: 'Delete it?', rows: [] })
     expect(root.querySelector('.ai-confirm')!.getAttribute('aria-label')).toBe('Delete it?')
+  })
+})
+
+describe('"/" skill list', () => {
+  const SKILLS = [
+    { name: 'weekly-report', description: 'Writes the weekly report', argumentHint: '[week]' },
+    { name: 'web-summary', description: 'Summarizes pasted text', argumentHint: '' },
+    { name: 'brand', description: 'Applies the house style', argumentHint: '' },
+  ]
+
+  function skillSetup(skills = SKILLS) {
+    const made = setup({ skills, initialSettings: { developerTools: false } })
+    const textarea = made.root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    const type = (text: string) => {
+      textarea.value = text
+      textarea.setSelectionRange(text.length, text.length)
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const press = (key: string) => textarea.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    const palette = made.root.querySelector<HTMLDivElement>('#palette')!
+    const rows = () => [...palette.querySelectorAll<HTMLElement>('.ai-palette-row')].map((r) => r.dataset.skill)
+    return { ...made, textarea, type, press, palette, rows }
+  }
+
+  it('opens on a leading / without Developer tools, and filters by prefix', () => {
+    const { type, palette, rows } = skillSetup()
+    type('/')
+    expect(palette.hidden).toBe(false)
+    expect(rows()).toEqual(['weekly-report', 'web-summary', 'brand'])
+    expect(palette.textContent).toContain('[week]')
+    type('/we')
+    expect(rows()).toEqual(['weekly-report', 'web-summary'])
+    type('/zzz')
+    expect(palette.textContent).toContain('No skill matches')
+  })
+
+  it('Tab or Enter completes the selected skill, and the arrows move the selection', () => {
+    const { type, press, textarea, palette, onSend } = skillSetup()
+    type('/we')
+    press('ArrowDown')
+    press('Tab')
+    expect(textarea.value).toBe('/web-summary ')
+    expect(palette.hidden).toBe(true)
+    type('/wee')
+    press('Enter')
+    expect(textarea.value).toBe('/weekly-report ')
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('Enter on a fully typed name sends it, and arguments are sent as typed', () => {
+    const { type, press, onSend } = skillSetup()
+    type('/brand')
+    press('Enter')
+    expect(onSend).toHaveBeenLastCalledWith('/brand')
+    type('/weekly-report week 12')
+    press('Enter')
+    expect(onSend).toHaveBeenLastCalledWith('/weekly-report week 12')
+  })
+
+  it('colours a typed /name of a known skill, and nothing else', () => {
+    const { type, textarea, root } = skillSetup()
+    const mirror = root.querySelector<HTMLElement>('.ai-textarea-mirror')!
+    type('/brand add a logo')
+    expect(mirror.hidden).toBe(false)
+    expect(mirror.querySelector('.skill-tok')!.textContent).toBe('/brand')
+    expect(mirror.textContent).toBe('/brand add a logo​')
+    expect(textarea.classList.contains('has-skill')).toBe(true)
+    type('/nosuch x')
+    expect(mirror.hidden).toBe(true)
+    expect(textarea.classList.contains('has-skill')).toBe(false)
+    type('see /brand now, and /weekly-report.')
+    expect([...mirror.querySelectorAll('.skill-tok')].map((e) => e.textContent)).toEqual(['/brand', '/weekly-report'])
+    type('a/brand and http://x/brand')
+    expect(mirror.hidden).toBe(true)
+  })
+
+  it('completes a /word in the middle of a sentence and keeps the rest', () => {
+    const { type, press, textarea, palette } = skillSetup()
+    textarea.value = 'please run /we on this'
+    textarea.setSelectionRange('please run /we'.length, 'please run /we'.length)
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(palette.hidden).toBe(false)
+    press('Tab')
+    expect(textarea.value).toBe('please run /weekly-report on this')
+    expect(textarea.selectionStart).toBe('please run /weekly-report '.length)
+    // mid-text, a "/" that matches no skill is just text
+    type('see /usr')
+    expect(palette.hidden).toBe(true)
+  })
+
+  it('shows /name and !tool coloured in the sent message', () => {
+    const { root, handle } = skillSetup()
+    handle.addUserMessage('do /brand then more')
+    const bubble = root.querySelector('.ai-msg-user')!
+    expect(bubble.textContent).toBe('do /brand then more')
+    expect(bubble.querySelector('.skill-tok')!.textContent).toBe('/brand')
+  })
+
+  it('colours a typed !tool in the box only when Developer tools are on', () => {
+    const tools = [{ name: 'read_doc', label: { en: 'Read', he: 'Read' }, description: { en: 'reads', he: 'reads' }, minMode: 'readOnly' }] as any
+    for (const developerTools of [true, false]) {
+      const made = setup({ skills: SKILLS, tools, initialSettings: { developerTools } })
+      const textarea = made.root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+      textarea.value = '!read_doc({})'
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      const tok = made.root.querySelector('.ai-textarea-mirror .direct-tok')
+      expect(tok?.textContent ?? null).toBe(developerTools ? '!read_doc' : null)
+    }
+  })
+
+  it('the skill list has its own palette kind, apart from the tool list', () => {
+    const { type, palette } = skillSetup()
+    type('/')
+    expect(palette.dataset.kind).toBe('skills')
+    type('hello')
+    expect(palette.dataset.kind).toBe('off')
+  })
+
+  it('clicking a row completes it', () => {
+    const { type, palette, textarea } = skillSetup()
+    type('/')
+    palette.querySelector<HTMLElement>('[data-skill="brand"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    expect(textarea.value).toBe('/brand ')
+  })
+
+  it('Escape closes it, and without skills / is plain text', () => {
+    const { type, press, palette } = skillSetup()
+    type('/')
+    press('Escape')
+    expect(palette.hidden).toBe(true)
+    const none = skillSetup([])
+    none.type('/')
+    expect(none.palette.hidden).toBe(true)
+  })
+})
+
+describe('Shift+Enter list continuation', () => {
+  afterEach(() => {
+    delete (document as { execCommand?: unknown }).execCommand
+  })
+  function shiftEnter(text: string, exec: (t: HTMLTextAreaElement) => boolean) {
+    const { root } = setup()
+    const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    ;(document as { execCommand?: unknown }).execCommand = () => exec(textarea)
+    textarea.value = text
+    textarea.setSelectionRange(text.length, text.length)
+    const onInput = vi.fn()
+    textarea.addEventListener('input', onInput)
+    const e = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
+    textarea.dispatchEvent(e)
+    return { textarea, e, onInput }
+  }
+
+  it('continues a numbered list when execCommand is refused', () => {
+    const { textarea, e, onInput } = shiftEnter('1. a', () => false)
+    expect(e.defaultPrevented).toBe(true)
+    expect(textarea.value).toBe('1. a\n2. ')
+    expect(textarea.selectionStart).toBe(textarea.value.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('continues the list when execCommand returns true but does nothing', () => {
+    const { textarea } = shiftEnter('1. a', () => true)
+    expect(textarea.value).toBe('1. a\n2. ')
+  })
+
+  it('leaves the list on an empty item even when execCommand silently does nothing', () => {
+    const { textarea } = shiftEnter('1. a\n2. ', () => true)
+    expect(textarea.value).toBe('1. a\n')
+    expect(textarea.selectionStart).toBe(5)
+  })
+
+  it('fires no extra input event when execCommand did the edit', () => {
+    const { onInput } = shiftEnter('- a', (t) => {
+      t.setRangeText('\n- ', t.selectionStart, t.selectionEnd, 'end')
+      return true
+    })
+    expect(onInput).not.toHaveBeenCalled()
   })
 })

@@ -92,24 +92,28 @@ namespace WordAiAddIn
                 case "insert_col":
                 case "delete_col":
                 {
-                    // Same index-always-existing, before/after-picks-side
-                    // convention as PowerPoint's edit_table_structure - index
-                    // always addresses an EXISTING row/column (0-based).
+                    // Delete: index addresses an existing row/column (0-based).
+                    // Insert: also accepts index == count to append; see TableInsert.
                     int index = input.GetProperty("index").GetInt32();
                     bool before = input.TryGetProperty("before", out var b) && b.ValueKind == JsonValueKind.True;
-                    if (kind == "insert_row" || kind == "delete_row")
+                    bool isRow = kind == "insert_row" || kind == "delete_row";
+                    int count = isRow ? table.Rows.Count : table.Columns.Count;
+                    if (kind.StartsWith("delete") && (index < 0 || index >= count))
+                        throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (count - 1) + " for " + kind + ".");
+                    try
                     {
-                        if (index < 0 || index >= table.Rows.Count)
-                            throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Rows.Count - 1) + " for " + kind + ".");
-                        if (kind == "insert_row") table.Rows.Add(table.Rows[before ? index + 1 : Math.Min(index + 2, table.Rows.Count + 1)]);
-                        else table.Rows[index + 1].Delete();
-                    }
-                    else
-                    {
-                        if (index < 0 || index >= table.Columns.Count)
-                            throw new ArgumentOutOfRangeException("index", "index must be between 0 and " + (table.Columns.Count - 1) + " for " + kind + ".");
-                        if (kind == "insert_col") table.Columns.Add(table.Columns[before ? index + 1 : Math.Min(index + 2, table.Columns.Count + 1)]);
+                        if (kind == "insert_row" || kind == "insert_col")
+                        {
+                            int? at = TableInsert.InsertBefore(index, before, count, kind);
+                            if (isRow) { if (at.HasValue) table.Rows.Add(table.Rows[at.Value]); else table.Rows.Add(); }
+                            else { if (at.HasValue) table.Columns.Add(table.Columns[at.Value]); else table.Columns.Add(); }
+                        }
+                        else if (isRow) table.Rows[index + 1].Delete();
                         else table.Columns[index + 1].Delete();
+                    }
+                    catch (System.Runtime.InteropServices.COMException ex)
+                    {
+                        throw new InvalidOperationException("edit_table " + kind + " failed (index " + index + ", " + count + (isRow ? " rows" : " columns") + "): " + ex.Message, ex);
                     }
                     return new ToolResult
                     {
@@ -229,22 +233,18 @@ namespace WordAiAddIn
             Word.Tables tables = ActiveDoc.Tables;
             Word.Table table = tables[tableIndex + 1];
 
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("Table " + tableIndex + " of " + tables.Count + " (" + table.Rows.Count + " rows x " + table.Columns.Count + " cols):");
-            for (int r = 0; r < table.Rows.Count; r++)
-            {
-                var cellsOut = new List<string>();
-                for (int c = 0; c < table.Columns.Count; c++)
+            // Word numbers the cells of a row in order, and edit_table's row/col use that numbering too. A merge
+            // leaves a position with no cell (Cell throws): it is reported as covered (null). Only the part that
+            // TableText shows is read, since each cell is a COM call.
+            int rows = table.Rows.Count, cols = table.Columns.Count;
+            var cells = new string[System.Math.Min(rows, TableText.MaxRows), System.Math.Min(cols, TableText.MaxCols)];
+            for (int r = 0; r < cells.GetLength(0); r++)
+                for (int c = 0; c < cells.GetLength(1); c++)
                 {
-                    // A merged cell can make Cell(r,c) throw for the cells it no
-                    // longer owns - report a placeholder rather than failing the
-                    // whole read over one merged region.
-                    try { cellsOut.Add(table.Cell(r + 1, c + 1).Range.Text.TrimEnd('\r', '\a')); }
-                    catch { cellsOut.Add("(merged)"); }
+                    try { cells[r, c] = table.Cell(r + 1, c + 1).Range.Text.TrimEnd('\r', '\a'); }
+                    catch { cells[r, c] = null; }
                 }
-                sb.AppendLine("[" + r + "] " + string.Join(" | ", cellsOut));
-            }
-            return sb.ToString().TrimEnd();
+            return TableText.Format(cells, rows, cols);
         }
 
         // See WordTools.Tables.cs.md for a historical note on SmartArtLayouts.ByName.

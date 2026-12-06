@@ -1,5 +1,6 @@
 import type { ToolExecution } from '@officeai/agent-core'
 import { randomId } from '@officeai/agent-core'
+import type { Skill } from './skills'
 
 // WebView2 <-> .NET WebMessage bridge (chrome.webview.postMessage <->
 // CoreWebView2.PostWebMessageAsJson). This is the ONLY file in the app-shell
@@ -51,6 +52,8 @@ export interface RawSelectionPayload {
   // address it with replace_blocks.
   startBlockIndex?: number
   endBlockIndex?: number
+  // Word: "3 bullet L1, 4 number L2" for the list paragraphs in a small selection.
+  listItems?: string | null
   // Word: set when the selection is a table/chart/SmartArt object rather than
   // plain text - the 0-based index read_object (kind table/chart/smartart) would
   // use to address it.
@@ -87,6 +90,8 @@ export interface RawSelectionPayload {
   // address edit_master_element/etc. without a separate read_slide call
   // (see `bridge.ts.md`).
   layoutName?: string | null
+  // PowerPoint shapeText: level/bullet/direction of the selected paragraphs, indexed within the shape (null for a very long selection).
+  paragraphs?: string | null
   // Outlook ('app: "outlook"') - the Explorer's currently-selected mail
   // item(s) / conversation. subject is the first item's subject.
   count?: number
@@ -97,7 +102,13 @@ export interface RawSelectionPayload {
   conversationTopic?: string | null
   // Outlook item window (OutlookAiAddIn/ItemPaneHost.cs): the one mail draft or appointment the pane belongs to.
   // entryId is '' until the item's first save.
-  itemKind?: 'mail' | 'appointment'
+  // 'calendarEvent' / 'calendarView': the main window's calendar view (TaskPaneHost.cs): the selected appointment, else the dates on screen.
+  itemKind?: 'mail' | 'appointment' | 'calendarEvent' | 'calendarView'
+  viewMode?: string
+  firstDate?: string
+  lastDate?: string
+  selectedDate?: string
+  calendars?: string[]
   entryId?: string
   to?: string
   cc?: string
@@ -146,6 +157,8 @@ const pendingToolCalls = new Map<string, (result: ToolExecution) => void>()
 
 export function initBridge(handlers: BridgeHandlers): void {
   window.addEventListener('blur', notifyPaneBlur)
+  // A click in the page. Excel's host presses Enter in a cell that is being edited (TaskPaneHost.SheetFocus.cs.md).
+  window.addEventListener('pointerdown', () => chrome.webview.postMessage({ kind: 'pane-click' }), true)
   chrome.webview.addEventListener('message', (ev) => {
     const data = ev.data as OtherMessage & ToolResultMessage
     if (!data) return
@@ -235,6 +248,17 @@ export function injectedDisabledModes(): string[] {
 export function injectedApprovals(): Record<string, string[]> {
   const injected = (globalThis as { __opendocsApprovals?: unknown }).__opendocsApprovals
   return injected && typeof injected === 'object' && !Array.isArray(injected) ? (injected as Record<string, string[]>) : {}
+}
+
+// This app's skills (OfficeAi.Shared/SkillCatalog.cs), injected by the host; entries of the wrong shape are dropped.
+export function injectedSkills(): Skill[] {
+  const injected = (globalThis as { __opendocsSkills?: unknown }).__opendocsSkills
+  if (!Array.isArray(injected)) return []
+  return injected.filter((x): x is Skill => {
+    const s = (x ?? {}) as Record<string, unknown>
+    return ['name', 'description', 'argumentHint', 'dir', 'body'].every((k) => typeof s[k] === 'string') &&
+      Array.isArray(s.files) && typeof s.modelInvocable === 'boolean' && typeof s.userInvocable === 'boolean'
+  })
 }
 
 // The page lost keyboard focus. The host works out whether the user left the app (alt-tab) and, when they come

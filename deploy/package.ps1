@@ -1,5 +1,5 @@
 # Run this ON THIS DEV MACHINE. Builds the selected add-in(s) in Release
-# configuration, exports the public half of the manifest-signing certificate
+# configuration (or Debug with -Configuration Debug, see below), exports the public half of the manifest-signing certificate
 # (never the private key), and stages everything into deploy\dist\ ready to
 # zip up and copy to another computer.
 #
@@ -7,11 +7,18 @@
 #   .\package.ps1                  # packages Word, Excel, PowerPoint, and Outlook
 #   .\package.ps1 -App Word        # packages just Word
 #   .\package.ps1 -OutDir C:\tmp\airchat-package
+#   .\package.ps1 -App Word -Configuration Debug
+#
+# -Configuration Debug is for testing only: the task pane keeps its developer tools (F12 / Inspect, and a
+# --remote-debugging-port when the Office app is started with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS), which a Release
+# build turns off on purpose (WebViewBridgeHost.cs). Never hand a Debug package to users.
 
 param(
     [ValidateSet('Word', 'Excel', 'PowerPoint', 'Outlook', 'All')]
     [string]$App = 'All',
-    [string]$OutDir = "$PSScriptRoot\dist"
+    [string]$OutDir = "$PSScriptRoot\dist",
+    [ValidateSet('Release', 'Debug')]
+    [string]$Configuration = 'Release'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +45,10 @@ if (-not $cert) {
 Export-Certificate -Cert $cert -FilePath $certPath | Out-Null
 Write-Host "Exported signing certificate (public key only) to $certPath"
 
+if (-not (Test-Path (Join-Path $RepoRoot "shared\node_modules\ai"))) {
+    throw "shared\node_modules\ai not found - run 'npm ci' in $(Join-Path $RepoRoot 'shared') first."
+}
+
 foreach ($appName in $Apps) {
     $projName = "${appName}AiAddIn"
     $csproj = Join-Path $RepoRoot "$projName\$projName.csproj"
@@ -62,13 +73,13 @@ foreach ($appName in $Apps) {
         Pop-Location
     }
 
-    Write-Host "Building $projName (Release)..."
-    & $MSBuild $csproj -t:Build -p:Configuration=Release -v:minimal
+    Write-Host "Building $projName ($Configuration)..."
+    & $MSBuild $csproj -t:Build -p:Configuration=$Configuration -v:minimal
     if ($LASTEXITCODE -ne 0) { throw "$projName build failed (exit code $LASTEXITCODE)." }
 
-    $srcBin = Join-Path $RepoRoot "$projName\bin\Release"
+    $srcBin = Join-Path $RepoRoot "$projName\bin\$Configuration"
     $vstoFile = Join-Path $srcBin "$projName.vsto"
-    if (-not (Test-Path $vstoFile)) { throw "$vstoFile missing after build - Release config may not be signing manifests correctly." }
+    if (-not (Test-Path $vstoFile)) { throw "$vstoFile missing after build - $Configuration config may not be signing manifests correctly." }
 
     $destBin = Join-Path $OutDir $projName
     Copy-Item $srcBin $destBin -Recurse
@@ -78,6 +89,7 @@ foreach ($appName in $Apps) {
 Copy-Item "$PSScriptRoot\install.ps1" $OutDir -Force
 Copy-Item "$PSScriptRoot\uninstall.ps1" $OutDir -Force
 Copy-Item "$PSScriptRoot\policy.json" $OutDir -Force
+Copy-Item "$PSScriptRoot\skills" (Join-Path $OutDir 'skills') -Recurse -Force
 
 Write-Host ""
 Write-Host "Package ready at: $OutDir"

@@ -575,7 +575,7 @@ export const ALL_TOOLS = [
   },
   {
     name: 'propose_operations',
-    description: 'Applies a batch of spreadsheet operations. Each operation is one of the kinds below - see the schema for exact per-kind fields.\n' + opsDescription(EXCEL_OPS),
+    description: 'Applies a batch of spreadsheet operations. Each operation is an object whose "kind" field (not "type") names one of the kinds below - see the schema for exact per-kind fields.\n' + opsDescription(EXCEL_OPS),
     inputSchema: {
       type: 'object',
       properties: { operations: { type: 'array', items: { oneOf: opSchemas(EXCEL_OPS) } } },

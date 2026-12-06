@@ -110,7 +110,7 @@ namespace ExcelAiAddIn
 
             if (useRegex)
             {
-                var regex = new System.Text.RegularExpressions.Regex(query);
+                var regex = SafeRegex.Create(query, false);
                 foreach (Excel.Worksheet sheet in sheets)
                 {
                     if (found >= maxResults) break;
@@ -120,7 +120,7 @@ namespace ExcelAiAddIn
                         string valueText = cell.Text as string ?? "";
                         string formulaText = cell.Formula as string ?? "";
                         string haystack = lookIn == "values" ? valueText : lookIn == "formulas" ? formulaText : valueText + " " + formulaText;
-                        if (regex.IsMatch(haystack))
+                        if (SafeRegex.IsMatch(regex, haystack))
                         {
                             sb.AppendLine($"{sheet.Name}!{cell.Address[false, false]}: {valueText}");
                             found++;
@@ -164,16 +164,14 @@ namespace ExcelAiAddIn
 
             if (useRegex)
             {
-                var regex = new System.Text.RegularExpressions.Regex(find, matchCase
-                    ? System.Text.RegularExpressions.RegexOptions.None
-                    : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var regex = SafeRegex.Create(find, !matchCase);
                 foreach (Excel.Worksheet sheet in sheets)
                 {
                     foreach (Excel.Range cell in sheet.UsedRange.Cells)
                     {
                         if (!(cell.Value2 is string text)) continue; // numbers/dates/formulas/blank - not a text replace target
-                        if (!regex.IsMatch(text)) continue;
-                        cell.Value2 = regex.Replace(text, replace);
+                        if (!SafeRegex.IsMatch(regex, text)) continue;
+                        cell.Value2 = SafeRegex.Replace(regex, text, replace);
                         replaced++;
                     }
                 }

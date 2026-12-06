@@ -23,7 +23,7 @@ sheet only** (matching Ctrl+F/Ctrl+H's default "Within: Sheet"), with an `allShe
 boolean to search the whole workbook ("Within: Workbook") or `sheetId` to name one
 specific sheet. Both use Excel's native `Range.Find`/`FindNext` for the plain-substring
 path (one native pass per `LookIn` mode, not a per-cell `foreach` scan) — `regex:true`
-still needs a per-cell scan, since Excel's `Find` has no regex mode. `find_replace`
+still needs a per-cell scan, since Excel's `Find` has no regex mode (and every pattern gets a 2-second limit per cell through `SafeRegex`, so a pathological one returns an error instead of freezing Excel). `find_replace`
 only ever touches literal cell **values**, never formulas — use `find_cells` to locate
 formulas, then `set_formula` to edit them.
 
@@ -82,3 +82,13 @@ rebinding to a new range (`dataRange`+`dataSheet`+`plotBy`).
 No `dataSource`/provenance-enforcement mechanism exists anywhere (see
 [`docs/architecture.md`](../architecture.md) — nothing analogous exists in
 OpenDocs's Excel or PowerPoint chart tools).
+
+## Skill tools (shared by every app)
+
+Offered only when this app has at least one skill, in every editing mode (both only read). See
+`docs/architecture.md`, "Skills".
+
+| Tool | Notes |
+|---|---|
+| `load_skill` | Returns a skill's instructions, starting with `Base directory for this skill: <dir>` and ending with the skill's file list. Answered by the panel from the catalog the host injected; refuses a skill marked `disable-model-invocation`. Never reaches the add-in. |
+| `read_skill_file` | Returns one file from that list as text (at most 256 KB), or, for a binary file, its full path for a tool that takes a file path. Answered once for every app in `PaneHostBase`; only files found when the skill folder was scanned, never through a link (`OfficeAi.Shared/SkillCatalog.cs.md`). **NOT VERIFIED AGAINST LIVE OFFICE**: unit-tested and built clean in Debug and Release, never called from a running pane. |

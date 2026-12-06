@@ -17,7 +17,13 @@ default of 8. Provider/model/key selection, the settings screen, and the transpo
 once in `shared/web-src/app-shell/` (`getSettings` / `makeTransport` / `onSettingsSave`,
 persisted in WebView `localStorage`, except the API keys, which the host keeps DPAPI-encrypted: see `settings.ts.md`), shared by all four add-ins including Outlook —
 `makeTransport` routes via `streamForProvider` to whichever provider the user picks in
-the settings dropdown, with a "Test connection" button.
+the settings dropdown, with a "Test connection" button. `streamForProvider`
+(`ai-provider/stream.ts`) streams one model turn through the Vercel AI SDK (`ai`,
+`@ai-sdk/anthropic`, `@ai-sdk/google`, and `@ai-sdk/openai-compatible` for
+openai/deepseek/custom, pinned in `shared/package.json`), with no SDK retries and no SDK
+tool execution: `AgentLoop` still runs the tools, the turn cap, compaction and cancel.
+`shared/chat-ui/transport-contract.test.ts` pins what the transport reports and sends for
+every provider; run it after an SDK upgrade.
 
 There is **no web-search/image-generation/media-analysis capability** anywhere in the
 repo. This is a deliberate scope decision — the deployment target is air-gapped (see
@@ -72,6 +78,33 @@ autonomy, and Outlook's panes share one mode per mailbox. Changes to the policy 
 ## Direct tool calls (Developer tools)
 
 An opt-in setting (`developerTools`, saved with the other panel settings, off by default) turns on a `!` palette in the shared chat UI (`shared/chat-ui/tool-palette.ts` for the rules, `chat-ui.ts` for the popup). `!name({json})` runs one tool without the model: `bootstrap.ts` sends it through `callDotNetTool` (the same bridge the model's calls use), so the server-side editing-mode gate applies unchanged and nothing here bypasses it. The client also locks tools outside the current mode, using the same `availableForMode()` sets that filter what the model is offered. The finished call is added to the loop's history (`AgentLoop.recordToolExchange`), so the next model turn sees what was run. No tool or tier list changes are involved.
+
+## Skills
+
+A skill is a folder in the Agent Skills format that Claude Code uses: a `SKILL.md` (frontmatter `name`,
+`description`, optional `argument-hint`, `disable-model-invocation`, `user-invocable`, then markdown instructions),
+plus any references, templates or images next to it. Each app has its own skills, in two folders: the machine's
+`InstallRoot\skills\<App>\` (installed by IT, next to `policy.json`) and the user's
+`%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\`. A machine skill wins over a user skill of the same name.
+
+- **Reading.** `OfficeAi.Shared/SkillCatalog.cs` reads both folders once per Office process and the host hands the
+  catalog to the page as `window.__opendocsSkills`, before its scripts run (see `SkillCatalog.cs.md`).
+- **The model.** `shared/web-src/app-shell/skills.ts` builds every piece of skill text. The system prompt lists the
+  skills the model may load (`catalogPrompt`). Two tools exist only when the app has at least one skill:
+  `load_skill {name}`, answered by the page from the catalog, and `read_skill_file {skill, path}`, answered by
+  `PaneHostBase.ExecuteToolUnderPolicy` after the policy check. `read_skill_file` reads only files from the skill's
+  scanned list, never through a link. Both only read, so `bootstrap.ts` counts them read-only in every mode and
+  neither is in any app's C# tier set or `entry.ts` list (like `preview_action`; `TierListsAgreeTests` is unaffected).
+- **The user.** A `/word` at the start of the message or after whitespace opens the skill list (the `!` palette's
+  popup and keyboard, in its own teal, without Developer tools). A known `/name` is coloured in the box and in the
+  chat. A leading `/name args` is shown and saved as typed; the model gets
+  `Base directory for this skill: <dir>`, the instructions and the skill's file list, then the arguments (or the
+  arguments in place of `$ARGUMENTS`). If the conversation history still holds the skill's full text, the model gets a
+  short re-invocation note with the new arguments instead. That check reads the live history, so a skill that
+  compaction or trimming cut is sent in full again. A restored chat expands its saved `/name` lines again, in order.
+- **Trust.** A skill's text steers the model but grants nothing: every call it leads to still goes through the
+  editing mode, the C# tier gate, `disabledModes` and the Approve card. `allowed-tools` and other frontmatter keys
+  are ignored.
 
 ## Approve before a call (requireApproval)
 
