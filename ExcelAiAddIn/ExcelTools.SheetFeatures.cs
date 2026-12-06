@@ -47,6 +47,7 @@ namespace ExcelAiAddIn
 
             int shapeCount = sheet.Shapes.Count;
             sb.AppendLine("Shapes/images: " + shapeCount);
+            AppendVisuals(sb, sheet);
 
             sb.AppendLine("Detected tables (contiguous data blocks):");
             List<string> tables = FindDataTables(sheet);

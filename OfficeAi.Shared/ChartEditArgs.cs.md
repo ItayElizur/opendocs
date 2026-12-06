@@ -1,0 +1,7 @@
+# ChartEditArgs.cs
+
+The argument check for Excel's `edit_chart` (#128). It exists because the old handler read each property only when it had the expected type and skipped it otherwise, so `legend` as an object (a legend title the model wanted) and `seriesColors` as a list (colours for a pie) came back as success while nothing changed.
+
+- One table of properties and their shapes (`Props`): strings, numbers (`null` allowed where "automatic" is meaningful), booleans, enums, lists and objects, nested. An unknown key at any level fails and lists the valid ones; a wrong type names the property path and what it must be.
+- Two properties get a message of their own: `legend` as an object (Excel's legend has no title; use `title`) and `seriesColors` that is not an index-to-colour map (pie slices take `pointColors`).
+- Pure, so it is unit tested without Excel. `tools.ts`'s `edit_chart` schema and this table list the same properties; add one in both.

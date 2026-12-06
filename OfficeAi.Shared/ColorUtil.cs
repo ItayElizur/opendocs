@@ -35,6 +35,13 @@ namespace OfficeAi.Shared
             return System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.FromArgb(r, g, b));
         }
 
+        /// <summary>The reverse of HexToOle: an OLE/BGR integer as "#RRGGBB".</summary>
+        public static string OleToHex(int ole)
+        {
+            System.Drawing.Color c = System.Drawing.ColorTranslator.FromOle(ole);
+            return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");
+        }
+
         private static bool IsHexDigits(string s)
         {
             foreach (char c in s)

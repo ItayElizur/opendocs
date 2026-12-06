@@ -4,12 +4,12 @@ Current-state reference for every tool the AI can call in Excel. See
 [`docs/architecture.md`](../architecture.md) for the shared editing-mode/transport
 architecture.
 
-## Top-level tools (11)
+## Top-level tools (12)
 
-9 read/query tools plus `propose_operations` and `save`. The read side is
+10 read/query tools plus `propose_operations` and `save`. The read side is
 (`get_workbook_context`, `read_range`, `read_cells`,
-`select_range`, `read_formats`, `read_sheet_features`, `find_cells`, `trace_precedents`,
-`trace_dependents`). `read_range`, `select_range`, `read_formats`, `trace_precedents` and `trace_dependents` take `sheet` and `address`;
+`select_range`, `read_formats`, `read_sheet_features`, `read_chart`, `find_cells`, `trace_precedents`,
+`trace_dependents`). `read_sheet_features` lists every chart and other shape by name, kind and anchor cell. `read_chart` takes `chartPath` (optional when the sheet has one chart) and `sheet`, and reports one chart in the words `edit_chart` takes: type, title, legend, position and size, style and palette, each series (name, source formula, colour or line, own type, secondary axis, labels, trendlines), per-slice colours of a pie or doughnut, and each axis (title, gridlines, scale, number format). It is read-only, in both tier lists (`ExcelTools.cs` `AlwaysAllowedTools`, `tools.ts` `READ_ONLY_TOOL_NAMES`) (`ExcelTools.ChartRead.cs`). `read_range`, `select_range`, `read_formats`, `trace_precedents` and `trace_dependents` take `sheet` and `address`;
 `read_cells` takes `sheet` and `addresses` (an array); `find_cells` takes `query`, `regex`, `look_in`, `sheetId`, `allSheets`,
 `errors_only` and `max_results`. There is no `load_guide` tool (deliberately out of scope — not needed at the
 current number of operations).
@@ -78,6 +78,19 @@ horizontal/vertical alignment, wrap, rotation, indent, and full border control
 (preset+edges+style+color); `add_chart` shares the same chart-type vocabulary as
 `edit_chart` (column/columnStacked/bar/barStacked/line/area/pie/doughnut) and supports
 rebinding to a new range (`dataRange`+`dataSheet`+`plotBy`).
+
+`edit_chart` checks its arguments before it touches the chart (`OfficeAi.Shared/ChartEditArgs.cs`, unit tested): a property it does not have, a value of the wrong type or outside its list fails with a message naming the fix. Before this, `legend` given as an object and `seriesColors` given as a list were skipped and the call still said it worked. A legend title is refused outright: Excel's legend has no title. Beyond type, title, legend, data labels, `seriesColors` and `seriesData`, it sets (each property verified through COM in a real Excel, `ExcelTools.ChartStyle.cs`):
+
+| Group | Properties |
+|---|---|
+| Style | `chartStyle`, `chartColor` (applied first, they reset earlier colours and fonts), `titleStyle` {size, bold, color}, `chartArea` {fill, border}, `plotArea` {fill} (`"none"` removes) |
+| Elements | `axisTitles` {category, value}, `gridlines` {major, minor}, `dataTable`, `dataLabelPosition` |
+| Axes | `valueAxis` {min, max, majorUnit, numberFormat, log}, `categoryAxis` {reverse}; a pie or doughnut has no axes and says so |
+| Series | `seriesOptions` [{index, chartType (combo), secondaryAxis, lineColor, lineWeight, marker, markerSize, smooth, trendline}], `addSeries` [{name, values, sheet}], `gapWidth`, `overlap` |
+| Pie | `pointColors` (one hex per slice of the first series), `explode` {point, percent}, `firstSliceAngle` |
+| The chart object | `anchorCell`, `width`, `height`, `placement` |
+
+Not supported: legend title, error bars (not confirmed to work). A series added with `addSeries` has no category labels of its own.
 
 No `dataSource`/provenance-enforcement mechanism exists anywhere (see
 [`docs/architecture.md`](../architecture.md) — nothing analogous exists in

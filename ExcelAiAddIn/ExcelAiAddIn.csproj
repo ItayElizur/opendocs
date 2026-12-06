@@ -165,6 +165,12 @@
       <SubType>Code</SubType>
       <DependentUpon>ExcelTools.cs</DependentUpon>
     </Compile>
+    <Compile Include="ExcelTools.ChartRead.cs">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="ExcelTools.ChartStyle.cs">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="ExcelTools.Charts.cs">
       <SubType>Code</SubType>
       <DependentUpon>ExcelTools.cs</DependentUpon>

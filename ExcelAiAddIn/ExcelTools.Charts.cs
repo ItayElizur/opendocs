@@ -57,6 +57,7 @@ namespace ExcelAiAddIn
 
         private static void EditChartExcel(JsonElement op)
         {
+            ChartEditArgs.Validate(op); // before anything changes: a mistyped or unknown property fails instead of being skipped
             string chartName = op.GetProperty("chartPath").GetString(); // this project's visualId-equivalent for charts
             dynamic chartObjects = Sheet(op).ChartObjects();
             dynamic chartObj = chartObjects.Item(chartName);
@@ -103,6 +104,7 @@ namespace ExcelAiAddIn
                     : Sheet(op);
                 ApplyChartCategoryRange(chart, categorySheet.Range[catEl.GetString()]);
             }
+            ApplyChartPreStyle(chart, op);
             if (op.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String)
             {
                 chart.HasTitle = true;
@@ -162,6 +164,7 @@ namespace ExcelAiAddIn
                     seriesIdx++;
                 }
             }
+            ApplyChartExtras(chartObj, chart, Sheet(op), op);
         }
 
         // Returns the target address as the addressing handle for a later edit - SparklineGroup exposes no

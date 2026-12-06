@@ -27,7 +27,7 @@ namespace ExcelAiAddIn
 
         private static readonly HashSet<string> AlwaysAllowedTools = new HashSet<string>
         {
-            "get_workbook_context", "read_range", "read_cells", "select_range", "read_formats", "read_sheet_features", "find_cells", "trace_precedents", "trace_dependents",
+            "get_workbook_context", "read_range", "read_cells", "select_range", "read_formats", "read_sheet_features", "find_cells", "trace_precedents", "trace_dependents", "read_chart",
             // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
             "search_contacts",
         };
@@ -60,6 +60,7 @@ namespace ExcelAiAddIn
                     case "select_range": return SelectRange(input);
                     case "read_formats": return ReadFormats(input);
                     case "read_sheet_features": return ReadSheetFeatures(input);
+                    case "read_chart": return ReadChart(input);
                     case "find_cells": return FindCells(input);
                     case "trace_precedents": return TracePrecedents(input);
                     case "trace_dependents": return TraceDependents(input);
