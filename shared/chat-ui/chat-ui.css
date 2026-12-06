@@ -30,6 +30,9 @@
     --direct: #b4236f;
     --direct-ghost: rgb(180 35 111 / 9%);
     --direct-ring: rgb(180 35 111 / 45%);
+    --skill: #0f766e;
+    --skill-ghost: rgb(15 118 110 / 9%);
+    --skill-ring: rgb(15 118 110 / 45%);
 
     --radius-6: 6px; --radius-8: 8px; --radius-12: 12px; --radius-16: 16px; --radius-30: 30px;
     --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -59,6 +62,9 @@
     --direct: #f06bb0;
     --direct-ghost: rgb(240 107 176 / 13%);
     --direct-ring: rgb(240 107 176 / 50%);
+    --skill: #2dd4bf;
+    --skill-ghost: rgb(45 212 191 / 13%);
+    --skill-ring: rgb(45 212 191 / 50%);
     --color-brand-secondary: #4a9eff;
     --mode-readonly: #9ca3af;
     --mode-comment: #2dd4bf;
@@ -540,6 +546,18 @@
 
   /* "!" direct-call palette (Developer tools): a popup above the message box, in the style of Claude Code's / menu. */
   .ai-composer:has(.ai-palette:not([hidden])) .ai-input-box { border-color: var(--direct); box-shadow: 0 0 0 3px var(--direct-ring), var(--docs-shadow-composer); }
+  /* The "/" skill list has its own colour, so it reads differently from the "!" tool list. */
+  .ai-composer:has(.ai-palette[data-kind='skills']:not([hidden])) .ai-input-box { border-color: var(--skill); box-shadow: 0 0 0 3px var(--skill-ring), var(--docs-shadow-composer); }
+  .ai-palette[data-kind='skills'] { --direct: var(--skill); --direct-ghost: var(--skill-ghost); --direct-ring: var(--skill-ring); }
+  .ai-textarea-wrap { position: relative; }
+  .ai-textarea-mirror, textarea.ai-textarea { padding: 0 14px; font-size: 16px; line-height: 24px; font-family: inherit; }
+  .ai-textarea-mirror {
+    position: absolute; inset: 0; overflow-y: auto; pointer-events: none;
+    white-space: pre-wrap; overflow-wrap: break-word; color: var(--color-text-primary);
+  }
+  .ai-textarea-mirror[hidden] { display: none; }
+  .ai-textarea-mirror .skill-tok { color: var(--skill); font-weight: 600; }
+  textarea.ai-textarea.has-skill { color: transparent; caret-color: var(--color-text-primary); }
   .ai-palette {
     position: absolute; inset-inline: 12px; bottom: calc(100% - 6px); z-index: 20; max-height: 60vh; display: flex; flex-direction: column;
     background: var(--color-bg-page); border: 1px solid var(--color-border-strong); border-radius: var(--radius-12);

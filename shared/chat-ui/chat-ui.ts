@@ -757,7 +757,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         <div class="ai-palette" id="palette" hidden></div>
         <div class="ai-input-box">
           <span class="ai-scope-hint"><span class="dot"></span><span class="label" id="scopeHintLabel">Whole document</span><button type="button" class="ai-scope-x" id="scopeHintX" data-t-title="dismissContext" hidden>&times;</button></span>
-          <textarea class="ai-textarea" rows="1" dir="auto" placeholder="Ask OpenDocs to edit this document..." data-t-placeholder="inputPlaceholder"></textarea>
+          <div class="ai-textarea-wrap">
+            <div class="ai-textarea-mirror" aria-hidden="true" hidden></div>
+            <textarea class="ai-textarea" rows="1" dir="auto" placeholder="Ask OpenDocs to edit this document..." data-t-placeholder="inputPlaceholder"></textarea>
+          </div>
           <div class="ai-input-footer">
             <div style="position: relative;">
               <button class="ai-mode-btn"><span class="dot"></span><span id="modeBtnLabel">Full autonomy</span></button>
@@ -777,6 +780,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const chatEl = root.querySelector<HTMLDivElement>('.ai-chat')!
   const chipDockEl = root.querySelector<HTMLDivElement>('#chipDock')!
   const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+  const allSkills = options.skills ?? []
+  const mirrorEl = root.querySelector<HTMLDivElement>('.ai-textarea-mirror')!
+  textarea.addEventListener('scroll', () => { mirrorEl.scrollTop = textarea.scrollTop })
   const sendBtn = root.querySelector<HTMLButtonElement>('.ai-send-btn')!
   const stopBtn = root.querySelector<HTMLButtonElement>('.ai-stop-btn')!
   const newChatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
@@ -952,6 +958,25 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // "auto" (real bidi detection) as soon as there's typed content to judge.
   function updateTextareaDir(): void {
     textarea.dir = textarea.value ? 'auto' : currentLang === 'he' ? 'rtl' : 'ltr'
+    syncSkillMirror()
+  }
+
+  // A leading "/name" of a known skill is drawn in the skill colour, as in Claude Code. A textarea cannot colour part of
+  // its text, so while such a token is there the mirror behind it draws the whole text and the textarea's own text is
+  // made transparent (.has-skill). With no skill token the mirror is hidden and the textarea is untouched.
+  function syncSkillMirror(): void {
+    const name = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)/.exec(textarea.value)?.[1]
+    const known = name !== undefined && allSkills.some((s) => s.name === name)
+    mirrorEl.hidden = !known
+    textarea.classList.toggle('has-skill', known)
+    if (!known) return
+    const token = document.createElement('span')
+    token.className = 'skill-tok'
+    token.textContent = '/' + name
+    // The trailing zero-width space keeps a final newline from collapsing, so the mirror wraps like the textarea.
+    mirrorEl.replaceChildren(token, document.createTextNode(textarea.value.slice(name!.length + 1) + '​'))
+    mirrorEl.dir = textarea.dir
+    mirrorEl.scrollTop = textarea.scrollTop
   }
 
   // FT-2 Task 5: renders an Excel/PowerPoint extent - the localized words
@@ -1222,7 +1247,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // ---- "!" direct-call palette (Developer tools) ----
   // Pure rules live in tool-palette.ts; this is the popup and the keyboard.
   const paletteEl = root.querySelector<HTMLDivElement>('#palette')!
-  const allSkills = options.skills ?? []
   const developerToolsBox = root.querySelector<HTMLInputElement>('[data-field="developerTools"]')!
   let developerTools = options.initialSettings?.developerTools ?? false
   developerToolsBox.checked = developerTools
@@ -1341,6 +1365,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       paletteEl.innerHTML = paletteMenuHtml(st.query)
       return
     }
+    paletteEl.dataset.kind = st.kind
     if (st.kind === 'skills') {
       paletteEl.innerHTML = skillMenuHtml(st.query)
       return

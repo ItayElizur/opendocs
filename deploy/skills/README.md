@@ -11,7 +11,8 @@ skills\
 ```
 
 A skill is a folder in the Agent Skills format (the one Claude Code uses): a `SKILL.md`, plus any references,
-templates or images it mentions. `SKILL.md` starts with frontmatter:
+templates or images it mentions. By the format's convention these go in subfolders (`references/`, `assets/`, `scripts/`), but any
+layout works. OpenDocs only reads them as text and never runs a script. `SKILL.md` starts with frontmatter:
 
 ```markdown
 ---

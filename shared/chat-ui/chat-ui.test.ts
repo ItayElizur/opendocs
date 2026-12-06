@@ -1836,6 +1836,27 @@ describe('"/" skill list', () => {
     expect(onSend).toHaveBeenLastCalledWith('/weekly-report week 12')
   })
 
+  it('colours a typed /name of a known skill, and nothing else', () => {
+    const { type, textarea, root } = skillSetup()
+    const mirror = root.querySelector<HTMLElement>('.ai-textarea-mirror')!
+    type('/brand add a logo')
+    expect(mirror.hidden).toBe(false)
+    expect(mirror.querySelector('.skill-tok')!.textContent).toBe('/brand')
+    expect(mirror.textContent).toBe('/brand add a logo​')
+    expect(textarea.classList.contains('has-skill')).toBe(true)
+    type('/nosuch x')
+    expect(mirror.hidden).toBe(true)
+    expect(textarea.classList.contains('has-skill')).toBe(false)
+    type('see /brand')
+    expect(mirror.hidden).toBe(true)
+  })
+
+  it('the skill list has its own palette kind, apart from the tool list', () => {
+    const { type, palette } = skillSetup()
+    type('/')
+    expect(palette.dataset.kind).toBe('skills')
+  })
+
   it('clicking a row completes it', () => {
     const { type, palette, textarea } = skillSetup()
     type('/')
