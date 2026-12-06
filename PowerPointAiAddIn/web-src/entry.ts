@@ -12,7 +12,8 @@ startAddIn({
   toolDisplay: { ...POWERPOINT_TOOL_DISPLAY, ...SHARED_TOOL_DISPLAY },
   systemPrompt: SYSTEM_PROMPT,
   starters: STARTERS,
-  readOnlyTools: READER_TOOLS.map((t) => t.name),
+  // 'search_contacts' is the shared tool (SHARED_TOOLS); PowerPointTools.cs lists it too.
+  readOnlyTools: [...READER_TOOLS.map((t) => t.name), 'search_contacts'],
   // FT-2 Task 4/5: the current slide/shape/text selection is injected into
   // per-turn context as slideIndex/shapeIndex (see PowerPointAiAddIn/
   // TaskPaneHost.cs's OnSelectionChanged) and the scope-hint pill reads

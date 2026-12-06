@@ -22,6 +22,8 @@ namespace WordAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
+            // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
+            if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
             ToolResult result = WordTools.Execute(GetChatId(), name, input);
             // The write may have changed list levels or text without moving the selection, so Word raises no event: send
             // the selection context again, or the next turn starts from the old one.

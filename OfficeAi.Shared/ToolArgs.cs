@@ -27,6 +27,25 @@ namespace OfficeAi.Shared
             throw new ArgumentException(name + " must be true or false (got " + e.GetRawText() + ").");
         }
 
+        /// <summary>A required, non-blank string argument; throws ArgumentException when missing, blank or not a string.</summary>
+        public static string RequiredString(JsonElement input, string name)
+        {
+            if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String)
+            {
+                string s = e.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) return s;
+            }
+            throw new ArgumentException("Required field \"" + name + "\" is missing.");
+        }
+
+        /// <summary>An optional whole number; a missing property, or one that is not a whole JSON number, gives the default.</summary>
+        public static int OptionalInt(JsonElement input, string name, int dflt)
+        {
+            if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int n))
+                return n;
+            return dflt;
+        }
+
         /// <summary>
         /// Reads an optional number leniently: a missing property, or one that is not a JSON number, is null.
         /// Use OptionalFlag's strict style instead where a mistyped value must not be ignored.
