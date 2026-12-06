@@ -94,7 +94,7 @@ namespace WordAiAddIn
             foreach (JsonElement item in input.GetProperty("items").EnumerateArray())
             {
                 dynamic node = smartArt.Nodes.Add();
-                SetNodeText(node, item.GetString());
+                SmartArtText.Set(node, item.GetString());
             }
             return new ToolResult { Output = "SmartArt added (" + input.GetProperty("items").GetArrayLength() + " node(s)).", Mutated = true, Summary = "add_smartart" };
         }
@@ -156,14 +156,14 @@ namespace WordAiAddIn
                     int count = (int)nodes.Count;
                     if (nodeIndex < 0 || nodeIndex >= count)
                         throw new ArgumentOutOfRangeException("nodeIndex", "nodeIndex must be between 0 and " + (count - 1) + " (" + count + " node(s)).");
-                    SetNodeText(nodes.Item(nodeIndex + 1), input.GetProperty("text").GetString());
+                    SmartArtText.Set(nodes.Item(nodeIndex + 1), input.GetProperty("text").GetString());
                     return new ToolResult { Output = "Node " + nodeIndex + " updated.", Mutated = true, Summary = "edit_smartart" };
                 }
                 case "add_node":
                 {
                     dynamic newNode = nodes.Add();
                     if (input.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
-                        SetNodeText(newNode, textEl.GetString());
+                        SmartArtText.Set(newNode, textEl.GetString());
                     return new ToolResult { Output = "Node added at index " + ((int)nodes.Count - 1) + ".", Mutated = true, Summary = "edit_smartart" };
                 }
                 case "delete_node":

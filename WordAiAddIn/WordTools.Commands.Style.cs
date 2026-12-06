@@ -53,12 +53,15 @@ namespace WordAiAddIn
             float? sizePoints, string font, Word.WdColor? color, bool? superscript, bool? subscript,
             Word.WdColorIndex? highlight)
         {
-            if (bold.HasValue) range.Font.Bold = bold.Value ? 1 : 0;
-            if (italic.HasValue) range.Font.Italic = italic.Value ? 1 : 0;
+            // Word keeps a second set of font properties (Bi = complex script) and draws Hebrew and Arabic with it, so
+            // setting only the Latin set changes nothing on Hebrew text (checked in Word: bold and size did not show).
+            // Setting both is harmless on Latin text.
+            if (bold.HasValue) { range.Font.Bold = bold.Value ? 1 : 0; range.Font.BoldBi = bold.Value ? 1 : 0; }
+            if (italic.HasValue) { range.Font.Italic = italic.Value ? 1 : 0; range.Font.ItalicBi = italic.Value ? 1 : 0; }
             if (underline.HasValue) range.Font.Underline = underline.Value;
             if (strike.HasValue) range.Font.StrikeThrough = strike.Value ? 1 : 0;
-            if (sizePoints.HasValue) range.Font.Size = sizePoints.Value;
-            if (font != null) range.Font.Name = font;
+            if (sizePoints.HasValue) { range.Font.Size = sizePoints.Value; range.Font.SizeBi = sizePoints.Value; }
+            if (font != null) { range.Font.Name = font; range.Font.NameBi = font; }
             if (color.HasValue) range.Font.Color = color.Value;
             if (superscript.HasValue) range.Font.Superscript = superscript.Value ? 1 : 0;
             if (subscript.HasValue) range.Font.Subscript = subscript.Value ? 1 : 0;
@@ -217,12 +220,14 @@ namespace WordAiAddIn
             // atomicity guarantee. Note: a source range with non-uniform character
             // formatting (e.g. half-bold) may return Word's "mixed value" sentinel
             // for some properties; not guarded against here.
-            bool bold = srcRange.Font.Bold == -1;
-            bool italic = srcRange.Font.Italic == -1;
+            // A Hebrew source reads its look from the complex-script set (the Latin set is the style's default there).
+            bool script = Bidi.ReadsComplexScript(srcRange.Text);
+            bool bold = (script ? srcRange.Font.BoldBi : srcRange.Font.Bold) == -1;
+            bool italic = (script ? srcRange.Font.ItalicBi : srcRange.Font.Italic) == -1;
             Word.WdUnderline underline = srcRange.Font.Underline;
             bool strike = srcRange.Font.StrikeThrough == -1;
-            float sizePoints = srcRange.Font.Size;
-            string font = srcRange.Font.Name;
+            float sizePoints = script ? srcRange.Font.SizeBi : srcRange.Font.Size;
+            string font = script ? srcRange.Font.NameBi : srcRange.Font.Name;
             Word.WdColor color = srcRange.Font.Color;
             bool superscript = srcRange.Font.Superscript == -1;
             bool subscript = srcRange.Font.Subscript == -1;

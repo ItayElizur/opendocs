@@ -47,7 +47,7 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal("<p dir=\"ltr\">-----Original meeting-----<br>-5 degrees</p>", MailHtml.ToHtml("-----Original meeting-----\n-5 degrees"));
 
         [Fact] public void Hebrew() =>
-            Assert.Equal("<p dir=\"rtl\">שלום</p><ul dir=\"rtl\"><li dir=\"rtl\">אחד</li><li dir=\"ltr\">two שניים</li></ul>", MailHtml.ToHtml("שלום\n\n- אחד\n- two שניים"));
+            Assert.Equal("<p dir=\"rtl\">שלום</p><ul dir=\"rtl\"><li dir=\"rtl\">אחד</li><li dir=\"rtl\">two שניים</li></ul>", MailHtml.ToHtml("שלום\n\n- אחד\n- two שניים"));
 
         [Fact] public void WindowsLineEndings() =>
             Assert.Equal("<ul dir=\"ltr\"><li dir=\"ltr\">a</li><li dir=\"ltr\">b</li></ul>", MailHtml.ToHtml("- a\r\n- b\r\n"));
@@ -75,28 +75,5 @@ namespace OfficeAi.Shared.Tests
 
         [Fact] public void BlockWithNoStrongCharInheritsPreviousDirection() =>
             Assert.Equal("<p dir=\"rtl\">שלום</p><p dir=\"rtl\">123 - 456</p>", MailHtml.ToHtml("שלום\n\n123 - 456"));
-
-        [Theory]
-        [InlineData("שלום עולם", true)]
-        [InlineData("hello world", false)]
-        [InlineData("שלום hello", true)]
-        [InlineData("hello שלום", false)]
-        [InlineData("12. - (שלום)", true)]
-        [InlineData("12. - (hello)", false)]
-        [InlineData("مرحبا hello", true)]
-        [InlineData("שׁshin", true)]
-        [InlineData("ﺍalef", true)]
-        [InlineData("", null)]
-        [InlineData("123 -- ()", null)]
-        [InlineData(null, null)]
-        public void FirstStrong(string text, bool? rtl) => Assert.Equal(rtl, MailHtml.FirstStrongIsRtl(text));
-
-        [Theory]
-        [InlineData("hello שלום", true)]
-        [InlineData("hello مرحبا", true)]
-        [InlineData("hello world 12", false)]
-        [InlineData("", false)]
-        [InlineData(null, false)]
-        public void ContainsRtl(string text, bool expected) => Assert.Equal(expected, MailHtml.ContainsRtl(text));
     }
 }

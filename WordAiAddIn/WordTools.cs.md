@@ -3,7 +3,7 @@
 ## `Execute` - undo-record grouping (one tool call = one undo step)
 
 Word's native undo stack registers one entry PER COM write,
-not per tool call - confirmed live, 2026-10-02: add_table's
+not per tool call - confirmed live, 2026-10-02: the removed add_table's
 cell-by-cell `Range.Text =` loop (WordTools.Tables.cs) left
 undo_last_action peeling back one cell at a time instead of
 reverting the whole table in one step (the mirror image of

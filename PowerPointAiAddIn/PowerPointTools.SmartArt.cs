@@ -140,26 +140,6 @@ namespace PowerPointAiAddIn
             return sb.ToString().TrimEnd();
         }
 
-        // Node text is TextFrame2, which ApplyAutoDirection (TextRange) cannot take. Sets only the paragraph
-        // direction, not alignment: the layout owns alignment (PowerPoint's own UI writes just rtl="1").
-        // Left-to-right text only resets a node that is currently right-to-left.
-        private static void SetNodeText(dynamic node, string text)
-        {
-            text = TextUtil.NormalizeParagraphBreaks(text);
-            node.TextFrame2.TextRange.Text = text;
-            dynamic paragraph = node.TextFrame2.TextRange.ParagraphFormat;
-            switch (TextUtil.DetectDirection(text))
-            {
-                case TextDirection.Rtl:
-                    paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft;
-                    break;
-                case TextDirection.Ltr:
-                    if ((int)paragraph.TextDirection == (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft)
-                        paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionLeftToRight;
-                    break;
-            }
-        }
-
         private static ToolResult EditSmartArt(JsonElement input)
         {
             string kind = input.GetProperty("kind").GetString();
@@ -174,14 +154,14 @@ namespace PowerPointAiAddIn
                     int count = (int)nodes.Count;
                     if (nodeIndex < 0 || nodeIndex >= count)
                         throw new ArgumentOutOfRangeException("nodeIndex", "nodeIndex must be between 0 and " + (count - 1) + " (" + count + " node(s)).");
-                    SetNodeText(nodes.Item(nodeIndex + 1), input.GetProperty("text").GetString());
+                    SmartArtText.Set(nodes.Item(nodeIndex + 1), input.GetProperty("text").GetString());
                     return new ToolResult { Output = "Node " + nodeIndex + " updated.", Mutated = true };
                 }
                 case "add_node":
                 {
                     dynamic newNode = nodes.Add();
                     if (input.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
-                        SetNodeText(newNode, textEl.GetString());
+                        SmartArtText.Set(newNode, textEl.GetString());
                     return new ToolResult { Output = "Node added at index " + ((int)nodes.Count - 1) + ".", Mutated = true };
                 }
                 case "delete_node":
@@ -258,7 +238,7 @@ namespace PowerPointAiAddIn
             foreach (JsonElement item in input.GetProperty("items").EnumerateArray())
             {
                 dynamic node = smartArt.Nodes.Add();
-                SetNodeText(node, item.GetString());
+                SmartArtText.Set(node, item.GetString());
             }
             string named = ApplyOptionalName((PowerPoint.Shape)shape, input);
             return new ToolResult { Output = "SmartArt added" + (named != null ? " (\"" + named + "\")" : "") + ".", Mutated = true };

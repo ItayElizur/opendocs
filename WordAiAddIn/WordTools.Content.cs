@@ -231,75 +231,7 @@ namespace WordAiAddIn
             return new ToolResult { Output = output, Summary = "read document context" };
         }
 
-        // Positional insert, plain-text or restricted HTML. Backward compatible:
-        // {text} with no afterBlockIndex/html keeps the original end-of-document
-        // behavior, since existing prompts/history depend on it.
-        private static ToolResult InsertContent(JsonElement input)
-        {
-            bool hasText = input.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String;
-            bool hasHtml = input.TryGetProperty("html", out var htmlEl) && htmlEl.ValueKind == JsonValueKind.String;
-            if (hasText && hasHtml)
-                throw new ArgumentException("insert_content: pass exactly one of text or html, not both.");
-            if (!hasText && !hasHtml)
-                throw new ArgumentException("insert_content: text or html is required.");
-
-            int? afterBlockIndex = input.TryGetProperty("afterBlockIndex", out var abEl) && abEl.ValueKind == JsonValueKind.Number
-                ? abEl.GetInt32() : (int?)null;
-
-            int paragraphsBefore = ActiveDoc.Paragraphs.Count;
-            Word.Range at;
-            if (afterBlockIndex.HasValue)
-            {
-                at = RangeAfterBlock(afterBlockIndex.Value);
-            }
-            else
-            {
-                // No position given: exact original behavior - append at the
-                // very end of the document.
-                at = ActiveDoc.Content;
-                at.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-            }
-
-            // After the last paragraph (or no anchor) the text appends; anywhere else it goes before the next paragraph,
-            // even when that one is an empty last paragraph.
-            bool openBefore = afterBlockIndex.HasValue && afterBlockIndex.Value < paragraphsBefore - 1;
-
-            string reportedText;
-            if (hasHtml)
-            {
-                InsertHtmlFragment(at, ParseHtmlFragment(htmlEl.GetString()), openBefore);
-                reportedText = "(HTML fragment)";
-            }
-            else
-            {
-                string text = textEl.GetString();
-                // Split on newlines into separate paragraphs - a multi-line
-                // text previously produced one paragraph with literal line
-                // breaks, mangling the model's own formatting intent.
-                string[] lines = text.Split('\n');
-                foreach (string line in lines)
-                {
-                    NewParagraphAt(at, ref openBefore, true);
-                    at.Text = line.TrimEnd('\r');
-                    ApplyAutoDirection(at);
-                }
-                reportedText = text;
-            }
-
-            int paragraphsAfter = ActiveDoc.Paragraphs.Count;
-            int insertedCount = paragraphsAfter - paragraphsBefore;
-            int firstInserted = afterBlockIndex.HasValue ? afterBlockIndex.Value + 1 : paragraphsBefore;
-            int lastInserted = firstInserted + insertedCount - 1;
-
-            return new ToolResult
-            {
-                Output = $"Inserted paragraphs [{firstInserted}-{lastInserted}]: {reportedText}" + ReportNewParagraphs(ActiveDoc, firstInserted, insertedCount),
-                Mutated = true,
-                Summary = "insert_content",
-            };
-        }
-
-        // 'html' mode emits the same restricted subset InsertHtmlFragment accepts, so
+        // 'html' mode emits the same restricted subset the insert tools accept (HtmlFragment), so
         // read_blocks -> replace_blocks/insert_content round-trips (anything outside
         // the subset, e.g. font color, doesn't survive). Capped well below text mode
         // since a per-word COM property read per paragraph is far slower than a flat
@@ -312,14 +244,18 @@ namespace WordAiAddIn
 
         private const int MaxObjectLabelsPerBlock = 8;
 
+        private static bool IsOn(int fontToggle) => fontToggle != 0 && fontToggle != WordUndefined;
+
         private static string ReadBlockAsHtml(Word.Paragraph p)
         {
             var sb = new System.Text.StringBuilder();
             bool bold = false, italic = false, underline = false;
             foreach (Word.Range word in p.Range.Words)
             {
-                bool wBold = (int)word.Font.Bold == 1;
-                bool wItalic = (int)word.Font.Italic == 1;
+                // Word reports true as -1, not 1, and draws Hebrew and Arabic with the complex-script (Bi) set.
+                bool script = Bidi.ReadsComplexScript(word.Text);
+                bool wBold = IsOn(script ? (int)word.Font.BoldBi : (int)word.Font.Bold);
+                bool wItalic = IsOn(script ? (int)word.Font.ItalicBi : (int)word.Font.Italic);
                 bool wUnderline = word.Font.Underline != Word.WdUnderline.wdUnderlineNone;
                 // Close/open tags in a fixed order (u, i, b) so nesting is
                 // always well-formed regardless of which properties changed.
@@ -426,100 +362,6 @@ namespace WordAiAddIn
             lists.End();
 
             return new ToolResult { Output = sb.ToString(), Summary = "read_blocks" };
-        }
-
-        // Non-destructive replace: preserves the first replaced paragraph's style by
-        // default (instead of silently stripping heading/list identity), plus an
-        // html alternative to text.
-        private static ToolResult ReplaceBlocks(JsonElement input)
-        {
-            int startIndex = input.GetProperty("startIndex").GetInt32();
-            int endIndex = input.GetProperty("endIndex").GetInt32();
-            bool hasText = input.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String;
-            bool hasHtml = input.TryGetProperty("html", out var htmlEl) && htmlEl.ValueKind == JsonValueKind.String;
-            if (hasText && hasHtml)
-                throw new ArgumentException("replace_blocks: pass exactly one of text or html, not both.");
-            if (!hasText && !hasHtml)
-                throw new ArgumentException("replace_blocks: text or html is required (pass an empty text to delete the range).");
-            // Default true: an absent preserveFormatting field means preserve.
-            bool preserveFormatting = !input.TryGetProperty("preserveFormatting", out var pf) || pf.ValueKind != JsonValueKind.False;
-
-            Word.Document doc = ActiveDoc;
-            Word.Paragraphs paragraphs = doc.Paragraphs;
-            endIndex = Math.Min(endIndex, paragraphs.Count - 1);
-            if (startIndex < 0 || startIndex > endIndex)
-            {
-                return new ToolResult { Output = "Invalid range.", IsError = true, Summary = "replace_blocks" };
-            }
-
-            // preserveFormatting is meaningless for the html path - the
-            // fragment's own tags (h1-h3, etc.) dictate paragraph style, and
-            // reapplying the old style afterward would overwrite that intent.
-            string capturedStyle = (preserveFormatting && !hasHtml) ? paragraphs[startIndex + 1].Range.get_Style().NameLocal : null;
-
-            Word.Range range = doc.Range(paragraphs[startIndex + 1].Range.Start, paragraphs[endIndex + 1].Range.End);
-            int countBefore = paragraphs.Count;
-
-            if (hasHtml)
-            {
-                // Parse and validate before the delete: a malformed fragment must not cost the user the paragraphs.
-                System.Xml.Linq.XElement root = ParseHtmlFragment(htmlEl.GetString());
-                // The document's last paragraph mark cannot be deleted, so when the range reaches the end
-                // the emptied last paragraph stays: insert before it, then merge it away.
-                bool toEnd = endIndex == paragraphs.Count - 1;
-                if (toEnd) range.End -= 1;
-                // With Track Changes on the deleted text stays and Word leaves the range after it: insert at the
-                // start instead, so the new paragraphs come before the struck-through old ones, not inside them.
-                int start = range.Start;
-                range.Delete();
-                InsertHtmlFragment(doc.Range(start, start), root, true);
-                if (toEnd)
-                {
-                    Word.Range last = doc.Paragraphs.Last.Range;
-                    if (last.Text == "\r" && last.Start > 0) doc.Range(last.Start - 1, last.Start).Delete();
-                }
-                return new ToolResult
-                {
-                    Output = $"Replaced paragraphs {startIndex}-{endIndex} with HTML fragment." + ReportAfterReplace(doc, startIndex, endIndex, countBefore),
-                    Mutated = true,
-                    Summary = "replace_blocks",
-                };
-            }
-
-            string text = textEl.GetString() ?? "";
-            // Keep the last paragraph's mark unless the new text brings its own line break or deletes the
-            // range, so the replacement does not merge into the next paragraph.
-            if (text.Length > 0 && !text.EndsWith("\n") && !text.EndsWith("\r")) range.End -= 1;
-            range.Text = text;
-
-            string preservedNote = "";
-            if (capturedStyle != null && text.Length > 0)
-            {
-                // Reapply the FIRST replaced paragraph's style to every resulting
-                // paragraph - multi-paragraph replacements with differing source
-                // styles are genuinely ambiguous, so a per-paragraph mapping isn't attempted.
-                Word.Range newRange = doc.Range(paragraphs[startIndex + 1].Range.Start, range.End);
-                foreach (Word.Paragraph p in newRange.Paragraphs)
-                {
-                    // Setting a style, even the one the paragraph already has, drops its list membership (replacing list
-                    // items came back as an indented paragraph without a bullet), so only touch paragraphs that differ.
-                    if (((Word.Style)p.get_Style()).NameLocal != capturedStyle) p.Range.set_Style(capturedStyle);
-                }
-                preservedNote = $" (preserved '{capturedStyle}' style)";
-            }
-            else if (!preserveFormatting)
-            {
-                preservedNote = " (formatting stripped, preserveFormatting:false)";
-            }
-
-            ApplyAutoDirection(range);
-
-            return new ToolResult
-            {
-                Output = $"Replaced paragraphs {startIndex}-{endIndex} with: {text}{preservedNote}" + ReportAfterReplace(doc, startIndex, endIndex, countBefore),
-                Mutated = true,
-                Summary = "replace_blocks",
-            };
         }
 
         // The replacement paragraphs start at startIndex. Their count is what the document gained over what the replaced

@@ -3,8 +3,6 @@ using System.Text;
 
 namespace OfficeAi.Shared
 {
-    public enum TextDirection { Neutral, Ltr, Rtl }
-
     /// <summary>
     /// Pure string helpers shared by the Word/Excel/PowerPoint tool layers.
     /// Before adding anything new here, read the seam rules in
@@ -97,30 +95,6 @@ namespace OfficeAi.Shared
                 pos = idx + needle.Length;
             }
             return count;
-        }
-
-        // A COM text write (PowerPoint or Word) never auto-flips paragraph
-        // direction the way typing does - direction has to be decided per
-        // write from the text's own script mix.
-        public static bool IsRtlMajority(string text) => DetectDirection(text) == TextDirection.Rtl;
-
-        // Neutral = no letters at all (digits, punctuation, empty): carries no direction of its own.
-        public static TextDirection DetectDirection(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return TextDirection.Neutral;
-            int rtl = 0, ltr = 0;
-            foreach (char c in text)
-            {
-                bool isRtlChar = (c >= '֐' && c <= '׿') // Hebrew
-                    || (c >= '؀' && c <= 'ۿ') // Arabic
-                    || (c >= 'ݐ' && c <= 'ݿ') // Arabic Supplement
-                    || (c >= 'יִ' && c <= '﷿') // Hebrew/Arabic presentation forms A
-                    || (c >= 'ﹰ' && c <= '﻿'); // Arabic presentation forms B
-                if (isRtlChar) rtl++;
-                else if (char.IsLetter(c)) ltr++;
-            }
-            if (rtl == 0 && ltr == 0) return TextDirection.Neutral;
-            return rtl > 0 && rtl >= ltr ? TextDirection.Rtl : TextDirection.Ltr;
         }
     }
 }

@@ -27,47 +27,6 @@ namespace WordAiAddIn
             return tables[tableIndex + 1];
         }
 
-        private static ToolResult AddTable(JsonElement input)
-        {
-            int rows = input.GetProperty("rows").GetInt32();
-            int cols = input.GetProperty("cols").GetInt32();
-            if (rows < 1 || cols < 1)
-                throw new ArgumentException("add_table: rows and cols must each be at least 1.");
-
-            int? afterBlockIndex = input.TryGetProperty("afterBlockIndex", out var abEl) && abEl.ValueKind == JsonValueKind.Number
-                ? abEl.GetInt32() : (int?)null;
-            Word.Range at = afterBlockIndex.HasValue ? RangeAfterBlock(afterBlockIndex.Value) : EndOfDocumentRange();
-
-            Word.Table table = ActiveDoc.Tables.Add(at, rows, cols);
-
-            if (input.TryGetProperty("cells", out var cells) && cells.ValueKind == JsonValueKind.Array)
-            {
-                int r = 0;
-                foreach (JsonElement rowEl in cells.EnumerateArray())
-                {
-                    if (r >= rows) break; // ignore extra rows beyond the declared size rather than throwing mid-write
-                    int c = 0;
-                    foreach (JsonElement cellEl in rowEl.EnumerateArray())
-                    {
-                        if (c >= cols) break;
-                        Word.Range cellRange = table.Cell(r + 1, c + 1).Range;
-                        cellRange.Text = cellEl.GetString();
-                        ApplyAutoDirection(cellRange);
-                        c++;
-                    }
-                    r++;
-                }
-            }
-
-            int newIndex = ActiveDoc.Tables.Count - 1; // Tables.Add appends; stable immediately after the call
-            return new ToolResult
-            {
-                Output = "Table added at index " + newIndex + " (" + rows + " rows x " + cols + " cols).",
-                Mutated = true,
-                Summary = "add_table",
-            };
-        }
-
         private static ToolResult EditTable(JsonElement input)
         {
             Word.Table table = ResolveTable(input);
