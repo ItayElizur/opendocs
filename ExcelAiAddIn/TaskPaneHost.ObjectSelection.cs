@@ -93,6 +93,16 @@ namespace ExcelAiAddIn
             return result;
         }
 
+        // What a non-cell selection is, for get_workbook_context: the objects by kind and name, as the pane's pill shows them.
+        internal static string DescribeObjectSelection(Excel.Application app, object selection)
+        {
+            if (selection == null) return "(nothing)";
+            List<KeyValuePair<string, string>> objects = SelectedObjects(app, selection);
+            return objects.Count == 0
+                ? "(not cells)"
+                : string.Join(", ", objects.Select(o => o.Value + " \"" + o.Key + "\"")) + " (an object, not cells)";
+        }
+
         // MsoShapeType values.
         private static string ShapeKind(int msoShapeType)
         {

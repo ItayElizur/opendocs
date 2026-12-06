@@ -4,12 +4,12 @@ Current-state reference for every tool the AI can call in Excel. See
 [`docs/architecture.md`](../architecture.md) for the shared editing-mode/transport
 architecture.
 
-## Top-level tools (11)
+## Top-level tools (12)
 
-9 read/query tools plus `propose_operations` and `save`. The read side is
+10 read/query tools plus `propose_operations` and `save`. The read side is
 (`get_workbook_context`, `read_range`, `read_cells`,
-`select_range`, `read_formats`, `read_sheet_features`, `find_cells`, `trace_precedents`,
-`trace_dependents`). `read_range`, `select_range`, `read_formats`, `trace_precedents` and `trace_dependents` take `sheet` and `address`;
+`select_range`, `read_formats`, `read_sheet_features`, `read_chart`, `find_cells`, `trace_precedents`,
+`trace_dependents`). `get_workbook_context` reports a selected chart, picture or shape by kind and name (`Selection: chart "Chart 1" (an object, not cells)`); it used to fail with a COM cast error whenever one was selected. `read_sheet_features` lists every chart and other shape by name, kind and anchor cell. `read_chart` takes `chartPath` (optional when the sheet has one chart) and `sheet`, and reports one chart in the words `edit_chart` takes: type, title, legend, position and size, style and palette, each series (name, source formula, colour or line, own type, secondary axis, labels, trendlines), per-slice colours of a pie or doughnut, and each axis (title, gridlines, scale, number format). It is read-only, in both tier lists (`ExcelTools.cs` `AlwaysAllowedTools`, `tools.ts` `READ_ONLY_TOOL_NAMES`) (`ExcelTools.ChartRead.cs`). `read_range`, `select_range`, `read_formats`, `trace_precedents` and `trace_dependents` take `sheet` and `address`;
 `read_cells` takes `sheet` and `addresses` (an array); `find_cells` takes `query`, `regex`, `look_in`, `sheetId`, `allSheets`,
 `errors_only` and `max_results`. There is no `load_guide` tool (deliberately out of scope — not needed at the
 current number of operations).
@@ -76,8 +76,21 @@ Known limitations:
 covers font name/size/color, strikethrough, underline (enum-or-boolean),
 horizontal/vertical alignment, wrap, rotation, indent, and full border control
 (preset+edges+style+color); `add_chart` shares the same chart-type vocabulary as
-`edit_chart` (column/columnStacked/bar/barStacked/line/area/pie/doughnut) and supports
+`edit_chart` (column/columnStacked/bar/barStacked/line/area/pie/doughnut, `scatter`, `radar` and `bubble`: the shared `ChartTypes.ByName`; scatter needs numbers in the first column, bubble three columns X, Y and size) and supports
 rebinding to a new range (`dataRange`+`dataSheet`+`plotBy`).
+
+`add_chart` gets the same check with its own short list (`dataRange`, `categoryRange`, `chartType`, `title`, `name`): a property it does not take, such as `legend`, fails and points to `edit_chart`, where it used to be skipped with an "ok". A chart sheet (a chart on its own sheet, no cells) no longer breaks the tools: `get_workbook_context` reports it as the active sheet, and a tool that needs cells and gets a chart sheet (no `sheet` given, or a `sheet`/`sheetId` that names one) answers that it is a chart sheet instead of a COM cast error. `edit_chart` checks its arguments before it touches the chart (`OfficeAi.Shared/ChartEditArgs.cs`, unit tested): a property it does not have, a value of the wrong type or outside its list fails with a message naming the fix. Before this, `legend` given as an object and `seriesColors` given as a list were skipped and the call still said it worked. A legend title is refused outright: Excel's legend has no title. Beyond type, title, legend, data labels, `seriesColors` and `seriesData`, it sets (each property verified through COM in a real Excel, `ExcelTools.ChartStyle.cs`):
+
+| Group | Properties |
+|---|---|
+| Style | `chartStyle`, `chartColor` (a palette name: `colorful1`-`colorful4`, `accent1`-`accent6` (shades of one theme accent colour), `grey`; the older numbers 1-26 still work) (applied first, they reset earlier colours and fonts), `titleStyle` {size, bold, color}, `chartArea` {fill, border}, `plotArea` {fill} (`"none"` removes) |
+| Elements | `axisTitles` {category, value}, `gridlines` {major, minor}, `dataTable`, `dataLabelPosition` |
+| Axes | `valueAxis` {min, max, majorUnit, auto (which of those go back to automatic), numberFormat, log}, `categoryAxis` {reverse}; a pie or doughnut has no axes: axis properties on one fail before anything is changed |
+| Series | `seriesOptions` [{index, chartType (combo), secondaryAxis, lineColor, lineWeight, marker, markerSize, smooth, trendline}], `addSeries` [{name, values, categories, sheet}] (a new series takes the first series' category labels unless `categories` is given), `gapWidth`, `overlap` |
+| Pie | `pointColors` (one hex per slice of the first series), `explode` {point, percent}, `firstSliceAngle` |
+| The chart object | `anchorCell`, `width`, `height`, `placement` |
+
+When Excel refuses a value it would not take for this chart type (a label position that does not fit, a style number it does not have), the error names the property and says that the ones before it in the call were applied. `read_chart` lists at most 30 slices of a pie or doughnut and counts the rest. Not supported: legend title, error bars (not confirmed to work).
 
 No `dataSource`/provenance-enforcement mechanism exists anywhere (see
 [`docs/architecture.md`](../architecture.md) — nothing analogous exists in

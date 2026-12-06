@@ -295,7 +295,7 @@ export const ALL_WORD_TOOLS = [
     {
       name: 'edit_chart',
       description:
-        'Creates or edits a native Word chart. Supply categories + one or more named series for a labeled chart. ' +
+        'Creates or edits a native Word chart. Supply categories + one or more named series for a labeled chart. For scatter the categories are the X values (numbers) and each series a set of Y values; for bubble the first series is Y and the second the bubble size. ' +
         'chartIndex addresses an existing chart (0-based, inline shapes first then floating shapes, in document order); omit it to edit the first chart, ' +
         'or pass create:true to always add a new one. With no afterBlockIndex, a newly created chart is a floating shape at document origin (unchanged legacy behavior); ' +
         'with afterBlockIndex, it is inserted inline (flows with the text) after that paragraph.',
@@ -303,7 +303,7 @@ export const ALL_WORD_TOOLS = [
         type: 'object',
         properties: {
           title: { type: 'string' },
-          chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'] },
+          chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'] },
           categories: { type: 'array', items: { type: 'string' } },
           series: {
             type: 'array',

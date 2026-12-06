@@ -23,6 +23,7 @@ namespace ExcelAiAddIn
 
         private static string AddChart(JsonElement op)
         {
+            ChartEditArgs.ValidateAdd(op); // before the chart is created: what add_chart does not take fails instead of being skipped
             Excel.Worksheet sheet = Sheet(op);
             string dataRange = op.GetProperty("dataRange").GetString();
             dynamic chartObjects = sheet.ChartObjects();
@@ -57,10 +58,16 @@ namespace ExcelAiAddIn
 
         private static void EditChartExcel(JsonElement op)
         {
+            ChartEditArgs.Validate(op); // before anything changes: a mistyped or unknown property fails instead of being skipped
             string chartName = op.GetProperty("chartPath").GetString(); // this project's visualId-equivalent for charts
             dynamic chartObjects = Sheet(op).ChartObjects();
             dynamic chartObj = chartObjects.Item(chartName);
             dynamic chart = chartObj.Chart;
+
+            // Axis settings on what will be a pie or doughnut cannot be applied: say so before anything is changed.
+            int resultingType = op.TryGetProperty("chartType", out var requested) && requested.ValueKind == JsonValueKind.String && ChartTypes.ByName.TryGetValue(requested.GetString(), out int named)
+                ? named : (int)chart.ChartType;
+            ChartEditArgs.RequireAxesFor(op, resultingType == 5 || resultingType == -4120);
 
             // Rebind before ChartType below: some chart-type changes reset the plot (PP-15 Task 2).
             // dataSheet lets the chart live on a different sheet than its data.
@@ -103,6 +110,7 @@ namespace ExcelAiAddIn
                     : Sheet(op);
                 ApplyChartCategoryRange(chart, categorySheet.Range[catEl.GetString()]);
             }
+            ApplyChartPreStyle(chart, op);
             if (op.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String)
             {
                 chart.HasTitle = true;
@@ -162,6 +170,7 @@ namespace ExcelAiAddIn
                     seriesIdx++;
                 }
             }
+            ApplyChartExtras(chartObj, chart, Sheet(op), op);
         }
 
         // Returns the target address as the addressing handle for a later edit - SparklineGroup exposes no

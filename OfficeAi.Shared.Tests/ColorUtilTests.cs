@@ -6,6 +6,12 @@ public class ColorUtilTests
 {
     // ---- known-value round trips - would catch a BGR/RGB swap regression ----
 
+    [Theory]
+    [InlineData("#FF0000")]
+    [InlineData("#1A73E8")]
+    [InlineData("#000000")]
+    public void OleToHex_IsTheReverseOfHexToOle(string hex) => Assert.Equal(hex, ColorUtil.OleToHex(ColorUtil.HexToOle(hex)));
+
     [Fact]
     public void HexToOle_Red_MatchesKnownOleValue()
     {

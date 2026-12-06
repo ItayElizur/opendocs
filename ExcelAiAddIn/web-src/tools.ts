@@ -276,7 +276,7 @@ const EXCEL_OPS: OpSpec[] = [
     props: {
       dataRange: { type: 'string', description: 'The series values to plot (e.g. "B1:C10" including header row for series names). If the range meant for the x-axis is text (dates/names), you can instead include it as the first column of this same range and Excel will usually pick it up as categories automatically. If that column is numeric, Excel cannot tell it apart from another series - use categoryRange to force it onto the x-axis instead of a plain 1,2,3 index.' },
       categoryRange: { type: 'string', description: 'A single column or row of cells (data only, no header, e.g. "A2:A10") to use as the x-axis/category labels, overriding Excel\'s auto-detected categories. Use this whenever the intended x-axis column is numeric (Excel otherwise treats it as just another series and falls back to a plain row-index x-axis).' },
-      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'], description: 'Default column. Unrecognized values error rather than silently becoming column.' },
+      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'], description: 'Default column. scatter needs numbers in the first column (the X values), bubble needs three columns (X, Y, bubble size), radar plots each category as a spoke. Unrecognized values error rather than silently becoming column.' },
       title: { type: 'string' },
       name: { type: 'string', description: 'Optional stable chart name; omit to use Excel\'s auto-assigned name (returned by this call - use it with edit_chart\'s chartPath). Legend/colors/data-label styling is NOT accepted here - set those afterwards via edit_chart.' },
     },
@@ -285,8 +285,8 @@ const EXCEL_OPS: OpSpec[] = [
   {
     kind: 'edit_chart', group: 'Charts/visuals',
     props: {
-      chartPath: { type: 'string', description: 'The chart\'s name (as shown in Excel\'s Name Box / Selection Pane, or returned by add_chart / read_sheet_features).' },
-      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'] },
+      chartPath: { type: 'string', description: 'The chart\'s name (as shown in Excel\'s Name Box / Selection Pane, or returned by add_chart / read_sheet_features / read_chart).' },
+      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'] },
       dataRange: { type: 'string', description: 'Rebinds the chart to this range (e.g. after a table grows). Applied before chartType/title/legend/dataLabels/seriesColors/seriesData in the same call, so one call can rebind and restyle together.' },
       dataSheet: { type: 'string', description: 'Sheet dataRange lives on, if different from the chart\'s own sheet.' },
       plotBy: { type: 'string', enum: ['rows', 'columns'], description: 'Only meaningful together with dataRange; omit to let Excel infer from the range shape.' },
@@ -296,6 +296,46 @@ const EXCEL_OPS: OpSpec[] = [
       dataLabels: { type: 'string', enum: ['none', 'value', 'percent'] },
       seriesColors: { type: 'object', description: 'Map of 0-based series index (as a string key) to hex color.' },
       seriesData: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'A literal name, or a cell reference formula like "=Sheet1!$B$1" so the legend follows that cell.' } } } },
+      chartStyle: { type: 'number', description: "Excel's chart style number (for example 201 to 215 for column charts in current Excel). Applied first: it resets colours and fonts set before it." },
+      chartColor: { type: 'string', enum: ['colorful1', 'colorful2', 'colorful3', 'colorful4', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'grey'], description: "Excel's colour palette: colorful1-4 use several theme colours; accent1-6 are shades of one theme accent colour (so the actual colour follows the workbook's theme); grey. Applied right after chartStyle." },
+      titleStyle: { type: 'object', description: 'Font of the existing title (pass title in the same call if there is none).', properties: { size: { type: 'number' }, bold: { type: 'boolean' }, color: { type: 'string', description: '#RRGGBB' } } },
+      chartArea: { type: 'object', description: 'Fill and border of the whole chart; "none" removes it.', properties: { fill: { type: 'string', description: '#RRGGBB or "none"' }, border: { type: 'string', description: '#RRGGBB or "none"' } } },
+      plotArea: { type: 'object', properties: { fill: { type: 'string', description: '#RRGGBB or "none"' } } },
+      axisTitles: { type: 'object', description: 'Axis titles; an empty string removes one. Not for pie or doughnut.', properties: { category: { type: 'string' }, value: { type: 'string' } } },
+      gridlines: { type: 'object', description: 'Value-axis gridlines.', properties: { major: { type: 'boolean' }, minor: { type: 'boolean' } } },
+      dataTable: { type: 'boolean', description: 'Show the data table under the chart.' },
+      valueAxis: { type: 'object', description: 'Scale of the value axis.', properties: { min: { type: 'number' }, max: { type: 'number' }, majorUnit: { type: 'number' }, auto: { type: 'array', items: { type: 'string', enum: ['min', 'max', 'majorUnit'] }, description: 'Which of min, max and majorUnit go back to automatic (applied before the numbers).' }, numberFormat: { type: 'string', description: 'For example "0%" or "#,##0".' }, log: { type: 'boolean' } } },
+      categoryAxis: { type: 'object', properties: { reverse: { type: 'boolean', description: 'Plot the categories in reverse order.' } } },
+      dataLabelPosition: { type: 'string', enum: ['center', 'insideEnd', 'insideBase', 'outsideEnd', 'bestFit', 'above', 'below', 'left', 'right'], description: 'Turns data labels on for every series and places them. Not every position fits every chart type.' },
+      gapWidth: { type: 'number', description: 'Space between column or bar groups, in percent of the bar width (0-500).' },
+      overlap: { type: 'number', description: 'How far columns or bars of one group overlap (-100 to 100).' },
+      pointColors: { type: 'array', items: { type: 'string' }, description: 'For pie and doughnut: one #RRGGBB per slice, in order, on the first series. seriesColors colours a whole series, which has no visible effect on a pie.' },
+      explode: { type: 'object', description: 'Pulls one slice out of a pie.', properties: { point: { type: 'number', description: '0-based slice.' }, percent: { type: 'number', description: 'Default 10.' } } },
+      firstSliceAngle: { type: 'number', description: 'Pie or doughnut: angle of the first slice, 0-360.' },
+      seriesOptions: {
+        type: 'array',
+        description: 'Per-series settings. A chartType different from the chart makes a combo chart; secondaryAxis puts the series on its own axis.',
+        items: {
+          type: 'object',
+          properties: {
+            index: { type: 'number', description: '0-based series.' },
+            chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'] },
+            secondaryAxis: { type: 'boolean' },
+            lineColor: { type: 'string', description: '#RRGGBB' },
+            lineWeight: { type: 'number', description: 'Points.' },
+            marker: { type: 'string', enum: ['none', 'circle', 'square', 'diamond', 'triangle', 'x', 'star'] },
+            markerSize: { type: 'number', description: '2-72.' },
+            smooth: { type: 'boolean' },
+            trendline: { type: 'string', enum: ['none', 'linear', 'exponential', 'logarithmic', 'polynomial', 'movingAverage'], description: 'Replaces the series\' trendlines with one of this kind; none removes them.' },
+          },
+          required: ['index'],
+        },
+      },
+      addSeries: { type: 'array', description: 'Adds series from ranges, before seriesOptions is applied. A new series takes the first series\' category labels unless categories is given.', items: { type: 'object', properties: { name: { type: 'string' }, values: { type: 'string', description: 'Range such as "D2:D10".' }, categories: { type: 'string', description: 'Range of the category labels, such as "A2:A10".' }, sheet: { type: 'string', description: 'Sheet of values if not the chart\'s sheet.' } }, required: ['values'] } },
+      anchorCell: { type: 'string', description: 'Moves the chart so its top-left corner is at this cell.' },
+      width: { type: 'number', description: 'Points.' },
+      height: { type: 'number', description: 'Points.' },
+      placement: { type: 'string', enum: ['moveAndSize', 'move', 'free'], description: 'Whether the chart follows its cells when they move or resize.' },
     },
     required: ['chartPath'],
   },
@@ -545,8 +585,21 @@ export const ALL_TOOLS = [
   },
   {
     name: 'read_sheet_features',
-    description: 'Reports a sheet\'s AutoFilter range, freeze panes, conditional-format rule count, defined names (sheet- and workbook-scoped), hidden/protected state, shape/image count, and the addresses of every contiguous data block on the sheet (tables separated by at least one fully blank row or column) - use this to find multiple tables stacked or side-by-side on one sheet before reading them individually.',
+    description: 'Reports a sheet\'s AutoFilter range, freeze panes, conditional-format rule count, defined names (sheet- and workbook-scoped), hidden/protected state, shape/image count with each chart and shape listed by name, kind and anchor cell, and the addresses of every contiguous data block on the sheet (tables separated by at least one fully blank row or column) - use this to find multiple tables stacked or side-by-side on one sheet before reading them individually.',
     inputSchema: { type: 'object', properties: { sheet: { type: 'string' } } },
+  },
+  {
+    name: 'read_chart',
+    description:
+      "Reads one chart: type, title, legend, position and size, overall style and palette, each series (name, source formula, colour, own type, secondary axis, labels, trendlines), per-slice colours for a pie or doughnut, and each axis (title, gridlines, scale, number format). " +
+      'Names and values match what edit_chart takes. Omit chartPath when the sheet has one chart; otherwise pass the chart\'s name (read_sheet_features lists them).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chartPath: { type: 'string', description: "The chart's name, as listed by read_sheet_features or returned by add_chart." },
+        sheet: { type: 'string', description: 'Default: the active sheet.' },
+      },
+    },
   },
   {
     name: 'find_cells',
@@ -586,7 +639,7 @@ export const ALL_TOOLS = [
 
 export const READ_ONLY_TOOL_NAMES = [
   'get_workbook_context', 'read_range', 'read_cells',
-  'select_range', 'read_formats', 'read_sheet_features', 'find_cells', 'trace_precedents', 'trace_dependents', 'search_contacts',
+  'select_range', 'read_formats', 'read_sheet_features', 'read_chart', 'find_cells', 'trace_precedents', 'trace_dependents', 'search_contacts',
 ]
 
 // FT-1 Task 5: settings-screen labels/descriptions, one entry per tool above -

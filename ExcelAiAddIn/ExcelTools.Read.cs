@@ -11,12 +11,19 @@ namespace ExcelAiAddIn
     {
         private static ToolResult GetWorkbookContext()
         {
-            Excel.Worksheet sheet = (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveSheet;
-            string usedRange = sheet.UsedRange.Address[false, false];
-            string selection = ((Excel.Range)Globals.ThisAddIn.Application.Selection).Address[false, false];
+            // The active sheet can be a chart sheet, which has no cells: say so instead of failing.
+            object active = Globals.ThisAddIn.Application.ActiveSheet;
+            Excel.Worksheet sheet = active as Excel.Worksheet;
+            string activeName = sheet != null ? sheet.Name : (string)((dynamic)active).Name + " (a chart sheet, no cells)";
+            string usedRange = sheet != null ? sheet.UsedRange.Address[false, false] : "(none)";
+            // A chart, picture or shape can be selected instead of cells (#126); casting that to a range threw "No such interface".
+            object current = Globals.ThisAddIn.Application.Selection;
+            string selection = current is Excel.Range range
+                ? range.Address[false, false]
+                : TaskPaneHost.DescribeObjectSelection(Globals.ThisAddIn.Application, current);
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"Active sheet: {sheet.Name}");
+            sb.AppendLine($"Active sheet: {activeName}");
             sb.AppendLine($"UsedRange: {usedRange}");
             sb.AppendLine($"Selection: {selection}");
             sb.AppendLine("Sheets:");

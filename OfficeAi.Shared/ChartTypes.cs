@@ -20,6 +20,9 @@ namespace OfficeAi.Shared
             ["area"] = 1,           // xlArea
             ["pie"] = 5,            // xlPie
             ["doughnut"] = -4120,   // xlDoughnut
+            ["scatter"] = -4169,    // xlXYScatter: the first column is the X values and should be numbers
+            ["radar"] = -4151,      // xlRadar
+            ["bubble"] = 15,        // xlBubble: three columns, X, Y and the bubble size
         };
     }
 }

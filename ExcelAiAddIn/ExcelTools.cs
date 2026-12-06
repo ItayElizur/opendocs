@@ -27,7 +27,7 @@ namespace ExcelAiAddIn
 
         private static readonly HashSet<string> AlwaysAllowedTools = new HashSet<string>
         {
-            "get_workbook_context", "read_range", "read_cells", "select_range", "read_formats", "read_sheet_features", "find_cells", "trace_precedents", "trace_dependents",
+            "get_workbook_context", "read_range", "read_cells", "select_range", "read_formats", "read_sheet_features", "find_cells", "trace_precedents", "trace_dependents", "read_chart",
             // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
             "search_contacts",
         };
@@ -60,6 +60,7 @@ namespace ExcelAiAddIn
                     case "select_range": return SelectRange(input);
                     case "read_formats": return ReadFormats(input);
                     case "read_sheet_features": return ReadSheetFeatures(input);
+                    case "read_chart": return ReadChart(input);
                     case "find_cells": return FindCells(input);
                     case "trace_precedents": return TracePrecedents(input);
                     case "trace_dependents": return TraceDependents(input);
@@ -81,9 +82,24 @@ namespace ExcelAiAddIn
             Excel.Application app = Globals.ThisAddIn.Application;
             if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("sheet", out var s) && s.ValueKind == JsonValueKind.String)
             {
-                return (Excel.Worksheet)app.ActiveWorkbook.Sheets[s.GetString()];
+                return AsWorksheet(app.ActiveWorkbook.Sheets[s.GetString()], s.GetString());
             }
-            return (Excel.Worksheet)app.ActiveSheet;
+            return ActiveWorksheet();
+        }
+
+        // A chart sheet (a chart on its own sheet, no cells) is also a "sheet": casting it to a worksheet failed with a bare COM
+        // error in every tool that works on cells.
+        private static Excel.Worksheet AsWorksheet(object sheet, string name)
+        {
+            if (sheet is Excel.Worksheet worksheet) return worksheet;
+            throw new ArgumentException("\"" + name + "\" is a chart sheet, which has no cells. Use a worksheet.");
+        }
+
+        private static Excel.Worksheet ActiveWorksheet()
+        {
+            object active = Globals.ThisAddIn.Application.ActiveSheet;
+            if (active is Excel.Worksheet worksheet) return worksheet;
+            throw new ArgumentException("The active sheet is a chart sheet, which has no cells. Pass \"sheet\" with a worksheet's name, or ask the user to click a worksheet.");
         }
 
     }

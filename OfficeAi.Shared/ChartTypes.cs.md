@@ -19,3 +19,7 @@
 /// this needed no special handling to cross the assembly boundary; it was
 /// already int-valued in all three apps.
 ```
+
+## scatter, radar and bubble (#128)
+
+Added to the table for all three apps after trying each in Excel, Word (hidden) and PowerPoint: `scatter` -4169, `radar` -4151, `bubble` 15, all set through `Chart.ChartType` or `AddChart2`. In Word and PowerPoint the embedded sheet takes the categories as its first column and Excel turns text such as "10" into the number 10 when it is written, so a scatter chart gets real X values; a bubble chart takes its Y values from the first series and the bubble sizes from the second (a third series is dropped, a single series draws with default sizes). The 3-D variants (54, 55, 60, -4100 to -4102, -4098) also work but are not offered yet. Sunburst, treemap, waterfall, histogram and funnel cannot be created through the object model (`AddChart2` answers "not implemented"). `ChartTypesTests` pins the codes and checks that every chartType enum in all three apps' `tools.ts` lists exactly this table.

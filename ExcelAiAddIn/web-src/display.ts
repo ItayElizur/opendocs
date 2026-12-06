@@ -25,6 +25,10 @@ export const EXCEL_TOOL_DISPLAY = {
     label: { en: 'Read sheet settings', he: 'קריאת הגדרות גיליון' },
     description: { en: "Reports a sheet's filters, freeze panes, conditional formatting, defined names, and similar settings.", he: 'מדווח על מסננים, הקפאת חלוניות, עיצוב מותנה, שמות מוגדרים והגדרות דומות בגיליון.' },
   },
+  read_chart: {
+    label: { en: 'Read chart', he: 'קריאת תרשים' },
+    description: { en: "Reads a chart's type, title, legend, series, colors and axes.", he: 'קורא את סוג התרשים, הכותרת, המקרא, הסדרות, הצבעים והצירים.' },
+  },
   find_cells: {
     label: { en: 'Search workbook', he: 'חיפוש בחוברת העבודה' },
     description: { en: 'Searches cell values or formulas across the workbook, or finds cells with errors.', he: 'מחפש ערכים או נוסחאות בתאים בכל החוברת, או מאתר תאים עם שגיאות.' },

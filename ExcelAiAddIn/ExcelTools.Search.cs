@@ -17,7 +17,7 @@ namespace ExcelAiAddIn
             var sheets = new List<Excel.Worksheet>();
             if (sheetId != null)
             {
-                sheets.Add((Excel.Worksheet)wb.Sheets[sheetId]);
+                sheets.Add(AsWorksheet(wb.Sheets[sheetId], sheetId));
             }
             else if (allSheets)
             {
@@ -25,7 +25,7 @@ namespace ExcelAiAddIn
             }
             else
             {
-                sheets.Add((Excel.Worksheet)Globals.ThisAddIn.Application.ActiveSheet);
+                sheets.Add(ActiveWorksheet());
             }
             return sheets;
         }
