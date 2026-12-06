@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -84,11 +84,38 @@ namespace ExcelAiAddIn
                 string cls = FocusClass(out bool inPane);
                 if (cls == "EXCEL6") { _cellBeingEdited = true; _editorHwnd = _lastFocus; }
                 else if (!inPane && cls != "(none)") _cellBeingEdited = false;
-                if (cls != "EXCEL6") return;
+                if (cls != "EXCEL6")
+                {
+                    if (_selSheet == null && !_cellBeingEdited) RememberSelection();
+                    return;
+                }
                 for (IntPtr w = Handle; GetParent(w) != IntPtr.Zero; w = GetParent(w))
                     if (!IsWindowEnabled(w)) { EnableWindow(w, true); DebugLog.Write("edit-watch: enabled a parent window of the pane that Excel disabled for cell editing"); }
             }
             catch (Exception ex) { DebugLog.WriteException("edit-watch", ex); }
+        }
+
+        // Nothing is remembered until the user first changes the selection, so read it once while no cell is being edited.
+        private void RememberSelection()
+        {
+            try
+            {
+                var app = Globals.ThisAddIn.Application;
+                var cell = (Microsoft.Office.Interop.Excel.Range)app.ActiveCell;
+                var sel = app.Selection as Microsoft.Office.Interop.Excel.Range;
+                if (cell == null || sel == null) return;
+                _selSheet = ((Microsoft.Office.Interop.Excel.Worksheet)cell.Worksheet).Name;
+                _selAddress = sel.Address;
+                _selActive = cell.Address;
+                // Warm up the COM calls RestoreSelection makes, so the first restore is not slowed by their first-call cost.
+                var warm = (Microsoft.Office.Interop.Excel.Worksheet)_workbook.Worksheets[_selSheet];
+                _ = warm.Range[_selActive].Address;
+                // Select and Activate are the slow first calls; select what is already selected (nothing visibly changes).
+                _committingEdit = true;
+                try { warm.Range[_selAddress].Select(); warm.Range[_selActive].Activate(); }
+                finally { _committingEdit = false; }
+            }
+            catch { /* Excel busy or a chart selected; try again on the next tick */ }
         }
 
         // A click in the pane while a cell is being edited ends the edit the way Enter does (what was typed is kept and the
@@ -108,25 +135,22 @@ namespace ExcelAiAddIn
                 back.Stop();
                 back.Dispose();
                 RestoreSelection();
+                _committingEdit = false;
                 FocusPage();
-                // Excel may finish the Enter after this, so check once more a little later and select again if it moved.
-                var again = new Timer { Interval = 300 };
-                again.Tick += (s2, e2) => { again.Stop(); again.Dispose(); RestoreSelection(); _committingEdit = false; };
-                again.Start();
             };
             back.Start();
         }
 
         // Enter moved the selection down one row; put it back where it was before the edit.
-        private void RestoreSelection()
+        internal void RestoreSelection()
         {
-            if (_selSheet == null || _selAddress == null) { DebugLog.Write("edit-commit: no selection remembered, not restoring"); return; }
+            if (_selSheet == null || _selAddress == null) return;
             try
             {
                 var sheet = (Microsoft.Office.Interop.Excel.Worksheet)_workbook.Worksheets[_selSheet];
                 string now = null;
                 try { now = ((Microsoft.Office.Interop.Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { }
-                if (now == _selActive) { DebugLog.Write("edit-commit: the active cell is already " + now); return; }
+                if (now == _selActive) return;
                 sheet.Activate();
                 sheet.Range[_selAddress].Select();
                 if (_selActive != null) sheet.Range[_selActive].Activate();

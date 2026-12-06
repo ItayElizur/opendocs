@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Tasks;
 using OfficeAi.Shared;
@@ -95,11 +95,14 @@ namespace ExcelAiAddIn
                     _selSheet = sheet.Name;
                     _selAddress = target.Address;
                     try { _selActive = ((Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { _selActive = null; }
-                    DebugLog.Write("edit-commit: remembered " + _selSheet + "!" + _selAddress + " (active " + _selActive + ")");
                 }
                 catch (System.Exception ex) { DebugLog.WriteException("edit-commit: remembering the selection", ex); }
             }
-            else DebugLog.Write("edit-commit: selection change ignored while committing");
+            else
+            {
+                // Enter moved the selection: put it back right away (after this event returns) instead of waiting for the timer.
+                BeginInvoke(new System.Action(RestoreSelection));
+            }
 
             string address = target.Address[false, false];
             int areaCount = target.Areas.Count;
