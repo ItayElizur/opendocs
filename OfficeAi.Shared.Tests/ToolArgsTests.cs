@@ -13,6 +13,16 @@ public class ToolArgsTests
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
 
+    [Theory]
+    [InlineData("{\"kind\":\"set_cell\"}", "set_cell")]
+    [InlineData("{\"type\":\"set_cell\"}", "set_cell")]                     // the model's usual slip
+    [InlineData("{\"kind\":\"set_cell\",\"type\":\"line\"}", "set_cell")]    // kind wins over a field called type
+    [InlineData("{\"type\":\"line\"}", null)]                               // not a known kind: still an error
+    [InlineData("{\"address\":\"A1\"}", null)]
+    [InlineData("{\"kind\":5}", null)]
+    public void OperationKind_AcceptsTypeOnlyWhenItNamesAKnownKind(string json, string expected) =>
+        Assert.Equal(expected, ToolArgs.OperationKind(Parse(json), new[] { "set_cell", "add_chart" }));
+
     [Fact]
     public void ValidateRequired_UnknownKind_IsASilentNoOp()
     {

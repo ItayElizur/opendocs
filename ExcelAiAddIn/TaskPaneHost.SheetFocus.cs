@@ -37,6 +37,12 @@ namespace ExcelAiAddIn
         // True from the moment focus is seen in the cell editor until focus is seen in another Excel window. Focus moving to the
         // pane does not end it: the cell stays open for editing until the user clicks a cell or presses Enter or Esc.
         private bool _cellBeingEdited;
+        private IntPtr _editorHwnd;   // the cell editor's window, as last seen with keyboard focus
+        private IntPtr _lastFocus;
+        private const byte VK_RETURN = 0x0D;
+        private const uint KEYEVENTF_KEYUP = 2;
+        [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -74,13 +80,28 @@ namespace ExcelAiAddIn
             {
                 if (IsDisposed || !IsHandleCreated) return;
                 string cls = FocusClass(out bool inPane);
-                if (cls == "EXCEL6") _cellBeingEdited = true;
+                if (cls == "EXCEL6") { _cellBeingEdited = true; _editorHwnd = _lastFocus; }
                 else if (!inPane && cls != "(none)") _cellBeingEdited = false;
                 if (cls != "EXCEL6") return;
                 for (IntPtr w = Handle; GetParent(w) != IntPtr.Zero; w = GetParent(w))
                     if (!IsWindowEnabled(w)) { EnableWindow(w, true); DebugLog.Write("edit-watch: enabled a parent window of the pane that Excel disabled for cell editing"); }
             }
             catch (Exception ex) { DebugLog.WriteException("edit-watch", ex); }
+        }
+
+        // A click in the pane while a cell is being edited ends the edit the way Enter does (what was typed is kept and the
+        // selection moves down), so Excel is free again. Focus goes to the cell editor for the keypress, then back to the page.
+        protected override void OnPaneClick()
+        {
+            if (!_cellBeingEdited || _editorHwnd == IntPtr.Zero || !IsWindow(_editorHwnd)) return;
+            _cellBeingEdited = false;
+            DebugLog.Write("edit-commit: click in the pane while a cell is being edited, pressing Enter in the cell");
+            SetFocus(_editorHwnd);
+            keybd_event(VK_RETURN, 0, 0, UIntPtr.Zero);
+            keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            var back = new Timer { Interval = 150 };
+            back.Tick += (s, e) => { back.Stop(); back.Dispose(); FocusPage(); };
+            back.Start();
         }
 
         // Adds the "press Enter or Esc" hint to a tool result that Excel refused because a cell is being edited.
@@ -104,6 +125,7 @@ namespace ExcelAiAddIn
             inPane = false;
             if (!GetGUIThreadInfo(GetCurrentThreadId(), ref gui) || gui.Focus == IntPtr.Zero) return "(none)";
             inPane = IsChild(Handle, gui.Focus);
+            _lastFocus = gui.Focus;
             var name = new StringBuilder(64);
             GetClassName(gui.Focus, name, name.Capacity);
             return name.ToString();

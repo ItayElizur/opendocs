@@ -41,6 +41,8 @@ scan, the categorical VSTO/COM advantage over Office.js's wildcard-only `Range.f
 
 ## `propose_operations` operation kinds (54)
 
+Each operation names its kind in a `kind` field. The model often writes `type` instead, so `type` is accepted when `kind` is absent and `type` names one of these kinds (`ToolArgs.OperationKind`).
+
 | Group | Kinds |
 |---|---|
 | Writing | `set_cell`, `set_formula`, `set_range`, `clear_cell`, `clear_range`, `find_replace` |
