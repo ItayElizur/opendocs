@@ -23,7 +23,7 @@ namespace ExcelAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
-            return Task.FromResult(ExcelTools.Execute(GetChatId(), name, input));
+            return Task.FromResult(WithEditHint(ExcelTools.Execute(GetChatId(), name, input)));
         }
 
         protected override string GetChatId()

@@ -34,6 +34,9 @@ namespace ExcelAiAddIn
         [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
 
         private Timer _editWatch;
+        // True from the moment focus is seen in the cell editor until focus is seen in another Excel window. Focus moving to the
+        // pane does not end it: the cell stays open for editing until the user clicks a cell or presses Enter or Esc.
+        private bool _cellBeingEdited;
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -69,11 +72,22 @@ namespace ExcelAiAddIn
         {
             try
             {
-                if (IsDisposed || !IsHandleCreated || FocusClass(out _) != "EXCEL6") return;
+                if (IsDisposed || !IsHandleCreated) return;
+                string cls = FocusClass(out bool inPane);
+                if (cls == "EXCEL6") _cellBeingEdited = true;
+                else if (!inPane && cls != "(none)") _cellBeingEdited = false;
+                if (cls != "EXCEL6") return;
                 for (IntPtr w = Handle; GetParent(w) != IntPtr.Zero; w = GetParent(w))
                     if (!IsWindowEnabled(w)) { EnableWindow(w, true); DebugLog.Write("edit-watch: enabled a parent window of the pane that Excel disabled for cell editing"); }
             }
             catch (Exception ex) { DebugLog.WriteException("edit-watch", ex); }
+        }
+
+        // Adds the "press Enter or Esc" hint to a tool result that Excel refused because a cell is being edited.
+        internal ToolResult WithEditHint(ToolResult result)
+        {
+            result.Output = ExcelEditHint.Add(result.Output, _cellBeingEdited);
+            return result;
         }
 
         private void Unhook()
