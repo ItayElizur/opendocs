@@ -118,6 +118,12 @@ namespace OfficeAi.Shared
             PostMessage(_pendingSelection);
         }
 
+        /// <summary>The user pressed the mouse inside the pane's page. Apps override this to check where keyboard focus went.</summary>
+        protected virtual void OnPaneClick() { }
+
+        /// <summary>Gives the pane's page keyboard focus.</summary>
+        protected void FocusPage() { _bridge.WebView.Focus(); }
+
         private void StartFocusReturnWatch()
         {
             if (_focusReturnTimer.Enabled) return;
@@ -280,6 +286,9 @@ namespace OfficeAi.Shared
                 // The page lost keyboard focus (to another program, or to the document): see StartFocusReturnWatch.
                 case "pane-blur":
                     StartFocusReturnWatch();
+                    break;
+                case "pane-click":
+                    OnPaneClick();
                     break;
                 case "load-doc-settings":
                     DocSettings settings = DocSettingsStore.Load(_appDataFolderName, GetChatId());

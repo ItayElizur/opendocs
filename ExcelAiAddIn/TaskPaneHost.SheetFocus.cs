@@ -58,6 +58,48 @@ namespace ExcelAiAddIn
             _mouseHook = IntPtr.Zero;
         }
 
+        private string FocusClass(out bool inPane)
+        {
+            var gui = new GuiInfo { Size = Marshal.SizeOf(typeof(GuiInfo)) };
+            inPane = false;
+            if (!GetGUIThreadInfo(GetCurrentThreadId(), ref gui) || gui.Focus == IntPtr.Zero) return "(none)";
+            inPane = IsChild(Handle, gui.Focus);
+            var name = new StringBuilder(64);
+            GetClassName(gui.Focus, name, name.Capacity);
+            return name.ToString();
+        }
+
+        // #116: with a cell open in Excel's in-cell editor ("EXCEL6"), a click in the pane may leave keyboard focus in the
+        // editor until Enter or Esc. After the click, this logs where focus is; if it is still in the editor it asks the page
+        // for focus once and logs again. Whether Excel gives it up is not known; the log says. See TaskPaneHost.SheetFocus.cs.md.
+        protected override void OnPaneClick()
+        {
+            var timer = new Timer { Interval = 120 };
+            timer.Tick += (s, e) =>
+            {
+                timer.Stop();
+                timer.Dispose();
+                try
+                {
+                    string cls = FocusClass(out bool inPane);
+                    DebugLog.Write("pane-click: focus is in " + cls + " (in pane: " + inPane + ")");
+                    if (inPane || cls != "EXCEL6") return;
+                    FocusPage();
+                    var again = new Timer { Interval = 150 };
+                    again.Tick += (s2, e2) =>
+                    {
+                        again.Stop();
+                        again.Dispose();
+                        string after = FocusClass(out bool nowInPane);
+                        DebugLog.Write("pane-click: after asking the page for focus, focus is in " + after + " (in pane: " + nowInPane + ")");
+                    };
+                    again.Start();
+                }
+                catch (Exception ex) { DebugLog.WriteException("pane-click", ex); }
+            };
+            timer.Start();
+        }
+
         // Runs on Excel's UI thread before Excel handles the click, so it only decides; the focus change is posted to
         // run after Excel is done. Never throws: an exception in a hook procedure would reach Excel.
         private IntPtr OnMouse(int code, IntPtr wParam, IntPtr lParam)
