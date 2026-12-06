@@ -46,12 +46,18 @@ namespace OfficeAi.Shared
                 if (!Cache.TryGetValue(addIn, out skills))
                 {
                     string machine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "skills", ModePolicy.AppOf(addIn));
-                    string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ".opendocs", addIn, "Skills");
+                    string user = UserRoot(addIn);
                     skills = Load(machine, user);
                     Cache[addIn] = skills;
                 }
                 return skills;
             }
+        }
+
+        /// <summary>The user's own skills folder: %LOCALAPPDATA%\.opendocs\&lt;addIn&gt;\Skills.</summary>
+        public static string UserRoot(string addIn)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ".opendocs", addIn, "Skills");
         }
 
         /// <summary>Both folders merged; a machine skill wins over a user skill of the same name.</summary>

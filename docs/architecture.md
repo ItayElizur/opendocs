@@ -95,8 +95,9 @@ plus any references, templates or images next to it. Each app has its own skills
   `PaneHostBase.ExecuteToolUnderPolicy` after the policy check. `read_skill_file` reads only files from the skill's
   scanned list, never through a link. Both only read, so `bootstrap.ts` counts them read-only in every mode and
   neither is in any app's C# tier set or `entry.ts` list (like `preview_action`; `TierListsAgreeTests` is unaffected).
-- **The user.** A message that starts with `/` opens the skill list (the `!` palette's popup, keyboard and styling,
-  without Developer tools). `/name args` is shown and saved as typed; the model gets
+- **The user.** A `/word` at the start of the message or after whitespace opens the skill list (the `!` palette's
+  popup and keyboard, in its own teal, without Developer tools). A known `/name` is coloured in the box and in the
+  chat. A leading `/name args` is shown and saved as typed; the model gets
   `Base directory for this skill: <dir>`, the instructions and the skill's file list, then the arguments (or the
   arguments in place of `$ARGUMENTS`). If the conversation history still holds the skill's full text, the model gets a
   short re-invocation note with the new arguments instead. That check reads the live history, so a skill that

@@ -66,6 +66,12 @@ export function findSkillMentions(text: string, names: readonly string[]): Array
   return found
 }
 
+/** The "!tool" of a direct call at the start of the message, when that tool exists; start/end span the "!tool". */
+export function findDirectToken(text: string, names: readonly string[]): { start: number; end: number } | null {
+  const m = /^(\s*)!([A-Za-z_][\w.-]*)(?=\()/.exec(text)
+  return m && names.includes(m[2]!) ? { start: m[1]!.length, end: m[0].length } : null
+}
+
 export function filterSkills(skills: readonly PaletteSkill[], query: string): PaletteSkill[] {
   const q = query.toLowerCase()
   // An exact name goes first, so Enter on "/brand" sends it even when "brand-voice" also exists.

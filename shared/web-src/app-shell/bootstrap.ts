@@ -21,6 +21,7 @@ import {
   type RawSelectionPayload,
 } from './bridge'
 import { getSettings, makeTransport, setSettings } from './settings'
+import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
@@ -1008,6 +1009,8 @@ export function startAddIn(config: AddInConfig): void {
         ui.setBusy(false)
         step.complete({ output: execution.output, isError: execution.isError, mutated: execution.mutated })
         group.end()
+        // The result is printed in the chat, not only kept inside the collapsed step.
+        ui.endAssistantMessage(directResultText(name, execution.output, execution.isError))
         loop.recordToolExchange(text, call, execution)
         // A reply after the typed line keeps the exchange when the saved chat is restored (restore drops unanswered user lines).
         persistMessage('assistant', `${name}${execution.isError ? ' failed' : ''}: ${execution.output.replace(/\s+/g, ' ').slice(0, 200)}`)

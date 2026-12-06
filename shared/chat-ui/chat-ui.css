@@ -549,7 +549,7 @@
   /* The "/" skill list has its own colour, so it reads differently from the "!" tool list. */
   .ai-composer:has(.ai-palette[data-kind='skills']:not([hidden])) .ai-input-box { border-color: var(--skill); box-shadow: 0 0 0 3px var(--skill-ring), var(--docs-shadow-composer); }
   .ai-palette[data-kind='skills'] { --direct: var(--skill); --direct-ghost: var(--skill-ghost); --direct-ring: var(--skill-ring); }
-  .ai-textarea-wrap { position: relative; }
+  .ai-textarea-wrap { position: relative; margin: 12px 0 4px; } /* the margin is here, not on the textarea, so the mirror's inset:0 matches the textarea exactly */
   .ai-textarea-mirror, textarea.ai-textarea { padding: 0 14px; font-size: 16px; line-height: 24px; font-family: inherit; }
   .ai-textarea-mirror {
     position: absolute; inset: 0; overflow-y: auto; pointer-events: none;
@@ -623,7 +623,7 @@
 
   textarea.ai-textarea {
     display: block; width: 100%; resize: none; border: none; background: none; outline: none;
-    padding: 0 14px; margin: 12px 0 4px; font-size: 16px; line-height: 24px; font-family: inherit;
+    padding: 0 14px; margin: 0; font-size: 16px; line-height: 24px; font-family: inherit;
     min-height: 48px; max-height: 168px; overflow-y: auto; color: var(--color-text-primary);
   }
   textarea.ai-textarea::placeholder { color: var(--color-text-tertiary); }

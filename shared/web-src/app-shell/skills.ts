@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@officeai/agent-core'
-import { findSkillMentions } from '../../chat-ui/tool-palette'
+import { findSkillMentions } from '@officeai/chat-ui'
 
 // Skills (Agent Skills format, read by OfficeAi.Shared/SkillCatalog.cs). Every piece of skill text the model sees is
 // built here, so load_skill and a typed "/name" produce the same block, and "is it already loaded" is one check.

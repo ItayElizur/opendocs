@@ -430,10 +430,11 @@ npx vitest run
 ### Skills
 
 Each app can have skills: folders in the Agent Skills format that Claude Code uses (a `SKILL.md` with a name, a
-description and instructions, plus any references, templates or images). Type `/` at the start of the message box
+description and instructions, plus any references, templates or images). Type `/` anywhere in the message box
 to list them, pick one with the arrow keys and Tab, add any arguments, and press Enter. The chat shows what you
 typed; the assistant gets the skill's instructions. The assistant can also load a skill by itself when your request
-matches its description. IT installs skills for everyone (see [`docs/it-deployment.md`](docs/it-deployment.md));
+matches its description. A skill mentioned after other text runs without arguments, and its instructions
+go before your message. IT installs skills for everyone (see [`docs/it-deployment.md`](docs/it-deployment.md));
 your own go in `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\<name>\SKILL.md` and appear after Office restarts.
 
 ### Running a tool without the model

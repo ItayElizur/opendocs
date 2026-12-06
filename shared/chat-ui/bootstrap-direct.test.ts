@@ -131,6 +131,17 @@ describe('direct tool call in the app shell', () => {
     expect(messages[1].toolCalls[0].input.text).toBe(`sk-ABCDEFGHIJKLMNOPQRSTUVWX ${MODEL_KEY}`)
   })
 
+  it('prints the result of a direct call in the chat', async () => {
+    const { send, root } = boot()
+    send('!read_doc({})')
+    finishCall('DIRECT-RESULT')
+    await flush()
+    const reply = root.querySelector('.ai-msg-assistant')!
+    expect(reply.textContent).toContain('read_doc')
+    expect(reply.textContent).toContain('DIRECT-RESULT')
+    expect(root.querySelector('.ai-msg-user .direct-tok')!.textContent).toBe('!read_doc')
+  })
+
   it('saves a reply after the typed line, so the call survives a reload', async () => {
     const { send } = boot()
     send('!read_doc({})')

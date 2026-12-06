@@ -1,7 +1,9 @@
 import './chat-ui.css'
 import { AI_PROVIDERS, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
 import { continueList } from './list-continue'
-import { closestName, filterSkills, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, findSkillMentions, skillTokenAt, suggestTool, validateArgs, type PaletteSkill, type PaletteState, type SkillToken } from './tool-palette'
+import { closestName, filterSkills, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, findDirectToken, findSkillMentions, skillTokenAt, suggestTool, validateArgs, type PaletteSkill, type PaletteState, type SkillToken } from './tool-palette'
+
+export { findSkillMentions } from './tool-palette'
 
 export type EditingMode = 'readOnly' | 'commentOnly' | 'trackChanges' | 'fullAutonomy'
 
@@ -781,6 +783,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const chipDockEl = root.querySelector<HTMLDivElement>('#chipDock')!
   const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
   const allSkills = options.skills ?? []
+  const toolNames = (options.tools ?? []).map((tool) => tool.name)
+  // Declared here, not with the palette below: applyStrings() reaches syncSkillMirror() before that code runs.
+  let developerTools = options.initialSettings?.developerTools ?? false
   const mirrorEl = root.querySelector<HTMLDivElement>('.ai-textarea-mirror')!
   textarea.addEventListener('scroll', () => { mirrorEl.scrollTop = textarea.scrollTop })
   const sendBtn = root.querySelector<HTMLButtonElement>('.ai-send-btn')!
@@ -968,23 +973,31 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     return span
   }
 
-  // Every "/name" of a known skill is drawn in the skill colour, as in Claude Code. A textarea cannot colour part of
-  // its text, so while such a token is there the mirror behind it draws the whole text and the textarea's own text is
-  // made transparent (.has-skill). With no skill token the mirror is hidden and the textarea is untouched.
-  function syncSkillMirror(): void {
-    const text = textarea.value
-    const mentions = findSkillMentions(text, allSkills.map((s) => s.name))
-    mirrorEl.hidden = mentions.length === 0
-    textarea.classList.toggle('has-skill', mentions.length > 0)
-    if (mentions.length === 0) return
+  // The coloured spans of a message: every "/name" of a known skill (teal) and, when direct calls are on, the "!tool" of
+  // a direct call (magenta). The transcript always colours both, since a sent call stays in the history.
+  function colourNodes(text: string, withDirect: boolean, tail = ''): Node[] {
+    const marks = findSkillMentions(text, allSkills.map((s) => s.name)).map((m) => ({ start: m.start, end: m.end, cls: 'skill-tok' }))
+    const direct = withDirect ? findDirectToken(text, toolNames) : null
+    if (direct) marks.unshift({ ...direct, cls: 'direct-tok' })
     const nodes: Node[] = []
     let at = 0
-    for (const m of mentions) {
-      nodes.push(document.createTextNode(text.slice(at, m.start)), coloured('skill-tok', text.slice(m.start, m.end)))
+    for (const m of marks) {
+      nodes.push(document.createTextNode(text.slice(at, m.start)), coloured(m.cls, text.slice(m.start, m.end)))
       at = m.end
     }
+    nodes.push(document.createTextNode(text.slice(at) + tail))
+    return nodes.length > 1 ? nodes : []
+  }
+
+  // A textarea cannot colour part of its text, so while a skill or direct-call token is there the mirror behind it draws
+  // the whole text and the textarea's own text is made transparent (.has-skill). With no token the mirror is hidden and
+  // the textarea is untouched.
+  function syncSkillMirror(): void {
     // The trailing zero-width space keeps a final newline from collapsing, so the mirror wraps like the textarea.
-    nodes.push(document.createTextNode(text.slice(at) + '​'))
+    const nodes = colourNodes(textarea.value, developerTools, '​')
+    mirrorEl.hidden = nodes.length === 0
+    textarea.classList.toggle('has-skill', nodes.length > 0)
+    if (nodes.length === 0) return
     mirrorEl.replaceChildren(...nodes)
     mirrorEl.dir = textarea.dir
     mirrorEl.scrollTop = textarea.scrollTop
@@ -1259,7 +1272,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // Pure rules live in tool-palette.ts; this is the popup and the keyboard.
   const paletteEl = root.querySelector<HTMLDivElement>('#palette')!
   const developerToolsBox = root.querySelector<HTMLInputElement>('[data-field="developerTools"]')!
-  let developerTools = options.initialSettings?.developerTools ?? false
   developerToolsBox.checked = developerTools
   let paletteSel = 0
   let skillToken: SkillToken | null = null
@@ -1999,15 +2011,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       div.innerHTML = renderMarkdown(text)
     } else {
       // A skill "/name" and a direct call's "!tool" keep their palette colours in the transcript.
-      const marks = findSkillMentions(text, allSkills.map((s) => s.name)).map((m) => ({ ...m, cls: 'skill-tok' }))
-      const direct = /^(\s*)!([A-Za-z_][\w.-]*)(?=\()/.exec(text)
-      if (direct && allTools.some((tool) => tool.name === direct[2])) marks.unshift({ name: direct[2]!, start: direct[1]!.length, end: direct[0].length, cls: 'direct-tok' })
-      let at = 0
-      for (const m of marks) {
-        div.append(text.slice(at, m.start), coloured(m.cls, text.slice(m.start, m.end)))
-        at = m.end
-      }
-      div.append(text.slice(at))
+      const nodes = colourNodes(text, true)
+      div.append(...(nodes.length ? nodes : [text]))
     }
     appendToChat(div)
     return div

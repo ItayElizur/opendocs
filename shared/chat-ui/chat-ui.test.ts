@@ -1875,6 +1875,18 @@ describe('"/" skill list', () => {
     expect(bubble.querySelector('.skill-tok')!.textContent).toBe('/brand')
   })
 
+  it('colours a typed !tool in the box only when Developer tools are on', () => {
+    const tools = [{ name: 'read_doc', label: { en: 'Read', he: 'Read' }, description: { en: 'reads', he: 'reads' }, minMode: 'readOnly' }] as any
+    for (const developerTools of [true, false]) {
+      const made = setup({ skills: SKILLS, tools, initialSettings: { developerTools } })
+      const textarea = made.root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+      textarea.value = '!read_doc({})'
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      const tok = made.root.querySelector('.ai-textarea-mirror .direct-tok')
+      expect(tok?.textContent ?? null).toBe(developerTools ? '!read_doc' : null)
+    }
+  })
+
   it('the skill list has its own palette kind, apart from the tool list', () => {
     const { type, palette } = skillSetup()
     type('/')
