@@ -104,6 +104,8 @@ namespace ExcelAiAddIn
                 var cell = (Microsoft.Office.Interop.Excel.Range)app.ActiveCell;
                 var sel = app.Selection as Microsoft.Office.Interop.Excel.Range;
                 if (cell == null || sel == null) return;
+                // ActiveCell belongs to the workbook in front; only seed from it when that is this pane's workbook.
+                if (!ReferenceEquals(((Microsoft.Office.Interop.Excel.Worksheet)cell.Worksheet).Parent, _workbook) && ((Microsoft.Office.Interop.Excel.Workbook)((Microsoft.Office.Interop.Excel.Worksheet)cell.Worksheet).Parent).FullName != _workbook.FullName) return;
                 _selSheet = ((Microsoft.Office.Interop.Excel.Worksheet)cell.Worksheet).Name;
                 _selAddress = sel.Address;
                 _selActive = cell.Address;
