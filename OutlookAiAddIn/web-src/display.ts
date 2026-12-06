@@ -8,6 +8,8 @@ export const OUTLOOK_TOOL_DISPLAY: Record<string, ReturnType<typeof d>> = {
   get_attachment: d('Get attachment', 'קבלת קובץ מצורף', 'Saves an attachment and extracts text from documents.', 'שומר קובץ מצורף ומחלץ טקסט ממסמכים.'),
   list_folders: d('List folders', 'רשימת תיקיות', 'Lists the available mail folders.', 'מציג את תיקיות הדואר הזמינות.'),
   search_contacts: d('Search contacts', 'חיפוש אנשי קשר', 'Finds people by name or email.', 'מוצא אנשים לפי שם או דוא"ל.'),
+  get_group_members: d('List group members', 'חברי קבוצה', 'Lists the people in a distribution group.', 'מציג את האנשים בקבוצת תפוצה.'),
+  get_member_groups: d('Groups of a person', 'קבוצות של אדם', 'Lists the distribution groups a person belongs to.', 'מציג את קבוצות התפוצה שאדם משתייך אליהן.'),
   list_events: d('List calendar events', 'רשימת אירועים', 'Lists calendar events in a date range.', 'מציג אירועי יומן בטווח תאריכים.'),
   get_event: d('Read event', 'קריאת אירוע', 'Reads one calendar event in full.', 'קורא אירוע יומן אחד במלואו.'),
   find_meeting_slots: d('Find meeting times', 'מציאת זמני פגישה', 'Finds open times for you and the attendees, ranked by availability.', 'מוצא זמנים פנויים עבורך והמוזמנים, מדורגים לפי זמינות.'),

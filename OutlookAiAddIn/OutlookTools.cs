@@ -56,7 +56,7 @@ namespace OutlookAiAddIn
         // this escalation exactly - see OfficeAi.Shared.EditingMode.
         private static readonly HashSet<string> AlwaysAllowedTools = new HashSet<string>
         {
-            "search_emails", "get_email", "list_folders", "search_contacts",
+            "search_emails", "get_email", "list_folders", "search_contacts", "get_group_members", "get_member_groups",
             "list_events", "get_event", "list_tasks", "get_attachment", "find_meeting_slots", "open_email",
             "list_color_categories",
         };
@@ -173,6 +173,8 @@ namespace OutlookAiAddIn
                     case "open_email": return OpenEmail(input);
                     case "list_folders": return ListFolders(input);
                     case "search_contacts": return await SearchContactsAsync(input);
+                    case "get_group_members": return await GetGroupMembersAsync(input);
+                    case "get_member_groups": return GetMemberGroups(input);
                     case "list_events": return await ListEventsAsync(input);
                     case "get_event": return GetEvent(input);
                     case "find_meeting_slots": return await FindMeetingSlotsAsync(input);

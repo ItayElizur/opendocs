@@ -75,6 +75,34 @@ namespace OutlookAiAddIn
             return Task.Run(() => ResolveNames(url, query));
         }
 
+        internal struct GroupExpansion
+        {
+            public IReadOnlyList<ContactMatch> Members;
+            public bool Complete; // false when the server says it returned only part of the list
+        }
+
+        // ExpandGroup (EWS ExpandDL): ONE level of a distribution group's members; a member that is itself a group comes
+        // back flagged IsGroup and is not expanded. Off the UI thread. Does not work for dynamic distribution groups.
+        public static Task<GroupExpansion> ExpandGroupAsync(Uri url, string groupAddress)
+        {
+            return Task.Run(() =>
+            {
+                Ews.ExpandGroupResults res = NewService(url).ExpandGroup(new Ews.EmailAddress(groupAddress));
+                var members = new List<ContactMatch>();
+                foreach (Ews.EmailAddress m in res.Members)
+                {
+                    if (string.IsNullOrEmpty(m.Address) && string.IsNullOrEmpty(m.Name)) continue;
+                    members.Add(new ContactMatch
+                    {
+                        DisplayName = m.Name,
+                        Email = !string.IsNullOrEmpty(m.Address) && m.Address.Contains("@") ? m.Address : null,
+                        IsGroup = m.MailboxType == Ews.MailboxType.PublicGroup,
+                    });
+                }
+                return new GroupExpansion { Members = members, Complete = res.IncludesAllMembers };
+            });
+        }
+
         internal struct WorkWeekInfo
         {
             public HashSet<DayOfWeek> Days;
@@ -325,6 +353,7 @@ namespace OutlookAiAddIn
                     BusinessPhone = PhoneFrom(nr, Ews.PhoneNumberKey.BusinessPhone),
                     MobilePhone = PhoneFrom(nr, Ews.PhoneNumberKey.MobilePhone),
                     HomePhone = PhoneFrom(nr, Ews.PhoneNumberKey.HomePhone),
+                    IsGroup = nr.Mailbox != null && nr.Mailbox.MailboxType == Ews.MailboxType.PublicGroup,
                 });
             }
         }

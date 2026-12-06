@@ -136,4 +136,12 @@ public class ContactSearchFormatTests
         gal.MobilePhone = "050-2";
         Assert.Equal("- Bob Smith <bob@x.com> [work 02-9, mobile 050-1]\r\n",ContactSearchFormat.Format(L(contacts, gal), "bob", 10));
     }
+
+    [Fact]
+    public void Group_IsMarked()
+    {
+        var g = M("Sales", "Sales", "sales@x.com");
+        g.IsGroup = true;
+        Assert.Equal("- Sales <sales@x.com> [group]\r\n", ContactSearchFormat.Format(L(g), "sales", 10));
+    }
 }

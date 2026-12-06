@@ -131,6 +131,32 @@ export const ALL_OUTLOOK_TOOLS = [
     },
   },
   {
+    name: 'get_group_members',
+    description:
+      "Lists who is in an Exchange distribution group (one level). Pass the group's name or address; if the name matches several groups the call returns the candidates instead of guessing, so retry with one address. Members that are themselves groups end with [group]: call this again with that group's address to expand it. Personal contact groups and dynamic distribution groups cannot be expanded. On-prem Exchange only; returns a clear error if Exchange cannot be reached. Use search_contacts first when you only have a partial name: its results mark groups with [group].",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        group: { type: 'string', description: "The group's name or email address." },
+        limit: { type: 'number', description: 'Most members to list. Default 50; the result still says how many there are.' },
+      },
+      required: ['group'],
+    },
+  },
+  {
+    name: 'get_member_groups',
+    description:
+      "Lists the Exchange distribution groups a person (or another group) is a direct member of. Pass an exact name or email address; if it does not resolve to one address-book entry the call says so, then use search_contacts to find the address. Runs inside Outlook, so it can be slow for someone in very many groups: at most 'limit' are listed, and the result gives the real total.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        member: { type: 'string', description: "The person's (or group's) name or email address." },
+        limit: { type: 'number', description: 'Most groups to list. Default 50.' },
+      },
+      required: ['member'],
+    },
+  },
+  {
     name: 'list_events',
     description:
       'Lists calendar events in a date range (expands recurring meetings). Returns event_id, subject, start/end, location, organizer, and your response status. Recurring instances share the master event_id. Pass mailbox to view someone else\'s calendar instead of your own, if they\'ve granted you access to it in Exchange - visibility depends on what sharing level they set (full details, free/busy only, or none); Outlook applies that automatically, but the exact behavior at each level hasn\'t been independently verified by this add-in. Shared-calendar results include a store_id field - pass it to get_event or any calendar-editing tool (draft_event/send_event with action edit or cancel, respond_meeting, draft_email with event_id, set_event_categories, set_event_availability) to act on that specific event. Whether the action actually succeeds is governed entirely by your real Outlook/Exchange permissions on that calendar, the same as if you\'d done it through Outlook\'s own UI - this add-in does not add its own extra restriction on top of that.',

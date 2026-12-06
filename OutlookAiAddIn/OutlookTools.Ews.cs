@@ -43,28 +43,9 @@ namespace OutlookAiAddIn
             {
                 matches = await OutlookEws.ResolveNamesAsync(url, query);
             }
-            catch (Exception ex) when (OutlookEws.IsTimeout(ex))
-            {
-                DebugLog.WriteException("search_contacts ResolveName timeout", ex);
-                return Err("The Exchange contact search timed out after 15s. Try again, or check your network / VPN connection.", "search_contacts");
-            }
-            catch (Microsoft.Exchange.WebServices.Data.ServiceRequestException ex)
-            {
-                DebugLog.WriteException("search_contacts ResolveName", ex);
-                return Err("Exchange rejected the contact search: " + ex.Message +
-                           " (Windows authentication to Exchange may have failed - are you on the domain network?)", "search_contacts");
-            }
-            catch (WebException ex)
-            {
-                DebugLog.WriteException("search_contacts ResolveName WebException", ex);
-                return Err(ex.Status == WebExceptionStatus.ProtocolError
-                    ? "Windows authentication to Exchange failed (are you connected to the domain network / VPN?)."
-                    : "Could not reach the Exchange server (" + ex.Status + ").", "search_contacts");
-            }
             catch (Exception ex)
             {
-                DebugLog.WriteException("search_contacts ResolveName (unexpected)", ex);
-                return Err("Contact search failed: " + ex.Message, "search_contacts");
+                return EwsError(ex, "search_contacts", "contact search");
             }
 
             // Format (pure, back on the UI thread).
@@ -73,6 +54,70 @@ namespace OutlookAiAddIn
                 Output = ContactSearchFormat.Format(matches, query, limit),
                 Summary = "search_contacts",
             };
+        }
+
+        // The one error text for a failed EWS call, shared by search_contacts and get_group_members. `what` reads as
+        // "contact search" / "group lookup".
+        private static ToolResult EwsError(Exception ex, string tool, string what)
+        {
+            string cap = char.ToUpperInvariant(what[0]) + what.Substring(1);
+            DebugLog.WriteException(tool + " EWS", ex);
+            if (OutlookEws.IsTimeout(ex))
+                return Err("The Exchange " + what + " timed out after 15s. Try again, or check your network / VPN connection.", tool);
+            if (ex is Microsoft.Exchange.WebServices.Data.ServiceRequestException)
+                return Err("Exchange rejected the " + what + ": " + ex.Message +
+                           " (Windows authentication to Exchange may have failed - are you on the domain network?)", tool);
+            var web = ex as WebException;
+            if (web != null)
+                return Err(web.Status == WebExceptionStatus.ProtocolError
+                    ? "Windows authentication to Exchange failed (are you connected to the domain network / VPN?)."
+                    : "Could not reach the Exchange server (" + web.Status + ").", tool);
+            return Err(cap + " failed: " + ex.Message, tool);
+        }
+
+        // get_group_members: finds the distribution group the name or address means (ResolveName, keeping only groups),
+        // then expands it one level with EWS ExpandGroup, off the UI thread. A name that matches several groups is not
+        // guessed: the candidates are listed so the model can ask or retry with an address.
+        private static async Task<ToolResult> GetGroupMembersAsync(JsonElement input)
+        {
+            string group = ReqStr(input, "group");
+            int limit = Math.Max(1, Int(input, "limit", 50));
+
+            try
+            {
+                Uri url = await ResolveEwsUrlAsync();
+                var groups = new List<ContactMatch>();
+                foreach (ContactMatch m in ContactSearchFormat.Dedupe(await OutlookEws.ResolveNamesAsync(url, group), int.MaxValue))
+                    if (m.IsGroup && !string.IsNullOrEmpty(m.Email)) groups.Add(m);
+
+                if (groups.Count == 0)
+                    return Err("No distribution group matched \"" + group + "\". Use search_contacts to find the group's exact name or address (its line ends with [group]). " +
+                               "Personal contact groups and dynamic distribution groups cannot be expanded.", "get_group_members");
+
+                ContactMatch pick = groups[0];
+                if (groups.Count > 1)
+                {
+                    List<ContactMatch> exact = groups.FindAll(g =>
+                        string.Equals(g.Email, group.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(g.DisplayName, group.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (exact.Count != 1)
+                        return Err("\"" + group + "\" matches several groups; call again with one group's address:\n" +
+                                   ContactSearchFormat.Format(groups, group, 20), "get_group_members");
+                    pick = exact[0];
+                }
+
+                OutlookEws.GroupExpansion exp = await OutlookEws.ExpandGroupAsync(url, pick.Email);
+                string label = string.IsNullOrEmpty(pick.DisplayName) ? pick.Email : pick.DisplayName + " <" + pick.Email + ">";
+                return new ToolResult { Output = GroupFormat.Members(label, exp.Members, limit, exp.Complete), Summary = "get_group_members" };
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Err(ex.Message, "get_group_members");
+            }
+            catch (Exception ex)
+            {
+                return EwsError(ex, "get_group_members", "group lookup");
+            }
         }
 
         // Cached once per process (mirrors OutlookEws.CachedUrl's lifetime).
