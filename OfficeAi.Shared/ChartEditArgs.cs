@@ -18,12 +18,10 @@ namespace OfficeAi.Shared
             public string[] Values;                 // enum
             public Spec Item;                       // array
             public Dictionary<string, Spec> Props;  // object
-            public bool AllowNull;                  // number: null means "automatic"
         }
 
         private static Spec Str() => new Spec { Kind = "string" };
         private static Spec Num() => new Spec { Kind = "number" };
-        private static Spec NumOrAuto() => new Spec { Kind = "number", AllowNull = true };
         private static Spec Bool() => new Spec { Kind = "bool" };
         private static Spec Enum(params string[] values) => new Spec { Kind = "enum", Values = values };
         private static Spec Arr(Spec item) => new Spec { Kind = "array", Item = item };
@@ -55,7 +53,7 @@ namespace OfficeAi.Shared
             { "axisTitles", Obj("category", Str(), "value", Str()) },
             { "gridlines", Obj("major", Bool(), "minor", Bool()) },
             { "dataTable", Bool() },
-            { "valueAxis", Obj("min", NumOrAuto(), "max", NumOrAuto(), "majorUnit", NumOrAuto(), "numberFormat", Str(), "log", Bool()) },
+            { "valueAxis", Obj("min", Num(), "max", Num(), "majorUnit", Num(), "numberFormat", Str(), "log", Bool(), "auto", Arr(Enum("min", "max", "majorUnit"))) },
             { "categoryAxis", Obj("reverse", Bool()) },
             { "dataLabelPosition", Enum(DataLabelPositions) },
             { "gapWidth", Num() }, { "overlap", Num() },
@@ -64,7 +62,7 @@ namespace OfficeAi.Shared
             { "firstSliceAngle", Num() },
             { "seriesOptions", Arr(Obj("index", Num(), "chartType", Str(), "secondaryAxis", Bool(), "lineColor", Str(), "lineWeight", Num(),
                                        "marker", Enum(Markers), "markerSize", Num(), "smooth", Bool(), "trendline", Enum(Trendlines))) },
-            { "addSeries", Arr(Obj("name", Str(), "values", Str(), "sheet", Str())) },
+            { "addSeries", Arr(Obj("name", Str(), "values", Str(), "categories", Str(), "sheet", Str())) },
             { "anchorCell", Str() }, { "width", Num() }, { "height", Num() },
             { "placement", Enum(Placements) },
         };
@@ -93,6 +91,16 @@ namespace OfficeAi.Shared
             }
         }
 
+        /// <summary>A pie or doughnut has no axes. Called before anything is changed, with whether the chart will be one once the
+        /// call's chartType (if any) is applied, so a call that cannot be finished does not change half of the chart first.</summary>
+        public static void RequireAxesFor(JsonElement op, bool radialChart)
+        {
+            if (!radialChart) return;
+            foreach (string name in new[] { "axisTitles", "gridlines", "valueAxis", "categoryAxis" })
+                if (op.TryGetProperty(name, out _))
+                    throw new ArgumentException("edit_chart: \"" + name + "\" needs axes, and a pie or doughnut chart has none. Nothing was changed.");
+        }
+
         private static void CheckSeriesColors(JsonElement value)
         {
             if (value.ValueKind != JsonValueKind.Object)
@@ -115,8 +123,7 @@ namespace OfficeAi.Shared
                     if (v.ValueKind != JsonValueKind.String) throw Wrong(path, "a string", v);
                     break;
                 case "number":
-                    if (v.ValueKind == JsonValueKind.Null && spec.AllowNull) break;
-                    if (v.ValueKind != JsonValueKind.Number) throw Wrong(path, "a number" + (spec.AllowNull ? " (or null for automatic)" : ""), v);
+                    if (v.ValueKind != JsonValueKind.Number) throw Wrong(path, "a number", v);
                     break;
                 case "bool":
                     if (v.ValueKind != JsonValueKind.True && v.ValueKind != JsonValueKind.False) throw Wrong(path, "true or false", v);

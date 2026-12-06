@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.Json;
 using OfficeAi.Shared;
 using Xunit;
@@ -46,14 +47,50 @@ namespace OfficeAi.Shared.Tests
         {
             Ok("{\"chartPath\":\"C\",\"chartStyle\":201,\"chartColor\":12,\"titleStyle\":{\"size\":20,\"bold\":true,\"color\":\"#FF0000\"}," +
                "\"chartArea\":{\"fill\":\"#F2F2F2\",\"border\":\"none\"},\"plotArea\":{\"fill\":\"#FFFFFF\"},\"axisTitles\":{\"category\":\"Month\",\"value\":\"Sales\"}," +
-               "\"gridlines\":{\"major\":false,\"minor\":true},\"dataTable\":true,\"valueAxis\":{\"min\":0,\"max\":null,\"majorUnit\":5,\"numberFormat\":\"0\",\"log\":false}," +
+               "\"gridlines\":{\"major\":false,\"minor\":true},\"dataTable\":true,\"valueAxis\":{\"min\":0,\"majorUnit\":5,\"numberFormat\":\"0\",\"log\":false,\"auto\":[\"max\"]}," +
                "\"categoryAxis\":{\"reverse\":true},\"dataLabelPosition\":\"outsideEnd\",\"gapWidth\":60,\"overlap\":20,\"pointColors\":[\"#FF0000\",\"#00FF00\"]," +
                "\"explode\":{\"point\":0,\"percent\":20},\"firstSliceAngle\":45,\"seriesOptions\":[{\"index\":1,\"chartType\":\"line\",\"secondaryAxis\":true,\"lineColor\":\"#FF0000\"," +
-               "\"lineWeight\":3,\"marker\":\"circle\",\"markerSize\":8,\"smooth\":true,\"trendline\":\"linear\"}],\"addSeries\":[{\"name\":\"Extra\",\"values\":\"D2:D6\"}]," +
+               "\"lineWeight\":3,\"marker\":\"circle\",\"markerSize\":8,\"smooth\":true,\"trendline\":\"linear\"}],\"addSeries\":[{\"name\":\"Extra\",\"values\":\"D2:D6\",\"categories\":\"A2:A6\"}]," +
                "\"anchorCell\":\"F2\",\"width\":400,\"height\":250,\"placement\":\"move\"}");
         }
 
         [Fact]
         public void NotAnObject_IsRefused() => Assert.Throws<ArgumentException>(() => ChartEditArgs.Validate(JsonDocument.Parse("[]").RootElement));
+
+        [Fact]
+        public void RequireAxesFor_ARadialChartWithAxisSettings_FailsBeforeAnythingChanges()
+        {
+            var op = JsonDocument.Parse("{\"chartPath\":\"C\",\"chartType\":\"pie\",\"gridlines\":{\"major\":true}}").RootElement;
+            Assert.Contains("Nothing was changed", Assert.Throws<ArgumentException>(() => ChartEditArgs.RequireAxesFor(op, true)).Message);
+            ChartEditArgs.RequireAxesFor(op, false); // the same call on a column chart is fine
+        }
+
+        [Fact]
+        public void ValueAxisAuto_NamesWhatGoesBackToAutomatic()
+        {
+            Ok("{\"chartPath\":\"C\",\"valueAxis\":{\"auto\":[\"min\",\"max\",\"majorUnit\"]}}");
+            Assert.Contains("valueAxis.auto[0]", Bad("{\"chartPath\":\"C\",\"valueAxis\":{\"auto\":[\"scale\"]}}"));
+            Assert.Contains("\"valueAxis.min\" must be a number", Bad("{\"chartPath\":\"C\",\"valueAxis\":{\"min\":null}}"));
+        }
+
+        // The schema the model reads (tools.ts) and the argument check (ChartEditArgs) are two lists of the same properties. A
+        // property in only one of them is refused as unknown, or never offered to the model, so they must agree.
+        [Fact]
+        public void EditChartProperties_AreTheSameInTheToolSchemaAndTheArgumentCheck()
+        {
+            string tools = System.IO.File.ReadAllText(System.IO.Path.Combine(TierListsAgreeTests.Repo(), "ExcelAiAddIn", "web-src", "tools.ts"));
+            int at = tools.IndexOf("kind: 'edit_chart'", StringComparison.Ordinal);
+            Assert.True(at >= 0, "edit_chart not found in tools.ts");
+            int props = tools.IndexOf("props: {", at, StringComparison.Ordinal);
+            int end = tools.IndexOf("required: ['chartPath']", props, StringComparison.Ordinal);
+            Assert.True(props >= 0 && end > props, "edit_chart props block not found");
+            var inSchema = new System.Collections.Generic.HashSet<string>(
+                System.Text.RegularExpressions.Regex.Matches(tools.Substring(props, end - props), @"^      (\w+):", System.Text.RegularExpressions.RegexOptions.Multiline)
+                    .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value));
+            inSchema.UnionWith(new[] { "kind", "sheet" }); // routing fields every operation has
+            var inCheck = new System.Collections.Generic.HashSet<string>(ChartEditArgs.PropertyNames);
+            Assert.Empty(inSchema.Except(inCheck));   // offered to the model but refused
+            Assert.Empty(inCheck.Except(inSchema));   // accepted but never offered
+        }
     }
 }

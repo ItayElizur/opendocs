@@ -63,6 +63,11 @@ namespace ExcelAiAddIn
             dynamic chartObj = chartObjects.Item(chartName);
             dynamic chart = chartObj.Chart;
 
+            // Axis settings on what will be a pie or doughnut cannot be applied: say so before anything is changed.
+            int resultingType = op.TryGetProperty("chartType", out var requested) && requested.ValueKind == JsonValueKind.String && ChartTypes.ByName.TryGetValue(requested.GetString(), out int named)
+                ? named : (int)chart.ChartType;
+            ChartEditArgs.RequireAxesFor(op, resultingType == 5 || resultingType == -4120);
+
             // Rebind before ChartType below: some chart-type changes reset the plot (PP-15 Task 2).
             // dataSheet lets the chart live on a different sheet than its data.
             if (op.TryGetProperty("dataRange", out var dr) && dr.ValueKind == JsonValueKind.String)

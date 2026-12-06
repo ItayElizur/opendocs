@@ -85,12 +85,12 @@ rebinding to a new range (`dataRange`+`dataSheet`+`plotBy`).
 |---|---|
 | Style | `chartStyle`, `chartColor` (applied first, they reset earlier colours and fonts), `titleStyle` {size, bold, color}, `chartArea` {fill, border}, `plotArea` {fill} (`"none"` removes) |
 | Elements | `axisTitles` {category, value}, `gridlines` {major, minor}, `dataTable`, `dataLabelPosition` |
-| Axes | `valueAxis` {min, max, majorUnit, numberFormat, log}, `categoryAxis` {reverse}; a pie or doughnut has no axes and says so |
-| Series | `seriesOptions` [{index, chartType (combo), secondaryAxis, lineColor, lineWeight, marker, markerSize, smooth, trendline}], `addSeries` [{name, values, sheet}], `gapWidth`, `overlap` |
+| Axes | `valueAxis` {min, max, majorUnit, auto (which of those go back to automatic), numberFormat, log}, `categoryAxis` {reverse}; a pie or doughnut has no axes: axis properties on one fail before anything is changed |
+| Series | `seriesOptions` [{index, chartType (combo), secondaryAxis, lineColor, lineWeight, marker, markerSize, smooth, trendline}], `addSeries` [{name, values, categories, sheet}] (a new series takes the first series' category labels unless `categories` is given), `gapWidth`, `overlap` |
 | Pie | `pointColors` (one hex per slice of the first series), `explode` {point, percent}, `firstSliceAngle` |
 | The chart object | `anchorCell`, `width`, `height`, `placement` |
 
-Not supported: legend title, error bars (not confirmed to work). A series added with `addSeries` has no category labels of its own.
+When Excel refuses a value it would not take for this chart type (a label position that does not fit, a style number it does not have), the error names the property and says that the ones before it in the call were applied. `read_chart` lists at most 30 slices of a pie or doughnut and counts the rest. Not supported: legend title, error bars (not confirmed to work).
 
 No `dataSource`/provenance-enforcement mechanism exists anywhere (see
 [`docs/architecture.md`](../architecture.md) — nothing analogous exists in

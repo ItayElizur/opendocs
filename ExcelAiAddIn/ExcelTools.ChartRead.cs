@@ -70,10 +70,15 @@ namespace ExcelAiAddIn
                 sb.AppendLine("Series " + (i - 1) + ": " + string.Join(", ", parts.Where(p => p.Length > 0)));
                 if (slices && i == 1)
                 {
+                    // A slice's colour is read with a Point, its Interior and the colour: three COM objects each, and a pie takes one
+                    // per category, so a pie of a thousand rows would hold Excel up for seconds. Slices not changed by hand have
+                    // the palette's colours anyway, so the first MaxSlicesRead are listed and the rest only counted.
                     int points = Try(() => (int)s.Points().Count, 0);
+                    int shown = Math.Min(points, MaxSlicesRead);
                     var colors = new List<string>();
-                    for (int p = 1; p <= points; p++) { int pp = p; colors.Add(Try(() => ColorUtil.OleToHex((int)s.Points(pp).Format.Fill.ForeColor.RGB), "?")); }
-                    sb.AppendLine("  slice colors (pointColors): " + string.Join(", ", colors));
+                    dynamic slicePoints = s.Points();
+                    for (int p = 1; p <= shown; p++) { int pp = p; colors.Add(Try(() => ColorUtil.OleToHex((int)slicePoints.Item(pp).Interior.Color), "?")); }
+                    sb.AppendLine("  slice colors (pointColors): " + string.Join(", ", colors) + (points > shown ? " (" + (points - shown) + " more slices not read)" : ""));
                 }
             }
 
@@ -84,6 +89,8 @@ namespace ExcelAiAddIn
             }
             return new ToolResult { Output = sb.ToString().TrimEnd(), Summary = "read_chart" };
         }
+
+        private const int MaxSlicesRead = 30;
 
         private static string AxisLine(dynamic chart, int which, string label)
         {
