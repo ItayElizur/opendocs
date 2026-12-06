@@ -13,7 +13,7 @@ namespace OfficeAi.Shared
             List<ContactMatch> all = ContactSearchFormat.Dedupe(members, int.MaxValue);
             if (all.Count == 0) return "The group \"" + group + "\" has no members" + (complete ? "." : " the server would list.");
             return Body("The group \"" + group + "\" has " + all.Count + (all.Count == 1 ? " member" : " members") + (complete ? "" : " (the server returned only part of the list)"),
-                all, limit, "Members that are themselves groups are marked [group]; call get_group_members again with that group's address to expand it.");
+                all, all.Count, limit, "Members that are themselves groups are marked [group]; call get_group_members again with that group's address to expand it.");
         }
 
         // groups: the entries read (at most limit); total: how many the member belongs to, which may be larger.
@@ -21,18 +21,38 @@ namespace OfficeAi.Shared
         {
             List<ContactMatch> all = ContactSearchFormat.Dedupe(groups, int.MaxValue);
             if (total == 0 || all.Count == 0) return member + " is not a direct member of any group.";
-            return Body(member + " is a direct member of " + total + (total == 1 ? " group" : " groups"), all, limit, null);
+            return Body(member + " is a direct member of " + total + (total == 1 ? " group" : " groups"), all, total, limit, null);
         }
 
-        private static string Body(string header, List<ContactMatch> all, int limit, string footer)
+        // total: how many exist, which can exceed what was handed in (get_member_groups stops reading at its limit).
+        private static string Body(string header, List<ContactMatch> all, int total, int limit, string footer)
         {
+            int shown = System.Math.Min(all.Count, limit);
             var sb = new StringBuilder();
             sb.Append(header);
-            if (all.Count > limit) sb.Append(" - showing the first " + limit + ". Raise limit to see more");
+            if (total > shown) sb.Append(" - showing the first " + shown + ". Raise limit to see more");
             sb.AppendLine(":");
-            for (int i = 0; i < all.Count && i < limit; i++) sb.AppendLine(ContactSearchFormat.FormatLine(all[i]));
+            for (int i = 0; i < shown; i++) sb.AppendLine(ContactSearchFormat.FormatLine(all[i]));
             if (footer != null) sb.AppendLine(footer);
             return sb.ToString();
+        }
+
+        // Which of the groups a name matched is meant: the only one, or the one whose address or display name equals the
+        // input. False when none, or when several fit equally; the caller then lists the candidates instead of guessing.
+        public static bool TryPick(IReadOnlyList<ContactMatch> groups, string input, out ContactMatch pick)
+        {
+            pick = default(ContactMatch);
+            if (groups.Count == 1) { pick = groups[0]; return true; }
+            string want = (input ?? "").Trim();
+            int found = 0;
+            foreach (ContactMatch g in groups)
+            {
+                if (!string.Equals(g.Email, want, System.StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(g.DisplayName, want, System.StringComparison.OrdinalIgnoreCase)) continue;
+                pick = g;
+                found++;
+            }
+            return found == 1;
         }
     }
 }

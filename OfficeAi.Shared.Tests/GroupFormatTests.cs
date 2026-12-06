@@ -50,7 +50,7 @@ public class GroupFormatTests
     {
         var read = new List<ContactMatch> { P("Team A", "a@x.com", true), P("Team B", "b@x.com", true) };
         string o = GroupFormat.MemberOf("dana@x.com", read, 120, 2);
-        Assert.Contains("member of 120 groups:", o);
+        Assert.Contains("member of 120 groups - showing the first 2.", o);
         Assert.Contains("- Team A <a@x.com> [group]", o);
     }
 
@@ -58,5 +58,38 @@ public class GroupFormatTests
     public void MemberOf_None_SaysSo()
     {
         Assert.Equal("dana@x.com is not a direct member of any group.", GroupFormat.MemberOf("dana@x.com", new List<ContactMatch>(), 0, 50));
+    }
+
+    private static ContactMatch G(string name, string email) => new ContactMatch { DisplayName = name, Email = email, IsGroup = true };
+
+    [Fact]
+    public void TryPick_OnlyOne_IsPicked()
+    {
+        Assert.True(GroupFormat.TryPick(new List<ContactMatch> { G("Sales EMEA", "emea@x.com") }, "sales", out ContactMatch p));
+        Assert.Equal("emea@x.com", p.Email);
+    }
+
+    [Fact]
+    public void TryPick_SeveralButOneEqualsTheInput_PicksIt()
+    {
+        var g = new List<ContactMatch> { G("Sales", "sales@x.com"), G("Sales EMEA", "emea@x.com") };
+        Assert.True(GroupFormat.TryPick(g, " sales ", out ContactMatch byName));
+        Assert.Equal("sales@x.com", byName.Email);
+        Assert.True(GroupFormat.TryPick(g, "EMEA@x.com", out ContactMatch byAddress));
+        Assert.Equal("Sales EMEA", byAddress.DisplayName);
+    }
+
+    [Fact]
+    public void TryPick_SeveralAndNoneEqualsTheInput_IsNotGuessed()
+    {
+        var g = new List<ContactMatch> { G("Sales EMEA", "emea@x.com"), G("Sales US", "us@x.com") };
+        Assert.False(GroupFormat.TryPick(g, "sales", out ContactMatch _));
+    }
+
+    [Fact]
+    public void TryPick_TwoGroupsWithTheSameName_IsNotGuessed()
+    {
+        var g = new List<ContactMatch> { G("Sales", "a@x.com"), G("Sales", "b@x.com") };
+        Assert.False(GroupFormat.TryPick(g, "Sales", out ContactMatch _));
     }
 }

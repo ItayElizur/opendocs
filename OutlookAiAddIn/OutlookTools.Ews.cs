@@ -94,17 +94,10 @@ namespace OutlookAiAddIn
                     return Err("No distribution group matched \"" + group + "\". Use search_contacts to find the group's exact name or address (its line ends with [group]). " +
                                "Personal contact groups and dynamic distribution groups cannot be expanded.", "get_group_members");
 
-                ContactMatch pick = groups[0];
-                if (groups.Count > 1)
-                {
-                    List<ContactMatch> exact = groups.FindAll(g =>
-                        string.Equals(g.Email, group.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(g.DisplayName, group.Trim(), StringComparison.OrdinalIgnoreCase));
-                    if (exact.Count != 1)
-                        return Err("\"" + group + "\" matches several groups; call again with one group's address:\n" +
-                                   ContactSearchFormat.Format(groups, group, 20), "get_group_members");
-                    pick = exact[0];
-                }
+                ContactMatch pick;
+                if (!GroupFormat.TryPick(groups, group, out pick))
+                    return Err("\"" + group + "\" matches several groups; call again with one group's address:\n" +
+                               ContactSearchFormat.Format(groups, group, 20), "get_group_members");
 
                 OutlookEws.GroupExpansion exp = await OutlookEws.ExpandGroupAsync(url, pick.Email);
                 string label = string.IsNullOrEmpty(pick.DisplayName) ? pick.Email : pick.DisplayName + " <" + pick.Email + ">";
