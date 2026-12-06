@@ -39,6 +39,8 @@ namespace ExcelAiAddIn
         private bool _cellBeingEdited;
         private IntPtr _editorHwnd;   // the cell editor's window, as last seen with keyboard focus
         private IntPtr _lastFocus;
+        private string _selSheet, _selAddress, _selActive;   // the selection before the edit, see OnSelectionChanged
+        private bool _committingEdit;
         private const byte VK_RETURN = 0x0D;
         private const uint KEYEVENTF_KEYUP = 2;
         [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -99,9 +101,31 @@ namespace ExcelAiAddIn
             SetFocus(_editorHwnd);
             keybd_event(VK_RETURN, 0, 0, UIntPtr.Zero);
             keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            _committingEdit = true;
             var back = new Timer { Interval = 150 };
-            back.Tick += (s, e) => { back.Stop(); back.Dispose(); FocusPage(); };
+            back.Tick += (s, e) =>
+            {
+                back.Stop();
+                back.Dispose();
+                RestoreSelection();
+                _committingEdit = false;
+                FocusPage();
+            };
             back.Start();
+        }
+
+        // Enter moved the selection down one row; put it back where it was before the edit.
+        private void RestoreSelection()
+        {
+            if (_selSheet == null || _selAddress == null) return;
+            try
+            {
+                var sheet = (Microsoft.Office.Interop.Excel.Worksheet)_workbook.Worksheets[_selSheet];
+                sheet.Activate();
+                sheet.Range[_selAddress].Select();
+                if (_selActive != null) sheet.Range[_selActive].Activate();
+            }
+            catch (Exception ex) { DebugLog.WriteException("edit-commit: restoring the selection", ex); }
         }
 
         // Adds the "press Enter or Esc" hint to a tool result that Excel refused because a cell is being edited.

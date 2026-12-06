@@ -86,6 +86,15 @@ namespace ExcelAiAddIn
                 return;
             }
 
+            // The selection to go back to when a click in the pane ends a cell edit with Enter (SheetFocus.cs): Enter moves it.
+            // No selection change is reported while a cell is being edited, so this is the selection from before the edit.
+            if (!_committingEdit)
+            {
+                _selSheet = sheet.Name;
+                _selAddress = target.Address;
+                try { _selActive = ((Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { _selActive = null; }
+            }
+
             string address = target.Address[false, false];
             int areaCount = target.Areas.Count;
             bool multi = areaCount > 1;
