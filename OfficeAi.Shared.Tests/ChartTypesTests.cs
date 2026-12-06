@@ -1,3 +1,4 @@
+using System.Linq;
 using Xunit;
 using OfficeAi.Shared;
 
@@ -68,5 +69,30 @@ public class ChartTypesTests
     {
         int value;
         Assert.False(ChartTypes.ByName.TryGetValue("not-a-chart-type", out value));
+    }
+
+    [Theory]
+    [InlineData("scatter", -4169)] // xlXYScatter
+    [InlineData("radar", -4151)]   // xlRadar
+    [InlineData("bubble", 15)]     // xlBubble
+    public void ExcelOnly_MapsEachNameToItsDocumentedXlChartTypeCode(string name, int expected)
+    {
+        Assert.Equal(expected, ChartTypes.ExcelOnly[name]);
+        Assert.Equal(expected, ChartTypes.ForExcel[name]);
+        Assert.False(ChartTypes.ByName.ContainsKey(name), "Word and PowerPoint do not offer " + name);
+    }
+
+    [Fact]
+    public void ExcelToolSchema_OffersExactlyTheTypesExcelAccepts()
+    {
+        string tools = System.IO.File.ReadAllText(System.IO.Path.Combine(OfficeAi.Shared.Tests.TierListsAgreeTests.Repo(), "ExcelAiAddIn", "web-src", "tools.ts"));
+        var matches = System.Text.RegularExpressions.Regex.Matches(tools, @"chartType: \{ type: 'string', enum: \[([^\]]*)\]");
+        Assert.True(matches.Count >= 3, "add_chart, edit_chart and seriesOptions each list chartType");
+        foreach (System.Text.RegularExpressions.Match m in matches)
+        {
+            var names = new System.Collections.Generic.HashSet<string>(
+                System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, "'([^']+)'").Cast<System.Text.RegularExpressions.Match>().Select(x => x.Groups[1].Value));
+            Assert.True(names.SetEquals(ChartTypes.ForExcel.Keys), "an Excel chartType enum differs from ChartTypes.ForExcel: " + string.Join(", ", names));
+        }
     }
 }

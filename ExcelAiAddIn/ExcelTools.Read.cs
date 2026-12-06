@@ -13,7 +13,11 @@ namespace ExcelAiAddIn
         {
             Excel.Worksheet sheet = (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveSheet;
             string usedRange = sheet.UsedRange.Address[false, false];
-            string selection = ((Excel.Range)Globals.ThisAddIn.Application.Selection).Address[false, false];
+            // A chart, picture or shape can be selected instead of cells (#126); casting that to a range threw "No such interface".
+            object current = Globals.ThisAddIn.Application.Selection;
+            string selection = current is Excel.Range range
+                ? range.Address[false, false]
+                : TaskPaneHost.DescribeObjectSelection(Globals.ThisAddIn.Application, current);
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"Active sheet: {sheet.Name}");

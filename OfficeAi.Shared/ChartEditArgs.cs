@@ -46,7 +46,7 @@ namespace OfficeAi.Shared
             { "dataLabels", Enum("none", "value", "percent") },
             { "seriesColors", Obj() },   // keys are series indexes; checked by hand below
             { "seriesData", Arr(Obj("name", Str())) },
-            { "chartStyle", Num() }, { "chartColor", Num() },
+            { "chartStyle", Num() }, { "chartColor", new Spec { Kind = "palette" } },
             { "titleStyle", Obj("size", Num(), "bold", Bool(), "color", Str()) },
             { "chartArea", Obj("fill", Str(), "border", Str()) },
             { "plotArea", Obj("fill", Str()) },
@@ -124,6 +124,11 @@ namespace OfficeAi.Shared
                     break;
                 case "number":
                     if (v.ValueKind != JsonValueKind.Number) throw Wrong(path, "a number", v);
+                    break;
+                case "palette":
+                    if (v.ValueKind == JsonValueKind.Number) break; // the older numbers, 1-26
+                    if (v.ValueKind != JsonValueKind.String || !ChartPalettes.ByName.ContainsKey(v.GetString()))
+                        throw Wrong(path, "a palette name (" + string.Join(", ", ChartPalettes.ByName.Keys) + ") or a number", v);
                     break;
                 case "bool":
                     if (v.ValueKind != JsonValueKind.True && v.ValueKind != JsonValueKind.False) throw Wrong(path, "true or false", v);

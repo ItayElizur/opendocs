@@ -92,5 +92,19 @@ namespace OfficeAi.Shared.Tests
             Assert.Empty(inSchema.Except(inCheck));   // offered to the model but refused
             Assert.Empty(inCheck.Except(inSchema));   // accepted but never offered
         }
+
+        [Theory]
+        [InlineData("\"colorful1\"")]
+        [InlineData("\"accent3\"")]
+        [InlineData("12")]      // the older numbers still pass
+        public void ChartColor_TakesAPaletteNameOrANumber(string value) => Ok("{\"chartPath\":\"C\",\"chartColor\":" + value + "}");
+
+        [Fact]
+        public void ChartColor_RefusesAnUnknownName_ListingTheValidOnes()
+        {
+            string m = Bad("{\"chartPath\":\"C\",\"chartColor\":\"rainbow\"}");
+            Assert.Contains("colorful1", m);
+            Assert.Contains("accent6", m);
+        }
     }
 }

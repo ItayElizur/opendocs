@@ -15,7 +15,8 @@ namespace ExcelAiAddIn
         private static void ApplyChartPreStyle(dynamic chart, JsonElement op)
         {
             if (op.TryGetProperty("chartStyle", out var style)) Apply("chartStyle", () => chart.ChartStyle = style.GetInt32());
-            if (op.TryGetProperty("chartColor", out var palette)) Apply("chartColor", () => chart.ChartColor = palette.GetInt32());
+            if (op.TryGetProperty("chartColor", out var palette))
+                Apply("chartColor", () => chart.ChartColor = palette.ValueKind == JsonValueKind.Number ? palette.GetInt32() : ChartPalettes.ByName[palette.GetString()]);
         }
 
         // Runs one property's COM writes and, when Excel refuses, says which property it was. Excel's own answer is a bare
@@ -163,8 +164,8 @@ namespace ExcelAiAddIn
             dynamic series = chart.SeriesCollection(index.GetInt32() + 1);
             if (o.TryGetProperty("chartType", out var ct))
             {
-                if (!ChartTypes.ByName.TryGetValue(ct.GetString(), out int type))
-                    throw new ArgumentException("edit_chart: unknown chartType '" + ct.GetString() + "' in seriesOptions. Valid: " + string.Join(", ", ChartTypes.ByName.Keys) + ".");
+                if (!ChartTypes.ForExcel.TryGetValue(ct.GetString(), out int type))
+                    throw new ArgumentException("edit_chart: unknown chartType '" + ct.GetString() + "' in seriesOptions. Valid: " + string.Join(", ", ChartTypes.ForExcel.Keys) + ".");
                 series.ChartType = type; // a different type for one series makes a combo chart
             }
             if (o.TryGetProperty("secondaryAxis", out var sec)) series.AxisGroup = sec.GetBoolean() ? 2 : 1;

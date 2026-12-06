@@ -19,3 +19,7 @@
 /// this needed no special handling to cross the assembly boundary; it was
 /// already int-valued in all three apps.
 ```
+
+## Excel-only types (#128)
+
+`ExcelOnly` (`scatter` -4169, `radar` -4151, `bubble` 15) and `ForExcel` (ByName plus ExcelOnly) are what Excel's `add_chart`, `edit_chart` and `seriesOptions` accept. Word and PowerPoint keep `ByName`: their charts come from an embedded data sheet and the three new types were only tried in Excel. All three work through `Chart.ChartType` on an existing chart. Scatter takes its X values from the first column (it must be numbers), bubble needs three columns. The 3-D variants (54, 55, 60, -4100 to -4102, -4098) also work but are not offered yet. Sunburst, treemap, waterfall, histogram and funnel cannot be created through the object model (`AddChart2` answers "not implemented"). `ChartTypesTests` pins the codes and checks that every chartType enum in Excel's `tools.ts` lists exactly `ForExcel`.

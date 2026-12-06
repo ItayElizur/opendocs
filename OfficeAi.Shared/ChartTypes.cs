@@ -21,5 +21,24 @@ namespace OfficeAi.Shared
             ["pie"] = 5,            // xlPie
             ["doughnut"] = -4120,   // xlDoughnut
         };
+
+        /// <summary>Types only Excel's tools offer. Word and PowerPoint build their charts from an embedded data sheet that this
+        /// has not been tried against, so they keep ByName.</summary>
+        public static readonly Dictionary<string, int> ExcelOnly = new Dictionary<string, int>
+        {
+            ["scatter"] = -4169,    // xlXYScatter: the first column is the X values and must be numbers
+            ["radar"] = -4151,      // xlRadar
+            ["bubble"] = 15,        // xlBubble: three columns, X, Y and the bubble size
+        };
+
+        /// <summary>Everything Excel's add_chart and edit_chart accept: ByName plus ExcelOnly.</summary>
+        public static readonly Dictionary<string, int> ForExcel = Merge();
+
+        private static Dictionary<string, int> Merge()
+        {
+            var all = new Dictionary<string, int>(ByName);
+            foreach (KeyValuePair<string, int> kv in ExcelOnly) all[kv.Key] = kv.Value;
+            return all;
+        }
     }
 }

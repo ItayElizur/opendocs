@@ -42,7 +42,7 @@ namespace ExcelAiAddIn
                           Try(() => PlacementName((int)chartObj.Placement), "?"));
             sb.AppendLine("Title: " + (Try(() => (bool)chart.HasTitle, false) ? "\"" + Try(() => (string)chart.ChartTitle.Text, "") + "\"" : "none"));
             sb.AppendLine("Legend: " + (Try(() => (bool)chart.HasLegend, false) ? LegendName(Try(() => (int)chart.Legend.Position, 0)) : "none"));
-            sb.AppendLine("Style: " + Try(() => ((int)chart.ChartStyle).ToString(), "?") + ", palette " + Try(() => ((int)chart.ChartColor).ToString(), "?") +
+            sb.AppendLine("Style: " + Try(() => ((int)chart.ChartStyle).ToString(), "?") + ", palette " + Try(() => { int n = (int)chart.ChartColor; return ChartPalettes.NameOf(n) ?? n.ToString(); }, "?") +
                           "; data table: " + (Try(() => (bool)chart.HasDataTable, false) ? "yes" : "no"));
             string chartFill = AreaFill(Try(() => chart.ChartArea.Format.Fill, null)), plotFill = AreaFill(Try(() => chart.PlotArea.Format.Fill, null));
             sb.AppendLine("Chart area fill: " + chartFill + "; plot area fill: " + plotFill);
@@ -84,8 +84,9 @@ namespace ExcelAiAddIn
 
             if (!slices)
             {
-                sb.AppendLine(AxisLine(chart, 1, "Category axis"));
-                sb.AppendLine(AxisLine(chart, 2, "Value axis"));
+                bool xyChart = typeCode == -4169 || typeCode == 15 || (typeCode >= 72 && typeCode <= 75); // scatter and bubble: the first axis holds numbers, not categories
+                sb.AppendLine(AxisLine(chart, 1, xyChart ? "X axis" : "Category axis"));
+                sb.AppendLine(AxisLine(chart, 2, xyChart ? "Y axis" : "Value axis"));
             }
             return new ToolResult { Output = sb.ToString().TrimEnd(), Summary = "read_chart" };
         }
@@ -121,7 +122,7 @@ namespace ExcelAiAddIn
         // The edit_chart names for the types it can set, plus the ones Excel reports after a series gets its own type or markers.
         private static string ChartTypeName(int code)
         {
-            string name = ChartTypes.ByName.Where(kv => kv.Value == code).Select(kv => kv.Key).FirstOrDefault();
+            string name = ChartTypes.ForExcel.Where(kv => kv.Value == code).Select(kv => kv.Key).FirstOrDefault();
             if (name != null) return name;
             if (code == -4111) return "combination (series have their own types)";
             if (code >= 63 && code <= 66) return "line with markers";

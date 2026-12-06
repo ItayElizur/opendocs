@@ -276,7 +276,7 @@ const EXCEL_OPS: OpSpec[] = [
     props: {
       dataRange: { type: 'string', description: 'The series values to plot (e.g. "B1:C10" including header row for series names). If the range meant for the x-axis is text (dates/names), you can instead include it as the first column of this same range and Excel will usually pick it up as categories automatically. If that column is numeric, Excel cannot tell it apart from another series - use categoryRange to force it onto the x-axis instead of a plain 1,2,3 index.' },
       categoryRange: { type: 'string', description: 'A single column or row of cells (data only, no header, e.g. "A2:A10") to use as the x-axis/category labels, overriding Excel\'s auto-detected categories. Use this whenever the intended x-axis column is numeric (Excel otherwise treats it as just another series and falls back to a plain row-index x-axis).' },
-      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'], description: 'Default column. Unrecognized values error rather than silently becoming column.' },
+      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'], description: 'Default column. scatter needs numbers in the first column (the X values), bubble needs three columns (X, Y, bubble size), radar plots each category as a spoke. Unrecognized values error rather than silently becoming column.' },
       title: { type: 'string' },
       name: { type: 'string', description: 'Optional stable chart name; omit to use Excel\'s auto-assigned name (returned by this call - use it with edit_chart\'s chartPath). Legend/colors/data-label styling is NOT accepted here - set those afterwards via edit_chart.' },
     },
@@ -286,7 +286,7 @@ const EXCEL_OPS: OpSpec[] = [
     kind: 'edit_chart', group: 'Charts/visuals',
     props: {
       chartPath: { type: 'string', description: 'The chart\'s name (as shown in Excel\'s Name Box / Selection Pane, or returned by add_chart / read_sheet_features / read_chart).' },
-      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'] },
+      chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'] },
       dataRange: { type: 'string', description: 'Rebinds the chart to this range (e.g. after a table grows). Applied before chartType/title/legend/dataLabels/seriesColors/seriesData in the same call, so one call can rebind and restyle together.' },
       dataSheet: { type: 'string', description: 'Sheet dataRange lives on, if different from the chart\'s own sheet.' },
       plotBy: { type: 'string', enum: ['rows', 'columns'], description: 'Only meaningful together with dataRange; omit to let Excel infer from the range shape.' },
@@ -297,7 +297,7 @@ const EXCEL_OPS: OpSpec[] = [
       seriesColors: { type: 'object', description: 'Map of 0-based series index (as a string key) to hex color.' },
       seriesData: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'A literal name, or a cell reference formula like "=Sheet1!$B$1" so the legend follows that cell.' } } } },
       chartStyle: { type: 'number', description: "Excel's chart style number (for example 201 to 215 for column charts in current Excel). Applied first: it resets colours and fonts set before it." },
-      chartColor: { type: 'number', description: "Excel's colour palette number (10-13 colourful, 14 and up single-colour). Applied right after chartStyle." },
+      chartColor: { type: 'string', enum: ['colorful1', 'colorful2', 'colorful3', 'colorful4', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'grey'], description: "Excel's colour palette: colorful1-4 use several theme colours; accent1-6 are shades of one theme accent colour (so the actual colour follows the workbook's theme); grey. Applied right after chartStyle." },
       titleStyle: { type: 'object', description: 'Font of the existing title (pass title in the same call if there is none).', properties: { size: { type: 'number' }, bold: { type: 'boolean' }, color: { type: 'string', description: '#RRGGBB' } } },
       chartArea: { type: 'object', description: 'Fill and border of the whole chart; "none" removes it.', properties: { fill: { type: 'string', description: '#RRGGBB or "none"' }, border: { type: 'string', description: '#RRGGBB or "none"' } } },
       plotArea: { type: 'object', properties: { fill: { type: 'string', description: '#RRGGBB or "none"' } } },
@@ -319,7 +319,7 @@ const EXCEL_OPS: OpSpec[] = [
           type: 'object',
           properties: {
             index: { type: 'number', description: '0-based series.' },
-            chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut'] },
+            chartType: { type: 'string', enum: ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'area', 'pie', 'doughnut', 'scatter', 'radar', 'bubble'] },
             secondaryAxis: { type: 'boolean' },
             lineColor: { type: 'string', description: '#RRGGBB' },
             lineWeight: { type: 'number', description: 'Points.' },
