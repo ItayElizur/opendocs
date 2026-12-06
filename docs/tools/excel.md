@@ -21,7 +21,7 @@ sheet only** (matching Ctrl+F/Ctrl+H's default "Within: Sheet"), with an `allShe
 boolean to search the whole workbook ("Within: Workbook") or `sheetId` to name one
 specific sheet. Both use Excel's native `Range.Find`/`FindNext` for the plain-substring
 path (one native pass per `LookIn` mode, not a per-cell `foreach` scan) — `regex:true`
-still needs a per-cell scan, since Excel's `Find` has no regex mode. `find_replace`
+still needs a per-cell scan, since Excel's `Find` has no regex mode (and every pattern gets a 2-second limit per cell through `SafeRegex`, so a pathological one returns an error instead of freezing Excel). `find_replace`
 only ever touches literal cell **values**, never formulas — use `find_cells` to locate
 formulas, then `set_formula` to edit them.
 

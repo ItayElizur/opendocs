@@ -67,6 +67,12 @@ to insert_content instead - "translate this" appended a new
 paragraph rather than replacing the selected one. 0-based,
 matching every other paragraph index in this tool surface.
 
+The indices are counted, not looked up: the first selected paragraph's start, then the paragraphs before it in one
+`Range(0, start).Paragraphs.Count` call, plus the selection's own paragraph count. The first version looped over
+`Paragraphs[i]`, which Word does not index directly (it re-walks the document from the start each time), so a long
+document cost O(n squared) per selection change. The two agree on every start/end pair of a small test document (105
+pairs, including empty paragraphs and a selection ending exactly at a paragraph boundary).
+
 ## `OnSelectionChanged` - object kind/index detection
 
 Post-hoc addition (2026-08-24, user-reported: selecting a

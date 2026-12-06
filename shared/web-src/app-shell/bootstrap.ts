@@ -16,10 +16,12 @@ import {
   requestHistory,
   requestOfficeLanguage,
   requestOfficeTheme,
+  requestPromptContext,
   saveDocSettings,
   type RawSelectionPayload,
 } from './bridge'
 import { getSettings, makeTransport, setSettings } from './settings'
+import { mergeInputs } from './mergeInputs'
 import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
 
@@ -36,6 +38,9 @@ export interface ConfirmRule {
   preview?: boolean
   /** Extra rows taken from the call's own arguments, for a call with no existing item (a new email, a new event). */
   fields?: (input: Record<string, unknown>) => Array<{ key: string; value: string }>
+  /** Splits one call into independent changes, each asked about on its own card (title and `fields` apply to each part).
+   * The call then runs once with only the approved parts merged back together, and the model is told what was declined. */
+  split?: (input: Record<string, unknown>) => Array<Record<string, unknown>>
 }
 
 export interface ToolDisplayInfo {
@@ -54,6 +59,7 @@ export type SelectionContext =
       fullText: string
       startBlockIndex: number
       endBlockIndex: number
+      listItems: string | null
       objectKind: 'table' | 'chart' | 'smartart' | null
       objectIndex: number
     }
@@ -71,7 +77,7 @@ export type SelectionContext =
     }
   | { kind: 'slides'; slideIndexes: number[]; layoutName: string | null }
   | { kind: 'shapes'; slideIndex: number; shapeIndexes: number[]; names: string[]; textPreview: string[]; layoutName: string | null }
-  | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; layoutName: string | null }
+  | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; paragraphs: string | null; layoutName: string | null }
   | {
       kind: 'mail'
       count: number
@@ -80,6 +86,24 @@ export type SelectionContext =
       senderName: string
       folderName: string
       conversationTopic: string | null
+    }
+  | { kind: 'outlookMailItem'; entryId: string; subject: string; to: string; cc: string; bcc: string; bodyPreview: string }
+  | { kind: 'calendarEvent'; entryId: string; subject: string; location: string; start: string; end: string; allDay: boolean }
+  | { kind: 'calendarView'; viewMode: string; firstDate: string; lastDate: string; selectedDate: string; calendars: string[] }
+  | {
+      kind: 'outlookAppointment'
+      entryId: string
+      subject: string
+      location: string
+      start: string
+      end: string
+      allDay: boolean
+      isMeeting: boolean
+      isOrganizer: boolean
+      requiredAttendees: string
+      optionalAttendees: string
+      resources: string
+      bodyPreview: string
     }
 
 function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
@@ -96,6 +120,48 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       entireRows: raw.entireRows ?? false,
       effectiveAddress: raw.effectiveAddress ?? null,
       effectiveCellCount: raw.effectiveCellCount ?? 0,
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return {
+      kind: 'calendarEvent',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      location: raw.location ?? '',
+      start: raw.start ?? '',
+      end: raw.end ?? '',
+      allDay: raw.allDay ?? false,
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { kind: 'calendarView', viewMode: raw.viewMode ?? '', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', selectedDate: raw.selectedDate ?? '', calendars: raw.calendars ?? [] }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'mail') {
+    return {
+      kind: 'outlookMailItem',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      to: raw.to ?? '',
+      cc: raw.cc ?? '',
+      bcc: raw.bcc ?? '',
+      bodyPreview: raw.bodyPreview ?? '',
+    }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'appointment') {
+    return {
+      kind: 'outlookAppointment',
+      entryId: raw.entryId ?? '',
+      subject: raw.subject ?? '',
+      location: raw.location ?? '',
+      start: raw.start ?? '',
+      end: raw.end ?? '',
+      allDay: raw.allDay ?? false,
+      isMeeting: raw.isMeeting ?? false,
+      isOrganizer: raw.isOrganizer ?? true,
+      requiredAttendees: raw.requiredAttendees ?? '',
+      optionalAttendees: raw.optionalAttendees ?? '',
+      resources: raw.resources ?? '',
+      bodyPreview: raw.bodyPreview ?? '',
     }
   }
   if (raw.app === 'outlook') {
@@ -124,7 +190,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
       }
     }
     if (raw.selKind === 'shapeText') {
-      return { kind: 'shapeText', slideIndex: raw.slideIndex ?? 0, shapeIndex: raw.shapeIndex ?? 0, text: raw.text ?? '', layoutName: raw.layoutName ?? null }
+      return { kind: 'shapeText', slideIndex: raw.slideIndex ?? 0, shapeIndex: raw.shapeIndex ?? 0, text: raw.text ?? '', paragraphs: raw.paragraphs ?? null, layoutName: raw.layoutName ?? null }
     }
     return { kind: 'none' }
   }
@@ -135,6 +201,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
     fullText: raw.fullText ?? '',
     startBlockIndex: raw.startBlockIndex ?? -1,
     endBlockIndex: raw.endBlockIndex ?? -1,
+    listItems: raw.listItems ?? null,
     objectKind: raw.objectKind ?? null,
     objectIndex: raw.objectIndex ?? -1,
   }
@@ -165,6 +232,9 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
       if (ctx.startBlockIndex < 0) return `Content selected by the user:\n${ctx.fullText}`
       return (
         `The user has selected paragraphs [${ctx.startBlockIndex}-${ctx.endBlockIndex}] (0-based, inclusive):\n${ctx.fullText}\n` +
+        (ctx.listItems
+          ? `List paragraphs in the selection (index, kind, level): ${ctx.listItems}. Use read_blocks with format:"html" to see the nesting.\n`
+          : '') +
         `To replace or transform this selection in place, use replace_blocks with startIndex:${ctx.startBlockIndex}, endIndex:${ctx.endBlockIndex} rather than insert_content.`
       )
     case 'range': {
@@ -209,6 +279,9 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
       return (
         `The user has selected text inside shape ${ctx.shapeIndex} on slide ${ctx.slideIndex}: "${ctx.text}" - ` +
         `the selection is a run within that shape, not the whole shape.` +
+        (ctx.paragraphs ? ` Its paragraphs (index within the shape: level, bullet, direction):
+${ctx.paragraphs}
+format_element's paragraphIndex takes that index.` : '') +
         (ctx.layoutName ? ` That slide's layout is "${ctx.layoutName}".` : '')
       )
     case 'mail': {
@@ -226,6 +299,58 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
         (ctx.folderName ? ` in the ${ctx.folderName} folder` : '') +
         (ctx.conversationTopic ? ` (conversation: "${ctx.conversationTopic}")` : '') +
         `. Their message_ids (Outlook EntryIDs) are: ${ctx.entryIds.join(', ')}.`
+      )
+    }
+    case 'calendarEvent':
+      return (
+        `The user is looking at their calendar and has selected the appointment "${ctx.subject}"` +
+        (ctx.allDay ? `, all day, from ${ctx.start} to ${ctx.end}` : `, from ${ctx.start} to ${ctx.end}`) +
+        (ctx.location ? `, location: ${ctx.location}` : '') +
+        `. Its event_id (Outlook EntryID) is ${ctx.entryId} - pass that straight to get_event, draft_event, respond_meeting, etc.`
+      )
+    case 'calendarView': {
+      // "This week" is the screen when it shows up to a week, even when that is not the current week; the month view shows
+      // several weeks, so it is the week of the selected day. "Today" and "tomorrow" are the real dates (the date line).
+      const days = daysOnScreen(ctx.firstDate, ctx.lastDate)
+      const thisWeek = days > 7
+        ? `The screen shows several weeks, so "this week" means the week of the selected day${ctx.selectedDate ? ` (${ctx.selectedDate})` : ', or the current week when no day is selected'}`
+        : days > 0
+          ? '"This week", "these days" and "here" mean the dates on screen, even when they are not the current week'
+          : '"This week" means the current week'
+      return (
+        `The user is looking at their calendar (${ctx.viewMode || 'calendar'} view)` +
+        (ctx.firstDate ? (ctx.firstDate === ctx.lastDate ? `, showing ${ctx.firstDate}` : `, showing ${ctx.firstDate} to ${ctx.lastDate}`) : '') +
+        (ctx.calendars.length ? `. Visible calendars: ${ctx.calendars.join(', ')}` : '') +
+        `. No appointment is selected. ${thisWeek}; "today" and "tomorrow" always mean the real dates (see the date line). ` +
+        'Say which dates you used. list_events keeps its own date arguments, so pass them.'
+      )
+    }
+    case 'outlookMailItem':
+      return (
+        `This chat belongs to the email the user is writing in its own Outlook window.` +
+        ` Subject: "${ctx.subject}". To: ${ctx.to || '(nobody yet)'}.` +
+        (ctx.cc ? ` Cc: ${ctx.cc}.` : '') +
+        (ctx.bcc ? ` Bcc: ${ctx.bcc}.` : '') +
+        (ctx.bodyPreview ? ` The body so far begins: "${ctx.bodyPreview}"` : ' The body is empty so far.') +
+        (ctx.entryId ? ` Its message_id (Outlook EntryID) is ${ctx.entryId}.` : '') +
+        ` get_current_item reads it in full; edit_current_body and set_current_fields change it in its window when the` +
+        ` mode allows, and otherwise you suggest the changes. Nothing is sent: the user presses Send.`
+      )
+    case 'outlookAppointment': {
+      const what = ctx.isMeeting ? 'meeting' : 'appointment'
+      return (
+        `This chat belongs to the ${what} the user has open in its own Outlook window.` +
+        ` Subject: "${ctx.subject}". ` +
+        (ctx.allDay ? `All day, from ${ctx.start} to ${ctx.end}.` : `From ${ctx.start} to ${ctx.end}.`) +
+        (ctx.location ? ` Location: ${ctx.location}.` : '') +
+        (ctx.requiredAttendees ? ` Required attendees: ${ctx.requiredAttendees}.` : '') +
+        (ctx.optionalAttendees ? ` Optional attendees: ${ctx.optionalAttendees}.` : '') +
+        (ctx.resources ? ` Rooms and resources: ${ctx.resources}.` : '') +
+        (ctx.isMeeting && !ctx.isOrganizer ? ' The user is an attendee, not the organizer, so they cannot change it.' : '') +
+        (ctx.bodyPreview ? ` Its description begins: "${ctx.bodyPreview}"` : '') +
+        (ctx.entryId ? ` Its event_id (Outlook EntryID) is ${ctx.entryId}.` : ' It is not saved yet.') +
+        ` get_current_item reads it in full; edit_current_body and set_current_fields change it in its window when the` +
+        ` mode allows, and otherwise you suggest the changes. find_meeting_slots suggests times.`
       )
     }
     default:
@@ -281,6 +406,15 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
       return { hasSelection: true, extent: { kind: 'cell', address: raw.address ?? '' } }
     }
     return { hasSelection: true, extent: { kind: 'range', address: raw.address ?? '', rows: raw.rows ?? 0, cols: raw.cols ?? 0 } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarEvent') {
+    return { hasSelection: true, extent: { kind: 'calendarEvent', subject: raw.subject ?? '' } }
+  }
+  if (raw.app === 'outlook' && raw.itemKind === 'calendarView') {
+    return { hasSelection: true, extent: { kind: 'calendarView', firstDate: raw.firstDate ?? '', lastDate: raw.lastDate ?? '', calendars: raw.calendars ?? [] } }
+  }
+  if (raw.app === 'outlook' && (raw.itemKind === 'mail' || raw.itemKind === 'appointment')) {
+    return { hasSelection: true, extent: { kind: 'outlookItem', itemKind: raw.itemKind, subject: raw.subject ?? '' } }
   }
   if (raw.app === 'outlook') {
     const count = (raw.entryIds ?? []).length
@@ -342,6 +476,13 @@ export interface AddInConfig {
   autoSendTools?: string[]
   /** How the Approve card looks for some calls (see ConfirmRule). Whether a card is shown at all is the policy's call (policy.json requireApproval). */
   confirmActions?: ConfirmRule[]
+}
+
+/** How many days a calendar view shows, from its first and last date (yyyy-MM-dd); 0 when either is missing or invalid. */
+export function daysOnScreen(firstDate: string, lastDate: string): number {
+  const first = Date.parse(firstDate + 'T00:00:00Z')
+  const last = Date.parse(lastDate + 'T00:00:00Z')
+  return Number.isFinite(first) && Number.isFinite(last) && last >= first ? Math.round((last - first) / 86400000) + 1 : 0
 }
 
 // Gives the model ground truth for "today" (relative-date tool args otherwise
@@ -460,6 +601,8 @@ export function startAddIn(config: AddInConfig): void {
   // (see `bootstrap.ts.md`).
   let savedDocMessage = ''
   let activeDocMessage = ''
+  // Host-supplied system-prompt text (Outlook: the work week); see onPromptContextLoaded.
+  let promptContext = ''
   function beginConversation(): void {
     activeDocMessage = savedDocMessage
   }
@@ -497,6 +640,7 @@ export function startAddIn(config: AddInConfig): void {
     if (needsApproval(call.name)) {
       const rule = config.confirmActions?.find((r) => r.name === call.name && (r.when?.(call.input) ?? true))
       const lang = effectiveLang(currentLangPref)
+      if (rule?.split) return executeSplit(call, rule, lang, signal)
       const rows: Array<{ label: string; value: string }> = []
       if (rule?.preview) {
         try {
@@ -531,6 +675,27 @@ export function startAddIn(config: AddInConfig): void {
   function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
     return callDotNetTool(call.name, call.input)
+  }
+
+  // A rule with `split`: one card per change, one after another, then one call with only the approved changes. Denying a
+  // change leaves the others; denying all of them is the same as denying the call. The declined changes are named in the
+  // result so the model does not try them again.
+  async function executeSplit(call: AgentToolCall, rule: ConfirmRule, lang: 'en' | 'he', signal?: AbortSignal): Promise<ToolExecution> {
+    const parts = rule.split!(call.input)
+    const approved: Array<Record<string, unknown>> = []
+    const declined: string[] = []
+    for (const part of parts) {
+      const rows = (rule.fields?.(part) ?? []).filter((f) => f.value).map((f) => ({ label: ui.translate(`confirmField_${f.key}`), value: f.value }))
+      const ok = await ui.confirmAction({ title: rule.title[lang], rows, danger: rule.danger === true }, signal)
+      if (signal?.aborted) return { output: DECLINED_TEXT, isError: true, summary: call.name }
+      if (ok) approved.push(part)
+      else declined.push(rows.map((r) => r.value).join('; '))
+    }
+    if (parts.length > 0 && approved.length === 0) return { output: DECLINED_TEXT, isError: true, summary: call.name }
+    const result = await callDotNetTool(call.name, parts.length === 0 ? call.input : mergeInputs(approved))
+    return declined.length === 0
+      ? result
+      : { ...result, output: `${result.output} The user declined these changes, so they were not made. Do not retry them: ${declined.join(' | ')}.` }
   }
 
   // The plain card's argument rows: one per argument, and one per item of a list argument (e.g. Excel's
@@ -590,6 +755,8 @@ export function startAddIn(config: AddInConfig): void {
       registeredTools = new Set(registered)
     },
     onCollapseChange: (collapsed) => postCollapse(collapsed),
+    // Issue #82: behave as if nothing were selected until the next selection-changed message.
+    onDismissSelection: () => { latestSelectionContext = { kind: 'none' } },
     initialSettings: (() => {
       const s = getSettings()
       const slot = s.ai.providers[s.ai.provider]
@@ -869,7 +1036,7 @@ export function startAddIn(config: AddInConfig): void {
     // only changes at conversation-start boundaries - see beginConversation()
     // above - and is labeled explicitly as user-supplied so the model treats
     // it as standing instructions from the user, not as system policy.
-    systemSuffix: () => '\n\n' + todayContextLine() + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
+    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
     events: {
       onText: (text) => {
         textStreamedSinceGroup = true
@@ -971,6 +1138,11 @@ export function startAddIn(config: AddInConfig): void {
       lastKnownOfficeLanguage = officeLanguage
       if (currentLangPref === 'default') ui.setLang(officeLanguage)
     },
+    // Arrives when the host's lookup finishes (Outlook asks Exchange), possibly after the first turn; every later
+    // turn's system prompt carries it.
+    onPromptContextLoaded: (text) => {
+      promptContext = text
+    },
   })
 
   // Task 4: push the initial (scope-default, no override) tool registration
@@ -981,4 +1153,5 @@ export function startAddIn(config: AddInConfig): void {
   requestDocSettings()
   requestOfficeTheme()
   requestOfficeLanguage()
+  requestPromptContext()
 }

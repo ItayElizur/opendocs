@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentMessage, AgentStreamHandle, AgentStreamRequest } from '@officeai/agent-core'
+import type { AgentMessage, AgentToolCall, AgentStreamHandle, AgentStreamRequest } from '@officeai/agent-core'
 import type { AiProviderId, ReasoningEffort } from '@officeai/ai-provider'
 import { getSettings, makeTransport, setSettings } from '../web-src/app-shell/settings'
 
@@ -630,5 +630,65 @@ describe('transport contract: request', () => {
     const { body } = await sentRequest(provider, { system: 'sys', messages: HISTORY, tools: [TOOL] })
     const wire = HISTORY_WIRE[protocolOf(provider)]
     expect(wire.pick(body)).toMatchObject(wire.expected)
+  })
+})
+
+// ---- provider metadata round trip ----
+
+/** Runs one turn and returns the tool call the transport handed back. */
+async function toolCallFrom(provider: AiProviderId, reply: Reply): Promise<AgentToolCall> {
+  configure(provider)
+  serve(reply)
+  let received: AgentToolCall | undefined
+  await new Promise<void>((resolve) =>
+    makeTransport().stream(BASIC, {
+      onDelta: () => {},
+      onToolCall: (c) => (received = c),
+      onDone: resolve,
+      onError: (e) => {
+        throw new Error(String(e))
+      },
+    }),
+  )
+  return received!
+}
+
+/** The request that replays that call with its result, as the loop does on the next step. */
+async function replayRequest(provider: AiProviderId, received: AgentToolCall): Promise<Sent> {
+  configure(provider)
+  const { sent } = serve(OK_REPLY[protocolOf(provider)])
+  const request: AgentStreamRequest = {
+    ...BASIC,
+    messages: [
+      ...BASIC.messages,
+      { role: 'assistant', text: '', toolCalls: [received] },
+      { role: 'tool', results: [{ id: received.id, name: 'insert_text', output: 'ok' }] },
+    ],
+  }
+  expect((await settle(record(request).finished)).at(-1)).toBe('done')
+  return sent[0]!
+}
+
+describe('transport contract: provider metadata round trip', () => {
+  it('custom (OpenAI-compatible): extra_content.google.thought_signature goes back on the same tool call', async () => {
+    const delta = { tool_calls: [{ index: 0, id: 'call_1', type: 'function', extra_content: { google: { thought_signature: 'sig-1' } }, function: { name: 'insert_text', arguments: GOOD_JSON } }] }
+    const received = await toolCallFrom('custom', { body: sse([oai.chunk(delta), ...oai.end('tool_calls')]) })
+    const body = (await replayRequest('custom', received)).body
+    const assistant = body.messages.find((m: any) => m.tool_calls)
+    expect(assistant.tool_calls[0].extra_content).toEqual({ google: { thought_signature: 'sig-1' } })
+  })
+
+  it('custom: a call with no signature gets no extra_content', async () => {
+    const received = await toolCallFrom('custom', CASES['text then one tool call']!.openai.reply)
+    const body = (await replayRequest('custom', received)).body
+    expect(body.messages.find((m: any) => m.tool_calls).tool_calls[0]).not.toHaveProperty('extra_content')
+  })
+
+  it('gemini: thoughtSignature goes back on the same functionCall part', async () => {
+    const part = { ...gemCall(GOOD), thoughtSignature: 'sig-2' }
+    const received = await toolCallFrom('gemini', { body: sse([gem([part], 'STOP')]) })
+    const body = (await replayRequest('gemini', received)).body
+    const modelTurn = body.contents.find((c: any) => c.role === 'model')
+    expect(modelTurn.parts[0]).toMatchObject({ functionCall: { name: 'insert_text' }, thoughtSignature: 'sig-2' })
   })
 })

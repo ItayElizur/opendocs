@@ -14,6 +14,8 @@ export interface AgentToolCall {
   inputError?: string | undefined
   /** The argument stream was cut off by the token limit (stop_reason max_tokens); the loop asks the model to split the call instead of "fixing JSON" */
   truncated?: boolean | undefined
+  /** Opaque provider data from the reply (e.g. Gemini 3's thought signature), sent back unchanged on this call in the history */
+  providerMetadata?: Record<string, Record<string, unknown>> | undefined
 }
 
 export interface AgentToolResult {

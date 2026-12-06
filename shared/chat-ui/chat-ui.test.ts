@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { caretLineMeasurement, defaultModeFor, mountChatUI, type ToolDisplayEntry } from './chat-ui'
 
 const TEST_TOOLS: ToolDisplayEntry[] = [
@@ -443,6 +445,40 @@ describe('mountChatUI', () => {
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Whole document')
   })
 
+  it('the pill x shows only with a selection, hides the context on click, and returns on the next selection', () => {
+    const { root, handle } = setup()
+    const x = root.querySelector<HTMLButtonElement>('#scopeHintX')!
+    const label = root.querySelector('#scopeHintLabel')!
+    expect(x.hidden).toBe(true)
+    handle.setSelectionScope({ hasSelection: false })
+    expect(x.hidden).toBe(true)
+    handle.setSelectionScope({ hasSelection: true, preview: 'Q3' })
+    expect(x.hidden).toBe(false)
+    expect(x.getAttribute('aria-label')).toBe('Ignore this selection until it changes')
+    x.click()
+    expect(x.hidden).toBe(true)
+    expect(label.textContent).toBe('Whole document')
+    handle.setSelectionScope({ hasSelection: true, preview: 'Q4' })
+    expect(x.hidden).toBe(false)
+    expect(label.textContent).toBe('Selection: "Q4..."')
+  })
+
+  it('the pill x is not shown on the Outlook draft or event window pill, but is on a mail selection', () => {
+    const { root, handle } = setup()
+    const x = root.querySelector<HTMLButtonElement>('#scopeHintX')!
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'mail', subject: 'Draft subject' } })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Draft subject')
+    expect(x.hidden).toBe(true) // the item the pane belongs to, not a selection: nothing would bring the context back
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'mailSelection', count: 1, subject: 'Selected mail' } })
+    expect(x.hidden).toBe(false)
+  })
+
+  it('the pill x has a Hebrew label', () => {
+    const { root, handle } = setup()
+    handle.setLang('he')
+    expect(root.querySelector('#scopeHintX')!.getAttribute('aria-label')).toBe('התעלם מהבחירה עד שתשתנה')
+  })
+
   it('saving settings with a language change updates panel strings via Save, not live', () => {
     const { root, onSettingsSave } = setup()
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
@@ -831,6 +867,15 @@ describe('mountChatUI', () => {
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
+  })
+
+  it('user messages keep their newlines (text verbatim, bubble styled pre-wrap)', () => {
+    const { root, handle } = setup()
+    handle.addUserMessage('line one\nline two')
+    expect(root.querySelector('.ai-msg-user')!.textContent).toBe('line one\nline two')
+    // jsdom does no layout, so assert the rule that makes the browser honor the newline.
+    const css = readFileSync(fileURLToPath(import.meta.resolve('./chat-ui.css')), 'utf8')
+    expect(css).toMatch(/\.ai-msg-user \{[^}]*white-space: pre-wrap/)
   })
 
   it('the tools list renders one row per tool with localized labels that relocalize on language switch', () => {
@@ -1231,6 +1276,29 @@ describe('mountChatUI', () => {
 
     handle.setSelectionScope({ hasSelection: true, extent: { kind: 'mailSelection', count: 4, subject: 'Q3 planning' } })
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('4 emails')
+  })
+
+  it('Outlook calendar view pill: the selected event, else the dates and calendars on screen', () => {
+    const { root, handle } = setup({ scopeUnit: 'mailbox' })
+    const label = () => root.querySelector('#scopeHintLabel')!.textContent
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarEvent', subject: 'Design review' } })
+    expect(label()).toBe('Design review')
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarView', firstDate: '2026-12-06', lastDate: '2026-12-12', calendars: ['Calendar'] } })
+    expect(label()).toBe('Calendar · 2026-12-06 – 2026-12-12 · Calendar')
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'calendarView', firstDate: '2026-12-07', lastDate: '2026-12-07', calendars: ['A', 'B'] } })
+    expect(label()).toBe('Calendar · 2026-12-07 · 2 calendars')
+  })
+
+  it('an Outlook item window shows its subject, or names the draft or event before it has one', () => {
+    const { root, handle } = setup({ scopeUnit: 'mailbox' })
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'appointment', subject: 'Sync' } })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('Sync')
+
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'appointment', subject: '' } })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('This event')
+
+    handle.setSelectionScope({ hasSelection: true, extent: { kind: 'outlookItem', itemKind: 'mail', subject: '' } })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('This draft')
   })
 
   it('options.modes narrows the composer mode menu (Outlook: read only + full autonomy only)', () => {
@@ -1783,5 +1851,50 @@ describe('"/" skill list', () => {
     const none = skillSetup([])
     none.type('/')
     expect(none.palette.hidden).toBe(true)
+  })
+})
+
+describe('Shift+Enter list continuation', () => {
+  afterEach(() => {
+    delete (document as { execCommand?: unknown }).execCommand
+  })
+  function shiftEnter(text: string, exec: (t: HTMLTextAreaElement) => boolean) {
+    const { root } = setup()
+    const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    ;(document as { execCommand?: unknown }).execCommand = () => exec(textarea)
+    textarea.value = text
+    textarea.setSelectionRange(text.length, text.length)
+    const onInput = vi.fn()
+    textarea.addEventListener('input', onInput)
+    const e = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
+    textarea.dispatchEvent(e)
+    return { textarea, e, onInput }
+  }
+
+  it('continues a numbered list when execCommand is refused', () => {
+    const { textarea, e, onInput } = shiftEnter('1. a', () => false)
+    expect(e.defaultPrevented).toBe(true)
+    expect(textarea.value).toBe('1. a\n2. ')
+    expect(textarea.selectionStart).toBe(textarea.value.length)
+    expect(onInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('continues the list when execCommand returns true but does nothing', () => {
+    const { textarea } = shiftEnter('1. a', () => true)
+    expect(textarea.value).toBe('1. a\n2. ')
+  })
+
+  it('leaves the list on an empty item even when execCommand silently does nothing', () => {
+    const { textarea } = shiftEnter('1. a\n2. ', () => true)
+    expect(textarea.value).toBe('1. a\n')
+    expect(textarea.selectionStart).toBe(5)
+  })
+
+  it('fires no extra input event when execCommand did the edit', () => {
+    const { onInput } = shiftEnter('- a', (t) => {
+      t.setRangeText('\n- ', t.selectionStart, t.selectionEnd, 'end')
+      return true
+    })
+    expect(onInput).not.toHaveBeenCalled()
   })
 })

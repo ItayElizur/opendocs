@@ -52,6 +52,8 @@ export interface RawSelectionPayload {
   // address it with replace_blocks.
   startBlockIndex?: number
   endBlockIndex?: number
+  // Word: "3 bullet L1, 4 number L2" for the list paragraphs in a small selection.
+  listItems?: string | null
   // Word: set when the selection is a table/chart/SmartArt object rather than
   // plain text - the 0-based index read_object (kind table/chart/smartart) would
   // use to address it.
@@ -88,6 +90,8 @@ export interface RawSelectionPayload {
   // address edit_master_element/etc. without a separate read_slide call
   // (see `bridge.ts.md`).
   layoutName?: string | null
+  // PowerPoint shapeText: level/bullet/direction of the selected paragraphs, indexed within the shape (null for a very long selection).
+  paragraphs?: string | null
   // Outlook ('app: "outlook"') - the Explorer's currently-selected mail
   // item(s) / conversation. subject is the first item's subject.
   count?: number
@@ -96,6 +100,29 @@ export interface RawSelectionPayload {
   senderName?: string
   folderName?: string
   conversationTopic?: string | null
+  // Outlook item window (OutlookAiAddIn/ItemPaneHost.cs): the one mail draft or appointment the pane belongs to.
+  // entryId is '' until the item's first save.
+  // 'calendarEvent' / 'calendarView': the main window's calendar view (TaskPaneHost.cs): the selected appointment, else the dates on screen.
+  itemKind?: 'mail' | 'appointment' | 'calendarEvent' | 'calendarView'
+  viewMode?: string
+  firstDate?: string
+  lastDate?: string
+  selectedDate?: string
+  calendars?: string[]
+  entryId?: string
+  to?: string
+  cc?: string
+  bcc?: string
+  location?: string
+  start?: string
+  end?: string
+  allDay?: boolean
+  isMeeting?: boolean
+  isOrganizer?: boolean
+  requiredAttendees?: string
+  optionalAttendees?: string
+  resources?: string
+  bodyPreview?: string
 }
 
 export interface BridgeHandlers {
@@ -121,6 +148,9 @@ export interface BridgeHandlers {
    * in response to requestOfficeLanguage() (see `bridge.ts.md`); only "he"/"en" are
    * supported, any other Office UI language resolves to "en" server-side. */
   onOfficeLanguageLoaded(language: 'en' | 'he'): void
+  /** Extra system-prompt text from the host (Outlook: the mailbox's work week), sent once in response to
+   * requestPromptContext(), when its lookup finishes; '' when the app has none. */
+  onPromptContextLoaded(text: string): void
 }
 
 const pendingToolCalls = new Map<string, (result: ToolExecution) => void>()
@@ -163,6 +193,10 @@ export function initBridge(handlers: BridgeHandlers): void {
       const language = (data as unknown as { language: string }).language
       handlers.onOfficeLanguageLoaded(language === 'he' ? 'he' : 'en')
     }
+    if (data.kind === 'prompt-context') {
+      const text = (data as unknown as { text: unknown }).text
+      handlers.onPromptContextLoaded(typeof text === 'string' ? text : '')
+    }
   })
 }
 
@@ -180,6 +214,10 @@ export function requestOfficeTheme(): void {
 
 export function requestOfficeLanguage(): void {
   chrome.webview.postMessage({ kind: 'load-language' })
+}
+
+export function requestPromptContext(): void {
+  chrome.webview.postMessage({ kind: 'load-prompt-context' })
 }
 
 export function saveDocSettings(systemMessage: string): void {

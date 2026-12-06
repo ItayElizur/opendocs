@@ -58,7 +58,8 @@ namespace OfficeAi.Shared
             ToolExecutor executor,
             string appDataFolderName,
             Action<string> setStatus,
-            OtherMessageHandler onOtherMessage = null)
+            OtherMessageHandler onOtherMessage = null,
+            string paneKind = null)
         {
             _executor = executor;
             _setStatus = setStatus ?? (_ => { });
@@ -67,10 +68,10 @@ namespace OfficeAi.Shared
             _webView = new WebView2 { Dock = DockStyle.Fill };
             host.Controls.Add(_webView);
 
-            InitializeAsync(appDataFolderName);
+            InitializeAsync(appDataFolderName, paneKind);
         }
 
-        private async void InitializeAsync(string appDataFolderName)
+        private async void InitializeAsync(string appDataFolderName, string paneKind)
         {
             try
             {
@@ -105,7 +106,8 @@ namespace OfficeAi.Shared
                     "window.__opendocsDisabledModes = " + JsonSerializer.Serialize(ModePolicy.DisabledFor(appDataFolderName)) + ";" +
                     "window.__opendocsApprovals = " + JsonSerializer.Serialize(ModePolicy.ApprovalsFor(appDataFolderName)) + ";" +
                     // This app's skills (SkillCatalog), read once per Office process.
-                    "window.__opendocsSkills = " + SkillCatalog.ToPageJson(SkillCatalog.For(appDataFolderName)) + ";");
+                    "window.__opendocsSkills = " + SkillCatalog.ToPageJson(SkillCatalog.For(appDataFolderName)) + ";" +
+                    "window.__opendocsPaneKind = " + JsonSerializer.Serialize(paneKind) + ";");
 
                 // The Approve card and the mode menu are enforced by the page, so an installed (Release) pane must not be
                 // scriptable from developer tools (F12 / Inspect). A Debug build keeps them for development.

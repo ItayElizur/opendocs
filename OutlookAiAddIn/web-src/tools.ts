@@ -120,7 +120,7 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'search_contacts',
     description:
-      'Resolves a name or email fragment against Exchange via server-side ambiguous-name resolution (EWS ResolveName): your personal Contacts first, then the Global Address List. Each result line is "- Name <email>", or "- Name (Directory Label) <email>" when the directory\'s own display name differs from the person\'s actual name (e.g. an org-formatted label like "Department/Unit/Title") - the leading name is always the one to match against your query; the parenthesized label is just extra context, not a second candidate. A result with no parenthesized label and only a label-like name (e.g. a shared/role mailbox like "IT Helpdesk") has no separate person name available. On-prem Exchange only; returns a clear error if Exchange cannot be reached.',
+      'Resolves a name or email fragment against Exchange via server-side ambiguous-name resolution (EWS ResolveName): your personal Contacts first, then the Global Address List. Each result line is "- Name <email>", or "- Name (Directory Label) <email>" when the directory\'s own display name differs from the person\'s actual name (e.g. an org-formatted label like "Department/Unit/Title") - the leading name is always the one to match against your query; the parenthesized label is just extra context, not a second candidate. A result with no parenthesized label and only a label-like name (e.g. a shared/role mailbox like "IT Helpdesk") has no separate person name available. Work, mobile and home phone numbers are appended as "[work ..., mobile ..., home ...]" when the directory has them. A query shaped like org/unit/person is a hierarchy: search the person (last segment) first, then org/unit/person, then org/unit, then org, stopping at the first query that returns at least one clear match (or once you have as many matches as the result limit). On-prem Exchange only; returns a clear error if Exchange cannot be reached.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -157,19 +157,19 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'find_meeting_slots',
     description:
-      "Finds open meeting times for you plus one or more attendees, using their Outlook free/busy. Ranked by how many people are free (so a best partial match still comes back if nobody is free for the whole group). Defaults to your mailbox's own configured work week/hours (read from Exchange; falls back to Sun-Thu 09:00-18:00 if that can't be read). Feed a returned slot to draft_event.",
+      "Finds open meeting times for you plus one or more attendees, using their Outlook free/busy. Ranked by how many people are free (so a best partial match still comes back if nobody is free for the whole group). Uses your mailbox's work days (read from Exchange; Sun-Thu if that can't be read). Work hours are different: the mailbox's are often left at Outlook's default, so unless the user already gave hours, ask them to confirm their hours first and pass start_hour/end_hour. Feed a returned slot to draft_event.",
     inputSchema: {
       type: 'object',
       properties: {
-        attendees: { type: 'string', description: 'Comma-separated emails (or "Name <email>") besides yourself.' },
+        attendees: { type: 'string', description: 'Comma-separated emails (or "Name <email>") besides yourself. Required, except in a meeting window of its own, where leaving it out uses the attendees of the meeting open there.' },
         duration_minutes: { type: 'number' },
         start_date: { type: 'string', description: 'Range start (YYYY-MM-DD). Defaults to the work-week rule above.' },
         end_date: { type: 'string', description: 'Range end (YYYY-MM-DD).' },
-        start_hour: { type: 'number', description: "Earliest hour to consider. Defaults to your mailbox's configured work-day start (or 9 if that can't be read)." },
-        end_hour: { type: 'number', description: "Latest hour, exclusive. Defaults to your mailbox's configured work-day end (or 18 if that can't be read)." },
+        start_hour: { type: 'number', description: "Earliest hour to consider, as confirmed with the user. Without it, the mailbox's work-day start (often not set by the user), or 9 if that can't be read." },
+        end_hour: { type: 'number', description: "Latest hour, exclusive, as confirmed with the user. Without it, the mailbox's work-day end (often not set by the user), or 18 if that can't be read." },
         limit: { type: 'number', description: 'Max slots to return (default 5).' },
       },
-      required: ['attendees', 'duration_minutes'],
+      required: ['duration_minutes'],
     },
   },
   {
@@ -381,7 +381,7 @@ export const ALL_OUTLOOK_TOOLS = [
         event_id: { type: 'string', description: 'For reply/reply_all/forward of a calendar meeting instead of an email: a calendar event_id, or the id of a meeting invitation from search_emails (type: meeting). If the invitation email is gone (deleted, archived), reply and reply_all go as a new message to the organizer (and attendees) quoting the event, and forward attaches the event as iCalendar; replying to a meeting the user organizes fails.' },
         to: { type: 'string', description: 'Recipients, comma-separated. For new emails and forwards.' },
         subject: { type: 'string', description: 'New emails only.' },
-        body: { type: 'string', description: 'Message text. For reply/forward it goes above the quoted original.' },
+        body: { type: 'string', description: 'Message text. Blank line = new paragraph. Write lists as lines starting "- " or "1. " (indent two spaces to nest) and they become real bullets/numbering; no markdown or HTML. For reply/forward it goes above the quoted original.' },
         folder: FOLDER,
         store_id: { type: 'string', description: 'Only needed for an event_id from a shared calendar (see list_events\' store_id field).' },
       },
@@ -406,7 +406,7 @@ export const ALL_OUTLOOK_TOOLS = [
         event_id: { type: 'string', description: 'For reply/reply_all/forward of a calendar meeting instead of an email: a calendar event_id, or the id of a meeting invitation from search_emails (type: meeting). If the invitation email is gone (deleted, archived), reply and reply_all go as a new message to the organizer (and attendees) quoting the event, and forward attaches the event as iCalendar; replying to a meeting the user organizes fails.' },
         to: { type: 'string', description: 'Recipients, comma-separated. For new emails and forwards.' },
         subject: { type: 'string', description: 'New emails only.' },
-        body: { type: 'string', description: 'Message text. For reply/forward it goes above the quoted original.' },
+        body: { type: 'string', description: 'Message text. Blank line = new paragraph. Write lists as lines starting "- " or "1. " (indent two spaces to nest) and they become real bullets/numbering; no markdown or HTML. For reply/forward it goes above the quoted original.' },
         folder: FOLDER,
         store_id: { type: 'string', description: 'Only needed for an event_id from a shared calendar (see list_events\' store_id field).' },
       },
@@ -418,5 +418,67 @@ export const ALL_OUTLOOK_TOOLS = [
     description:
       'Creates, edits or cancels a calendar event immediately - NO review window. Only available in Full autonomy. Same arguments as draft_event (action new/edit/cancel); start and end are required for new. A new event with attendees sends the invite right away; an edit that results in a meeting sends the update notice; cancelling a meeting the user organizes sends the cancellation notice, then removes it from the calendar. A plain appointment, or an already-canceled event, is just removed (nothing to notify) - cancel is the only way to dismiss an already-canceled event. Prefer draft_event unless the user clearly wants this done right now, with no chance to review it first. Edit and cancel refuse a meeting the user only attends (not the organizer) - use respond_meeting with response decline for those, or Outlook\'s own "Propose New Time" to suggest a new time. Cancelling a single occurrence can NEVER be undone, since Outlook has no API to restore a deleted occurrence.',
     inputSchema: { type: 'object', properties: EVENT_PROPS, required: [] },
+  },
+]
+
+// The item window's own tools (ItemPaneHost.cs): they act on the email, appointment or meeting open in that window,
+// never on an id.
+const RECIPIENT_LIST = { type: 'array', items: { type: 'string' } }
+export const ITEM_WINDOW_TOOLS = [
+  {
+    name: 'get_current_item',
+    description:
+      'Reads the email, appointment or meeting open in this window, in full: subject, every recipient or attendee with their kind (and each attendee\'s response), times, location, recurrence, reminder, show-as, categories, and the whole body as text (signature and quoted thread included). Call it before changing anything, and again when an edit says the text was not found, since the user may have typed since.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'edit_current_body',
+    description:
+      "Edits the body of the item in this window in place, keeping its formatting, signature and quoted original; the user can undo each edit with Ctrl+Z. Either replace a passage: find (copied exactly from get_current_item's body, line breaks as newlines) and replace_with (an empty string deletes it). Or add text: insert and at. WHERE TEXT CAN GO: at start is the very top of the body; at end is the end of the user's OWN text, just above the quoted original (the earlier email a reply answers or a forward carries) and above any signature Outlook added; at cursor is where the user's cursor is. A new sign-off or signature goes at end. Text is never added below the quoted original, and the quoted original (marked in get_current_item) belongs to someone else: a find that matches only text in it, or a cursor inside it, is refused. Rewrite in several smaller edits rather than one huge one. Nothing is sent or saved.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        find: { type: 'string', description: 'The exact passage to replace, from the current body. Must appear once, or pass match.' },
+        replace_with: { type: 'string', description: 'The new text for that passage. Line breaks as \n.' },
+        match: { type: 'number', description: 'Which occurrence of find to replace, when it appears more than once (1 = first). Only after an error listed them.' },
+        insert: { type: 'string', description: 'Text to add. Line breaks as \n.' },
+        at: { type: 'string', enum: ['start', 'end', 'cursor'], description: "Where to add insert: start = top of the body; end = end of the user's own text, above the quoted original and any signature Outlook added; cursor = the user's cursor." },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'set_current_fields',
+    description:
+      'Changes fields of the item in this window, never its body. Nothing is sent or saved: the user presses Send (or Send Update) themselves. For an email: subject, importance, recipients. For an appointment or meeting: subject, start, end, all_day, location, recurrence, reminder_minutes, show_as, categories, attendees (required, optional) and rooms (resource). Recipients change by name or address: add_recipients adds people under a kind, and adding someone already on the item under another kind moves them ("make Dana optional" is add_recipients {"optional": ["Dana"]}); remove_recipients takes them off. A name that does not resolve to exactly one person is reported, not guessed: then find the address with search_contacts. A meeting the user only attends cannot be changed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        subject: { type: 'string' },
+        importance: { type: 'string', enum: ['low', 'normal', 'high'], description: 'Email only.' },
+        add_recipients: {
+          type: 'object',
+          description: 'Kind -> names or addresses. An email takes to, cc, bcc; a meeting takes required, optional, resource.',
+          properties: { to: RECIPIENT_LIST, cc: RECIPIENT_LIST, bcc: RECIPIENT_LIST, required: RECIPIENT_LIST, optional: RECIPIENT_LIST, resource: RECIPIENT_LIST },
+        },
+        remove_recipients: { type: 'array', items: { type: 'string' }, description: 'Names or addresses to take off, whatever their kind.' },
+        start: { type: 'string', description: 'Date-time, e.g. "2026-09-01T14:00". Alone, it moves the event and keeps its duration.' },
+        end: { type: 'string', description: 'Date-time.' },
+        all_day: { type: 'boolean' },
+        location: { type: 'string' },
+        recurrence: { ...EVENT_RECURRENCE, description: EVENT_RECURRENCE.description.replace('New events only. Makes this a recurring series.', 'Makes this appointment repeat, or changes how its series repeats.') },
+        remove_recurrence: { type: 'boolean', description: 'true makes a series a single appointment again.' },
+        reminder_minutes: { type: 'number', description: 'Minutes before the start; -1 turns the reminder off.' },
+        show_as: { type: 'string', enum: ['free', 'tentative', 'busy', 'out_of_office', 'working_elsewhere'] },
+        categories: { type: 'string', description: 'Color tags, comma-separated, from list_color_categories. "" clears them.' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'read_main_chat',
+    description:
+      "Reads the main Outlook window's chat with the user (its last 20 messages since its last New chat, each cut to 2,000 characters). Call it only when the user refers to something discussed there, such as \"like we discussed\" or \"use what you found earlier\". Read-only.",
+    inputSchema: { type: 'object', properties: {}, required: [] },
   },
 ]

@@ -191,6 +191,14 @@ this reopened conversation's way back to both actions, and stays
 visible for the rest of the session (only resetToEmpty hides it).
 ```
 
+## Shift+Enter continues a list in the composer
+
+On a line starting `1.`, `1)`, `-` or `*` (then whitespace), Shift+Enter inserts a newline plus the next marker; on an empty item it
+removes the marker and leaves the list. The rules are pure and live in `list-continue.ts`; the key handler here only applies the
+result. It uses `document.execCommand('insertText')` to keep the browser undo stack, but that call can return true and still do
+nothing (notably for an empty replacement), so the handler compares `textarea.value` afterwards and, if it differs, assigns it
+directly and fires the `input` event itself. Not verified in a real WebView2.
+
 ## The "!" direct-call palette (Developer tools)
 
 Opt-in (the full settings view's Developer tools checkbox, Save-gated like the other fields there). When on, a message that
@@ -213,3 +221,7 @@ the transcript. `danger` only changes the colours. The card is a title and a lis
 app's `ConfirmRule`) and so is not in `STRINGS`, while the row labels (`confirmField_*`), the item types (`confirmType_*`), the buttons,
 and the verdicts are. The card is labelled by its title (`aria-label`) for screen readers. When it is asked for is not
 decided here: the administrator's `policy.json` (`requireApproval`) decides, in `bootstrap.ts`.
+
+## The selection pill's "x" (issue #82)
+
+The pill shows an "x" while a selection is shown. Clicking it calls `onDismissSelection`; bootstrap.ts then resets its selection context to `none` (so `buildContext()` sends nothing), and the pill falls back to the whole-scope wording. The next `setSelectionScope()` call (bootstrap's `selection-changed` handler) restores both. "Next user action" is deliberately the next selection change the host reports: PaneHostBase already drops identical selection signatures before posting, so any message that arrives is a real change. No keyboard/mouse hooks.

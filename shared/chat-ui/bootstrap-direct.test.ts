@@ -7,11 +7,12 @@ const h = vi.hoisted(() => ({
   persisted: [] as Array<{ role: string; text: string }>,
   streams: [] as Array<{ req: any; cb: any }>,
   disabledModes: [] as string[],
+  bridge: null as any,
 }))
 
 vi.mock('../web-src/app-shell/bridge', () => ({
   callDotNetTool: (name: string, input: unknown) => new Promise((resolve) => h.toolCalls.push({ name, input, resolve })),
-  initBridge: () => {},
+  initBridge: (handlers: unknown) => { h.bridge = handlers },
   persistMessage: (role: string, text: string) => { h.persisted.push({ role, text }) },
   postCollapse: () => {},
   postMode: () => {},
@@ -23,6 +24,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   requestDocSettings: () => {},
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
+  requestPromptContext: () => {},
   requestOfficeTheme: () => {},
   saveDocSettings: () => {},
 }))
@@ -47,7 +49,7 @@ import { startAddIn } from '../web-src/app-shell/bootstrap'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-function boot() {
+function boot(extra: Record<string, unknown> = {}) {
   document.body.innerHTML = '<div id="root"></div>'
   h.toolCalls.length = 0
   h.persisted.length = 0
@@ -58,6 +60,7 @@ function boot() {
     systemPrompt: 'sys',
     starters: [],
     readOnlyTools: ['read_doc'],
+    ...extra,
   })
   const root = document.getElementById('root')!
   const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
@@ -158,6 +161,134 @@ describe('direct tool call in the app shell', () => {
   })
 })
 
+describe('an Outlook item window', () => {
+  it('tells the model about the draft the pane belongs to, even before its first save', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'mail', entryId: '',
+      subject: 'Budget for Q3', to: 'dana@example.com', cc: '', bcc: '', bodyPreview: 'Hi Dana,',
+    })
+    send('make it shorter')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('This chat belongs to the email the user is writing')
+    expect(sent).toContain('Budget for Q3')
+    expect(sent).toContain('dana@example.com')
+    expect(sent).not.toContain('message_id')
+  })
+
+  it('says when the user only attends the meeting', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'appointment', entryId: 'E1', subject: 'Sync',
+      start: '2026-12-01T10:00', end: '2026-12-01T10:30', isMeeting: true, isOrganizer: false,
+      requiredAttendees: 'Dana', optionalAttendees: 'Noa',
+    })
+    send('move it')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('Optional attendees: Noa')
+    expect(sent).toContain('cannot change it')
+    expect(sent).toContain('event_id (Outlook EntryID) is E1')
+  })
+})
+
+describe('the Outlook calendar view', () => {
+  it('gives the selected appointment, with its event_id', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'calendarEvent', entryId: 'E7', subject: 'Design review',
+      location: 'Room 4', start: '2026-12-07 10:00', end: '2026-12-07 11:00', allDay: false,
+    })
+    send('who is invited?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('selected the appointment \\"Design review')
+    expect(sent).toContain('event_id (Outlook EntryID) is E7')
+    expect(sent).not.toContain('edit_current_body')
+  })
+
+  it('gives the dates on screen and the visible calendars when nothing is selected', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({
+      hasSelection: true, app: 'outlook', itemKind: 'calendarView', viewMode: 'Week',
+      firstDate: '2026-12-06', lastDate: '2026-12-12', calendars: ['Calendar', 'Team'],
+    })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('showing 2026-12-06 to 2026-12-12')
+    expect(sent).toContain('Visible calendars: Calendar, Team')
+    expect(sent).toContain('No appointment is selected')
+  })
+})
+
+describe('the Outlook calendar view: what "this week" means', () => {
+  const view = { hasSelection: true, app: 'outlook', itemKind: 'calendarView', calendars: ['Calendar'] }
+
+  it('a week on screen is this week, even when it is not the current week', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Week', firstDate: '2026-08-24', lastDate: '2026-08-30', selectedDate: '2026-08-26' })
+    send('find a slot this week')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('mean the dates on screen, even when they are not the current week')
+    expect(sent).toContain('always mean the real dates')
+    expect(sent).toContain('Say which dates you used')
+    expect(sent).not.toContain('several weeks')
+  })
+
+  it('the month view: this week is the week of the selected day', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Month', firstDate: '2026-11-29', lastDate: '2027-01-09', selectedDate: '2026-12-17' })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('the week of the selected day (2026-12-17)')
+    expect(sent).not.toContain('mean the dates on screen')
+    expect(sent).toContain('always mean the real dates')
+  })
+
+  it('the month view with no selected day: the current week', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Month', firstDate: '2026-11-29', lastDate: '2027-01-09' })
+    send('what is on this week?')
+    await flush()
+    expect(lastMessages()).toContain('or the current week when no day is selected')
+  })
+
+  it('no dates known: this week is the current week, not the screen', async () => {
+    const { send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...view, viewMode: 'Week' })
+    send('what is on this week?')
+    await flush()
+    const sent = lastMessages()
+    expect(sent).toContain('means the current week')
+    expect(sent).not.toContain('mean the dates on screen')
+  })
+})
+
+describe('dismissing the selection pill (#82)', () => {
+  const text = { hasSelection: true, preview: 'SELECTED', fullText: 'SELECTED-PARAGRAPH-TEXT' }
+
+  it('stops sending the selection after the x, and sends it again after the next selection change', async () => {
+    const { root, send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged(text)
+    root.querySelector<HTMLButtonElement>('#scopeHintX')!.click()
+    send('first')
+    await flush()
+    expect(lastMessages()).not.toContain('SELECTED-PARAGRAPH-TEXT')
+    h.streams.at(-1)!.cb.onDelta('ok')
+    h.streams.at(-1)!.cb.onDone()
+    await flush()
+
+    h.bridge.onSelectionChanged(text)
+    send('second')
+    await flush()
+    expect(lastMessages()).toContain('SELECTED-PARAGRAPH-TEXT')
+  })
+})
+
 describe('editing modes switched off by policy.json', () => {
   beforeEach(() => { h.disabledModes = [] })
 
@@ -176,6 +307,21 @@ describe('editing modes switched off by policy.json', () => {
     send('hello')
     await flush()
     expect(h.streams[0]!.req.tools.map((t: { name: string }) => t.name)).toEqual(['read_doc'])
+  })
+
+  it('adds the host prompt context (Outlook: the work week) to the system prompt once it arrives', async () => {
+    const { send } = boot()
+    send('first')
+    await flush()
+    expect(h.streams[0]!.req.system).not.toContain('Work days')
+    h.streams[0]!.cb.onDelta('ok')
+    h.streams[0]!.cb.onDone()
+    await flush()
+
+    h.bridge.onPromptContextLoaded("Work days from the user's mailbox: Sunday, Monday.")
+    send('second')
+    await flush()
+    expect(h.streams.at(-1)!.req.system).toContain("Work days from the user's mailbox: Sunday, Monday.")
   })
 
   it('with every mode disabled, grays them all, hides the menu, says why and offers no tools', async () => {

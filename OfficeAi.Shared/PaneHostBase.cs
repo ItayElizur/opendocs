@@ -41,7 +41,9 @@ namespace OfficeAi.Shared
 
         public event Action<int> RequestPaneWidth;
 
-        protected PaneHostBase(string appDataFolderName)
+        // paneKind: null for an app's main pane; Outlook's item window passes "mail" or "appointment", which the page
+        // reads as window.__opendocsPaneKind to offer that window's own modes and tools.
+        protected PaneHostBase(string appDataFolderName, string paneKind = null)
         {
             _appDataFolderName = appDataFolderName;
             _disabledModes = ModePolicy.DisabledFor(appDataFolderName);
@@ -65,7 +67,7 @@ namespace OfficeAi.Shared
             // silently kills the VSTO connection (no exception, just
             // Connect=False forever). Subclasses must resolve it lazily. See
             // PaneHostBase.cs.md.
-            _bridge = new WebViewBridgeHost(this, ExecuteToolUnderPolicy, appDataFolderName, UpdateStatus, OnOtherMessage);
+            _bridge = new WebViewBridgeHost(this, ExecuteToolUnderPolicy, appDataFolderName, UpdateStatus, OnOtherMessage, paneKind);
         }
 
         private void UpdateStatus(string s)
@@ -82,6 +84,11 @@ namespace OfficeAi.Shared
         // Coalesces bursts of selection-change events and drops exact repeats
         // (by `signature`, e.g. "Sheet1!B2:D40") before even restarting the
         // timer. See PaneHostBase.cs.md.
+        // A write tool can change what the selection context says (list levels, shape text) without moving the selection,
+        // so no host event follows. The host forgets the last signature and posts the selection again, which is not
+        // dropped as a repeat.
+        protected void ForgetSelectionSignature() { _lastSelectionSignature = null; }
+
         protected void PostSelection(object payload, string signature)
         {
             if (signature == _lastSelectionSignature) return;
@@ -183,11 +190,32 @@ namespace OfficeAi.Shared
         // so the mode is per-document rather than shared across every window.
         protected abstract void SetEditingMode(EditingMode mode);
 
+        // Runs when the page has started and can receive messages. Outlook's item window sends its item here.
+        protected virtual void OnPageStarted() { }
+
         // Office's UI display language id - abstract because this shared
         // assembly has no access to any app's own VSTO-generated Globals
         // class. See OfficeLanguage.cs for how the LCID maps to a UI
         // language, and PaneHostBase.cs.md for the exact property path.
         protected abstract int GetOfficeUiLanguageId();
+
+        // Extra text for the model's system prompt, asked for once when the page starts. Outlook adds the user's name and
+        // addresses and the mailbox's work week; the other apps add nothing.
+        protected virtual Task<string> GetPromptContextAsync() => Task.FromResult<string>(null);
+
+        // async void, so nothing may escape: an exception here would take down the Office process. The pane can close
+        // while Outlook waits on Exchange, so the post sits inside the try as well.
+        private async void SendPromptContext()
+        {
+            try
+            {
+                string text = null;
+                try { text = await GetPromptContextAsync(); }
+                catch (Exception ex) { DebugLog.WriteException("GetPromptContextAsync", ex); }
+                PostMessage(new { kind = "prompt-context", text = text ?? "" });
+            }
+            catch (Exception ex) { DebugLog.WriteException("SendPromptContext", ex); }
+        }
 
         private void OnOtherMessage(string kind, JsonElement root)
         {
@@ -200,6 +228,10 @@ namespace OfficeAi.Shared
                         kind = "history-loaded",
                         messages = records.ConvertAll(r => new { role = r.Role, text = r.Text }),
                     });
+                    // The page asks for history once when it starts, and anything posted before then was dropped, so
+                    // the selection is sent again even if it has not changed.
+                    _lastSelectionSignature = null;
+                    OnPageStarted();
                     break;
                 case "append-message":
                     string role = root.GetProperty("role").GetString();
@@ -261,6 +293,10 @@ namespace OfficeAi.Shared
                 // display language instead of its theme.
                 case "load-language":
                     PostMessage(new { kind = "office-language", language = OfficeLanguage.ResolveUiLanguage(GetOfficeUiLanguageId()) });
+                    break;
+                // Answered when the lookup finishes (Outlook asks Exchange); the page uses it from then on.
+                case "load-prompt-context":
+                    SendPromptContext();
                     break;
             }
         }

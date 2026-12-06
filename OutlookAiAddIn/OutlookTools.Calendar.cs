@@ -209,9 +209,13 @@ namespace OutlookAiAddIn
         // Ranks candidate meeting times by attendee availability, using
         // Recipient.FreeBusy (a per-30-min status string). Pure ranking lives
         // in OfficeAi.Shared.MeetingSlots; this is the COM half.
-        private static async Task<ToolResult> FindMeetingSlotsAsync(JsonElement input)
+        // defaultAttendees: what to look for when the call names none (an item window passes its meeting's own).
+        internal static async Task<ToolResult> FindMeetingSlotsAsync(JsonElement input, string defaultAttendees = null)
         {
-            string attendeesRaw = ReqStr(input, "attendees");
+            string attendeesRaw = Str(input, "attendees", null);
+            if (string.IsNullOrEmpty(attendeesRaw)) attendeesRaw = defaultAttendees;
+            if (string.IsNullOrEmpty(attendeesRaw))
+                return new ToolResult { Output = "attendees is required (it can be left out only in a meeting's own window, where it defaults to the meeting's attendees).", IsError = true, Summary = "find_meeting_slots" };
             int duration = Int(input, "duration_minutes", 0);
             if (duration <= 0)
                 return new ToolResult { Output = "duration_minutes is required and must be positive.", IsError = true, Summary = "find_meeting_slots" };
@@ -294,7 +298,7 @@ namespace OutlookAiAddIn
 
             var sb = new StringBuilder();
             if (unresolved.Count > 0) sb.AppendLine("Could not resolve: " + string.Join(", ", unresolved));
-            sb.AppendLine("Checked " + freeBusy.Count + " people, " + FormatHour(startHour) + "-" + FormatHour(endHour) + ", " + duration + " min slots:");
+            sb.AppendLine("Checked " + freeBusy.Count + " people, " + WorkWeekPrompt.Hour(startHour) + "-" + WorkWeekPrompt.Hour(endHour) + HoursSource(input, workWeek.HasValue) + ", " + duration + " min slots:");
             foreach (FreeSlot s in slots)
             {
                 sb.Append("- " + Iso(s.Start) + " to " + s.End.ToString("HH:mm", CultureInfo.InvariantCulture) +
@@ -304,6 +308,16 @@ namespace OutlookAiAddIn
             }
             sb.AppendLine("\nPass a slot's start/end to draft_event to send the invite.");
             return new ToolResult { Output = sb.ToString(), Summary = "find_meeting_slots" };
+        }
+
+        // Hours the model did not pass come from the mailbox, which usually keeps Outlook's untouched default: say so,
+        // so the model checks them with the user before offering these times as the user's.
+        private static string HoursSource(JsonElement input, bool fromMailbox)
+        {
+            if (input.TryGetProperty("start_hour", out _) && input.TryGetProperty("end_hour", out _)) return "";
+            return fromMailbox
+                ? " (hours from the mailbox's work hours, which are often not set by the user: confirm them with the user)"
+                : " (default hours: the mailbox's could not be read; confirm them with the user)";
         }
 
         // Default range for an arbitrary work-days set: walk forward from
@@ -336,16 +350,6 @@ namespace OutlookAiAddIn
                     days.Add(d);
             }
             return days;
-        }
-
-        // start_hour/end_hour can be fractional (a mailbox's real EWS working
-        // hours, e.g. 8.5 for 08:30) even though the tool's own arguments are
-        // whole-hour integers - "00" formatting a fractional double would
-        // silently round instead of showing the actual minutes.
-        private static string FormatHour(double hour)
-        {
-            TimeSpan t = TimeSpan.FromHours(hour);
-            return t.ToString(@"hh\:mm", CultureInfo.InvariantCulture);
         }
 
         // Used by RespondMeeting and the event reply/forward path: resolves event_id's
@@ -684,6 +688,23 @@ namespace OutlookAiAddIn
             return count;
         }
 
+        // Shared by draft_event (edit) and set_current_fields, which never send: an item with attendees is a meeting,
+        // and one whose attendees were all removed goes back to a plain appointment (same revert as EditEvent, minus
+        // its send-first ordering). Returns the attendee count.
+        private static int SyncMeetingStatus(Outlook.AppointmentItem appt)
+        {
+            int attendees = CountAttendeeRecipients(appt);
+            if (attendees == 0)
+            {
+                if (appt.MeetingStatus == Outlook.OlMeetingStatus.olMeeting) appt.MeetingStatus = Outlook.OlMeetingStatus.olNonMeeting;
+            }
+            else if (appt.MeetingStatus != Outlook.OlMeetingStatus.olMeeting)
+            {
+                appt.MeetingStatus = Outlook.OlMeetingStatus.olMeeting;
+            }
+            return attendees;
+        }
+
         // Shared by draft_event/send_event (edit)'s result text: describes
         // which of the seven optional fields were actually touched, so the
         // caller sees a precise summary instead of a generic "updated".
@@ -1016,19 +1037,7 @@ namespace OutlookAiAddIn
             {
                 int recipientsBefore = CountAttendeeRecipients(appt);
                 ReplaceAttendees(appt, requiredAttendees, optionalAttendees, unresolvedAttendees);
-                int recipientsAfter = CountAttendeeRecipients(appt);
-                // Same revert-to-non-meeting fix as EditEvent: if clearing
-                // attendees brought the real attendee count to zero, don't
-                // leave the item permanently marked as a meeting. No .Send()
-                // ordering concern here - draft tools never send.
-                if (recipientsAfter == 0)
-                {
-                    if (appt.MeetingStatus == Outlook.OlMeetingStatus.olMeeting) appt.MeetingStatus = Outlook.OlMeetingStatus.olNonMeeting;
-                }
-                else if (appt.MeetingStatus != Outlook.OlMeetingStatus.olMeeting)
-                {
-                    appt.MeetingStatus = Outlook.OlMeetingStatus.olMeeting;
-                }
+                int recipientsAfter = SyncMeetingStatus(appt);
                 // Same no-op guard as EditEvent: an already-empty attendee
                 // list touched with e.g. required_attendees="" changes nothing.
                 attendeesChanged = !(recipientsBefore == 0 && recipientsAfter == 0);
