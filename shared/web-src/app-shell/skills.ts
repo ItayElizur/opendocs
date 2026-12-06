@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@officeai/agent-core'
+import { findSkillMentions } from '../../chat-ui/tool-palette'
 
 // Skills (Agent Skills format, read by OfficeAi.Shared/SkillCatalog.cs). Every piece of skill text the model sees is
 // built here, so load_skill and a typed "/name" produce the same block, and "is it already loaded" is one check.
@@ -82,10 +83,24 @@ export function invocationText(skill: Skill, args: string, history: readonly Age
   return block.includes(ARGS_TOKEN) ? block.split(ARGS_TOKEN).join(args) : block + argsLine
 }
 
-/** The model-facing text for a user message: a skill invocation expanded, anything else unchanged. */
+/**
+ * The model-facing text for a user message. A leading "/name args" is expanded as before. Any other "/name" in the
+ * text puts that skill's full text (without arguments) before the message, unless it is already loaded; the message
+ * itself stays as typed.
+ */
 export function toModelText(text: string, skills: readonly Skill[], history: readonly AgentMessage[]): string {
   const call = parseInvocation(text, skills)
-  return call ? invocationText(call.skill, call.args, history) : text
+  const leadAt = text.length - text.trimStart().length
+  const seen = new Set<string>(call ? [call.skill.name] : [])
+  const blocks: string[] = []
+  for (const m of findSkillMentions(text, skills.filter((s) => s.userInvocable).map((s) => s.name))) {
+    const skill = skills.find((s) => s.name === m.name)!
+    if (seen.has(m.name) || (call && m.start === leadAt) || isLoaded(skill, history)) continue
+    seen.add(m.name)
+    blocks.push(skillBlock(skill).split(ARGS_TOKEN).join(''))
+  }
+  const body = call ? invocationText(call.skill, call.args, history) : text
+  return blocks.length ? blocks.join('\n\n') + '\n\n' + body : body
 }
 
 /** load_skill's result for the model. */

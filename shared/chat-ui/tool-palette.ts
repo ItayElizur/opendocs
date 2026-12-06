@@ -45,10 +45,25 @@ export function paletteState(text: string): PaletteState {
   return { kind: 'signature', name, argsText: text.slice(open + 1) }
 }
 
-/** The "/" skill list is for a message that is only "/" and part of a skill name; null otherwise. */
-export function skillMenuQuery(text: string): string | null {
-  const m = /^\/(\S*)$/.exec(text)
-  return m ? m[1]! : null
+/** The "/word" under the caret, when it starts the message or follows whitespace: the text from "/" to the caret is the query. */
+export interface SkillToken { query: string; start: number; end: number }
+export function skillTokenAt(text: string, caret: number): SkillToken | null {
+  let start = caret
+  while (start > 0 && !/\s/.test(text[start - 1]!)) start--
+  if (text[start] !== '/') return null
+  let end = caret
+  while (end < text.length && !/\s/.test(text[end]!)) end++
+  const query = text.slice(start + 1, caret)
+  return /^[a-z0-9-]*$/i.test(query) ? { query, start, end } : null
+}
+
+/** Every "/name" of a known skill, at the start or after whitespace; start is the index of the "/". */
+export function findSkillMentions(text: string, names: readonly string[]): Array<{ name: string; start: number; end: number }> {
+  const found: Array<{ name: string; start: number; end: number }> = []
+  for (const m of text.matchAll(/(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=$|[\s.,;:!?)])/g)) {
+    if (names.includes(m[2]!)) found.push({ name: m[2]!, start: m.index! + m[1]!.length, end: m.index! + m[1]!.length + 1 + m[2]!.length })
+  }
+  return found
 }
 
 export function filterSkills(skills: readonly PaletteSkill[], query: string): PaletteSkill[] {

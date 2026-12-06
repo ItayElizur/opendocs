@@ -93,6 +93,26 @@ describe('skills', () => {
   })
 })
 
+describe('mentions anywhere in the text', () => {
+  const a = skill('alpha', { body: 'Alpha steps. $ARGUMENTS' })
+  const b = skill('beta', { body: 'Beta steps.' })
+  it('puts the full text of a mentioned skill before the message, once', () => {
+    const out = toModelText('tidy up, then /beta and /beta again', [a, b], [])
+    expect(out.startsWith(skillBlock(b))).toBe(true)
+    expect(out.endsWith('\n\ntidy up, then /beta and /beta again')).toBe(true)
+    expect(out.split('Beta steps.').length).toBe(2)
+  })
+  it('skips a skill that is already loaded, and leaves unknown names alone', () => {
+    const history: AgentMessage[] = [{ role: 'user', text: skillBlock(b) }]
+    expect(toModelText('use /beta and /nosuch', [a, b], history)).toBe('use /beta and /nosuch')
+  })
+  it('a leading call keeps its arguments, and a second mention is added in front', () => {
+    const out = toModelText('/alpha fix it with /beta', [a, b], [])
+    expect(out.startsWith(skillBlock(b))).toBe(true)
+    expect(out).toContain('Alpha steps. fix it with /beta')
+  })
+})
+
 describe('filterSkills', () => {
   it('puts an exact name before longer names that share its prefix', async () => {
     const { filterSkills } = await import('./tool-palette')

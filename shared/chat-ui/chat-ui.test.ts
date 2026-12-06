@@ -1847,8 +1847,32 @@ describe('"/" skill list', () => {
     type('/nosuch x')
     expect(mirror.hidden).toBe(true)
     expect(textarea.classList.contains('has-skill')).toBe(false)
-    type('see /brand')
+    type('see /brand now, and /weekly-report.')
+    expect([...mirror.querySelectorAll('.skill-tok')].map((e) => e.textContent)).toEqual(['/brand', '/weekly-report'])
+    type('a/brand and http://x/brand')
     expect(mirror.hidden).toBe(true)
+  })
+
+  it('completes a /word in the middle of a sentence and keeps the rest', () => {
+    const { type, press, textarea, palette } = skillSetup()
+    textarea.value = 'please run /we on this'
+    textarea.setSelectionRange('please run /we'.length, 'please run /we'.length)
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(palette.hidden).toBe(false)
+    press('Tab')
+    expect(textarea.value).toBe('please run /weekly-report on this')
+    expect(textarea.selectionStart).toBe('please run /weekly-report '.length)
+    // mid-text, a "/" that matches no skill is just text
+    type('see /usr')
+    expect(palette.hidden).toBe(true)
+  })
+
+  it('shows /name and !tool coloured in the sent message', () => {
+    const { root, handle } = skillSetup()
+    handle.addUserMessage('do /brand then more')
+    const bubble = root.querySelector('.ai-msg-user')!
+    expect(bubble.textContent).toBe('do /brand then more')
+    expect(bubble.querySelector('.skill-tok')!.textContent).toBe('/brand')
   })
 
   it('the skill list has its own palette kind, apart from the tool list', () => {
