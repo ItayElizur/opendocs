@@ -67,18 +67,36 @@ namespace OfficeAi.Shared
             { "placement", Enum(Placements) },
         };
 
+        // add_chart takes the data and a few basics; everything about how it looks is edit_chart's.
+        private static readonly Dictionary<string, Spec> AddProps = new Dictionary<string, Spec>
+        {
+            { "kind", Str() }, { "sheet", Str() },
+            { "dataRange", Str() }, { "categoryRange", Str() }, { "chartType", Str() }, { "title", Str() }, { "name", Str() },
+        };
+
         /// <summary>Every property edit_chart accepts, for the tool schema's test.</summary>
         public static IEnumerable<string> PropertyNames => Props.Keys;
 
+        /// <summary>Every property add_chart accepts, for the tool schema's test.</summary>
+        public static IEnumerable<string> AddPropertyNames => AddProps.Keys;
+
         /// <summary>Throws ArgumentException naming the first problem: an unknown property, a value of the wrong type, or a value
         /// outside its list.</summary>
-        public static void Validate(JsonElement op)
+        public static void Validate(JsonElement op) => Validate(op, "edit_chart", Props);
+
+        /// <summary>The same check for add_chart. It used to skip what it did not read, so "legend" on a new chart came back as success
+        /// with no legend; now it fails and says to use edit_chart for the look.</summary>
+        public static void ValidateAdd(JsonElement op) => Validate(op, "add_chart", AddProps);
+
+        private static void Validate(JsonElement op, string tool, Dictionary<string, Spec> props)
         {
-            if (op.ValueKind != JsonValueKind.Object) throw new ArgumentException("edit_chart: the operation must be an object.");
+            if (op.ValueKind != JsonValueKind.Object) throw new ArgumentException(tool + ": the operation must be an object.");
             foreach (JsonProperty p in op.EnumerateObject())
             {
-                if (!Props.TryGetValue(p.Name, out Spec spec))
-                    throw new ArgumentException("edit_chart: unknown property \"" + p.Name + "\". Valid: " + string.Join(", ", Props.Keys.Where(k => k != "kind")) + ".");
+                if (!props.TryGetValue(p.Name, out Spec spec))
+                    throw new ArgumentException(tool + ": unknown property \"" + p.Name + "\". Valid: " + string.Join(", ", props.Keys.Where(k => k != "kind")) + "." +
+                                                (tool == "add_chart" && Props.ContainsKey(p.Name) ? " \"" + p.Name + "\" is set with edit_chart, using the name this call returns." : ""));
+                if (tool == "add_chart") { Check(tool, p.Name, spec, p.Value); continue; }
                 if (p.Name == "legend" && p.Value.ValueKind == JsonValueKind.Object)
                     throw new ArgumentException("edit_chart: \"legend\" is a position (none, right, top, left, bottom). A legend title is not supported: Excel's legend has no title. " +
                                                 "Use \"title\" for the chart's title.");
@@ -87,7 +105,7 @@ namespace OfficeAi.Shared
                     CheckSeriesColors(p.Value);
                     continue;
                 }
-                Check(p.Name, spec, p.Value);
+                Check(tool, p.Name, spec, p.Value);
             }
         }
 
@@ -115,50 +133,50 @@ namespace OfficeAi.Shared
             }
         }
 
-        private static void Check(string path, Spec spec, JsonElement v)
+        private static void Check(string tool, string path, Spec spec, JsonElement v)
         {
             switch (spec.Kind)
             {
                 case "string":
-                    if (v.ValueKind != JsonValueKind.String) throw Wrong(path, "a string", v);
+                    if (v.ValueKind != JsonValueKind.String) throw Wrong(tool, path, "a string", v);
                     break;
                 case "number":
-                    if (v.ValueKind != JsonValueKind.Number) throw Wrong(path, "a number", v);
+                    if (v.ValueKind != JsonValueKind.Number) throw Wrong(tool, path, "a number", v);
                     break;
                 case "palette":
                     if (v.ValueKind == JsonValueKind.Number) break; // the older numbers, 1-26
                     if (v.ValueKind != JsonValueKind.String || !ChartPalettes.ByName.ContainsKey(v.GetString()))
-                        throw Wrong(path, "a palette name (" + string.Join(", ", ChartPalettes.ByName.Keys) + ") or a number", v);
+                        throw Wrong(tool, path, "a palette name (" + string.Join(", ", ChartPalettes.ByName.Keys) + ") or a number", v);
                     break;
                 case "bool":
-                    if (v.ValueKind != JsonValueKind.True && v.ValueKind != JsonValueKind.False) throw Wrong(path, "true or false", v);
+                    if (v.ValueKind != JsonValueKind.True && v.ValueKind != JsonValueKind.False) throw Wrong(tool, path, "true or false", v);
                     break;
                 case "enum":
                     if (v.ValueKind != JsonValueKind.String || Array.IndexOf(spec.Values, v.GetString()) < 0)
-                        throw Wrong(path, "one of " + string.Join(", ", spec.Values), v);
+                        throw Wrong(tool, path, "one of " + string.Join(", ", spec.Values), v);
                     break;
                 case "array":
-                    if (v.ValueKind != JsonValueKind.Array) throw Wrong(path, "a list", v);
+                    if (v.ValueKind != JsonValueKind.Array) throw Wrong(tool, path, "a list", v);
                     int i = 0;
-                    foreach (JsonElement item in v.EnumerateArray()) Check(path + "[" + i++ + "]", spec.Item, item);
+                    foreach (JsonElement item in v.EnumerateArray()) Check(tool, path + "[" + i++ + "]", spec.Item, item);
                     break;
                 case "object":
-                    if (v.ValueKind != JsonValueKind.Object) throw Wrong(path, "an object", v);
+                    if (v.ValueKind != JsonValueKind.Object) throw Wrong(tool, path, "an object", v);
                     foreach (JsonProperty p in v.EnumerateObject())
                     {
                         if (!spec.Props.TryGetValue(p.Name, out Spec inner))
-                            throw new ArgumentException("edit_chart: \"" + path + "\" has no \"" + p.Name + "\". Valid: " + string.Join(", ", spec.Props.Keys) + ".");
-                        Check(path + "." + p.Name, inner, p.Value);
+                            throw new ArgumentException(tool + ": \"" + path + "\" has no \"" + p.Name + "\". Valid: " + string.Join(", ", spec.Props.Keys) + ".");
+                        Check(tool, path + "." + p.Name, inner, p.Value);
                     }
                     break;
             }
         }
 
-        private static ArgumentException Wrong(string path, string expected, JsonElement got)
+        private static ArgumentException Wrong(string tool, string path, string expected, JsonElement got)
         {
             string text = got.GetRawText();
             if (text.Length > 40) text = text.Substring(0, 40) + "...";
-            return new ArgumentException("edit_chart: \"" + path + "\" must be " + expected + " (got " + text + ").");
+            return new ArgumentException(tool + ": \"" + path + "\" must be " + expected + " (got " + text + ").");
         }
     }
 }

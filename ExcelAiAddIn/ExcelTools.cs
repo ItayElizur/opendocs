@@ -82,9 +82,24 @@ namespace ExcelAiAddIn
             Excel.Application app = Globals.ThisAddIn.Application;
             if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("sheet", out var s) && s.ValueKind == JsonValueKind.String)
             {
-                return (Excel.Worksheet)app.ActiveWorkbook.Sheets[s.GetString()];
+                return AsWorksheet(app.ActiveWorkbook.Sheets[s.GetString()], s.GetString());
             }
-            return (Excel.Worksheet)app.ActiveSheet;
+            return ActiveWorksheet();
+        }
+
+        // A chart sheet (a chart on its own sheet, no cells) is also a "sheet": casting it to a worksheet failed with a bare COM
+        // error in every tool that works on cells.
+        private static Excel.Worksheet AsWorksheet(object sheet, string name)
+        {
+            if (sheet is Excel.Worksheet worksheet) return worksheet;
+            throw new ArgumentException("\"" + name + "\" is a chart sheet, which has no cells. Use a worksheet.");
+        }
+
+        private static Excel.Worksheet ActiveWorksheet()
+        {
+            object active = Globals.ThisAddIn.Application.ActiveSheet;
+            if (active is Excel.Worksheet worksheet) return worksheet;
+            throw new ArgumentException("The active sheet is a chart sheet, which has no cells. Pass \"sheet\" with a worksheet's name, or ask the user to click a worksheet.");
         }
 
     }

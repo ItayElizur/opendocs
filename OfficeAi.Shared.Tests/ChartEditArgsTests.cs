@@ -106,5 +106,50 @@ namespace OfficeAi.Shared.Tests
             Assert.Contains("colorful1", m);
             Assert.Contains("accent6", m);
         }
+
+        private static string BadAdd(string json) => Assert.Throws<ArgumentException>(() => ChartEditArgs.ValidateAdd(JsonDocument.Parse(json).RootElement)).Message;
+
+        [Fact]
+        public void AddChart_TakesTheDataAndTheBasics()
+        {
+            ChartEditArgs.ValidateAdd(JsonDocument.Parse("{\"kind\":\"add_chart\",\"sheet\":\"S\",\"dataRange\":\"A1:B6\",\"categoryRange\":\"A2:A6\",\"chartType\":\"pie\",\"title\":\"T\",\"name\":\"C1\"}").RootElement);
+        }
+
+        [Fact]
+        public void AddChart_AnEditChartPropertyIsRefused_AndPointsToEditChart()
+        {
+            string m = BadAdd("{\"dataRange\":\"A1:B6\",\"legend\":\"bottom\"}");
+            Assert.Contains("add_chart: unknown property \"legend\"", m);
+            Assert.Contains("edit_chart", m);
+        }
+
+        [Fact]
+        public void AddChart_AMistypedValue_NamesAddChart() =>
+            Assert.Contains("add_chart: \"title\" must be a string", BadAdd("{\"dataRange\":\"A1:B6\",\"title\":5}"));
+
+        [Fact]
+        public void AddChart_AnUnknownPropertyThatEditChartAlsoLacks_DoesNotPointToEditChart()
+        {
+            string m = BadAdd("{\"dataRange\":\"A1:B6\",\"colour\":\"red\"}");
+            Assert.DoesNotContain("is set with edit_chart", m);
+        }
+
+        // The same two-lists drift guard as for edit_chart, for add_chart's few properties.
+        [Fact]
+        public void AddChartProperties_AreTheSameInTheToolSchemaAndTheArgumentCheck()
+        {
+            string tools = System.IO.File.ReadAllText(System.IO.Path.Combine(TierListsAgreeTests.Repo(), "ExcelAiAddIn", "web-src", "tools.ts"));
+            int at = tools.IndexOf("kind: 'add_chart'", StringComparison.Ordinal);
+            int props = tools.IndexOf("props: {", at, StringComparison.Ordinal);
+            int end = tools.IndexOf("required: ['dataRange']", props, StringComparison.Ordinal);
+            Assert.True(at >= 0 && props > at && end > props, "add_chart props block not found");
+            var inSchema = new System.Collections.Generic.HashSet<string>(
+                System.Text.RegularExpressions.Regex.Matches(tools.Substring(props, end - props), @"^      (\w+):", System.Text.RegularExpressions.RegexOptions.Multiline)
+                    .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value));
+            inSchema.UnionWith(new[] { "kind", "sheet" });
+            var inCheck = new System.Collections.Generic.HashSet<string>(ChartEditArgs.AddPropertyNames);
+            Assert.Empty(inSchema.Except(inCheck));
+            Assert.Empty(inCheck.Except(inSchema));
+        }
     }
 }

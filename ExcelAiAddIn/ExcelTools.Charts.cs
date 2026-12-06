@@ -23,6 +23,7 @@ namespace ExcelAiAddIn
 
         private static string AddChart(JsonElement op)
         {
+            ChartEditArgs.ValidateAdd(op); // before the chart is created: what add_chart does not take fails instead of being skipped
             Excel.Worksheet sheet = Sheet(op);
             string dataRange = op.GetProperty("dataRange").GetString();
             dynamic chartObjects = sheet.ChartObjects();
