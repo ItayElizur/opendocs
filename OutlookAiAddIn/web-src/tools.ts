@@ -146,7 +146,7 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'get_member_groups',
     description:
-      "Lists the Exchange distribution groups a person (or another group) is a direct member of. Pass an exact name or email address; if it does not resolve to one address-book entry the call says so, then use search_contacts to find the address. Runs inside Outlook, so it can be slow for someone in very many groups: at most 'limit' are listed, and the result gives the real total.",
+      "Lists the Exchange distribution groups a person (or another group) is a direct member of. Pass an exact name or email address; if it does not resolve to one address-book entry the call says so, then use search_contacts to find the address. Lists group names only; pass a name to get_group_members to see who is in that group, or to search_contacts for its address. Runs inside Outlook, so it can be slow for someone in very many groups: at most 'limit' are listed, and the result gives the real total.",
     inputSchema: {
       type: 'object',
       properties: {

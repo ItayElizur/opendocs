@@ -40,11 +40,9 @@ namespace OutlookAiAddIn
             for (int i = 1; i <= total && read.Count < limit; i++)
             {
                 Outlook.AddressEntry g = groups[i];
-                // SmtpOf only special-cases users; for a group it can fall back to the X500 path, which no tool can use.
-                string smtp = null;
-                try { smtp = g.GetExchangeDistributionList()?.PrimarySmtpAddress; }
-                catch (System.Exception ex) { DebugLog.WriteException("get_member_groups group SMTP", ex); }
-                read.Add(new ContactMatch { DisplayName = g.Name, Email = string.IsNullOrEmpty(smtp) ? SmtpOf(g) : smtp, IsGroup = true });
+                // Name only: a group's own address would cost another address-book call per group, and for a group the
+                // Address is an X500 path no tool can use. get_group_members takes the name.
+                read.Add(new ContactMatch { DisplayName = g.Name, IsGroup = true });
             }
 
             string label = string.IsNullOrEmpty(ae.Name) ? who : ae.Name;
