@@ -13,3 +13,4 @@ Issue #116: in Excel, after the user clicks in the pane's chat box and then clic
   `EXCEL6` after the retry, Excel keeps focus in the editor and this cannot be fixed from the add-in short of ending the edit.
 - Excel only: the other apps were not seen to need it.
 - Not known: the hook has only been compiled, not run, when this was written; see the PR for the live result.
+- Live result of the `pane-click` check: with a cell in the in-cell editor, a click in the pane produced no `pane-click` at all, so the click does not reach the page. One guess is that Excel disables the pane's host window during cell editing. `WatchEditMode` (200 ms timer, per pane host) logs each change of the focus window class and of the enabled state of the pane's window chain (`edit-watch:` lines in `OpenDocsDebug.log`), and when the cell editor has focus and a parent of the pane is disabled it enables it. Not yet run live.

@@ -29,10 +29,22 @@ namespace ExcelAiAddIn
         [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr hwnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
         [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hwnd, bool enable);
+        [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
+
+        private Timer _editWatch;
+        private string _editWatchLast = "";
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            if (_editWatch == null)
+            {
+                _editWatch = new Timer { Interval = 200 };
+                _editWatch.Tick += (s, ev) => WatchEditMode();
+                _editWatch.Start();
+            }
             if (_mouseHook != IntPtr.Zero) return;
             _mouseProc = OnMouse;
             _mouseHook = SetWindowsHookEx(WH_MOUSE, _mouseProc, IntPtr.Zero, GetCurrentThreadId());
@@ -51,8 +63,41 @@ namespace ExcelAiAddIn
             base.Dispose(disposing);
         }
 
+        // #116: while a cell is in the in-cell editor, clicks in the pane do nothing. This logs when the focus window or the
+        // enabled state of the pane's windows changes, and when the cell editor has focus and the pane's host window has been
+        // disabled it enables it again, so the pane can take a click. Whether that works is what the log is for.
+        private void WatchEditMode()
+        {
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                string cls = FocusClass(out bool inPane);
+                var chain = new StringBuilder();
+                bool anyDisabled = false;
+                for (IntPtr w = Handle; w != IntPtr.Zero; w = GetParent(w))
+                {
+                    bool on = IsWindowEnabled(w);
+                    if (!on) anyDisabled = true;
+                    chain.Append(on ? '1' : '0');
+                }
+                string state = cls + " inPane=" + inPane + " enabled(self..root)=" + chain;
+                if (state != _editWatchLast)
+                {
+                    _editWatchLast = state;
+                    DebugLog.Write("edit-watch: " + state);
+                }
+                if (cls == "EXCEL6" && anyDisabled)
+                {
+                    for (IntPtr w = Handle; w != IntPtr.Zero; w = GetParent(w))
+                        if (!IsWindowEnabled(w) && GetParent(w) != IntPtr.Zero) { EnableWindow(w, true); DebugLog.Write("edit-watch: enabled a disabled parent window of the pane"); }
+                }
+            }
+            catch (Exception ex) { DebugLog.WriteException("edit-watch", ex); }
+        }
+
         private void Unhook()
         {
+            if (_editWatch != null) { _editWatch.Stop(); _editWatch.Dispose(); _editWatch = null; }
             if (_mouseHook == IntPtr.Zero) return;
             UnhookWindowsHookEx(_mouseHook);
             _mouseHook = IntPtr.Zero;
