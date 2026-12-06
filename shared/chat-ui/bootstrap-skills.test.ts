@@ -24,6 +24,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
   requestOfficeTheme: () => {},
+  requestPromptContext: () => {},
   saveDocSettings: () => {},
 }))
 
