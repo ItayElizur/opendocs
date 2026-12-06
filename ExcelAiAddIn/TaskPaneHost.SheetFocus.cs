@@ -171,6 +171,7 @@ namespace ExcelAiAddIn
         private void Unhook()
         {
             if (_editWatch != null) { _editWatch.Stop(); _editWatch.Dispose(); _editWatch = null; }
+            if (_objectCheck != null) { _objectCheck.Stop(); _objectCheck.Dispose(); _objectCheck = null; }
             if (_mouseHook == IntPtr.Zero) return;
             UnhookWindowsHookEx(_mouseHook);
             _mouseHook = IntPtr.Zero;
@@ -194,14 +195,21 @@ namespace ExcelAiAddIn
         {
             try
             {
-                if (code >= 0 && ((int)wParam == WM_LBUTTONDOWN || (int)wParam == WM_LBUTTONUP) && IsHandleCreated)
+                if (code >= 0 && (int)wParam == WM_LBUTTONUP && IsHandleCreated)
+                {
+                    // A chart or shape is selected by a click on the grid, and Excel raises no event for it (#126). Only the
+                    // release is used and the check runs a moment later: Excel tracks the mouse between press and release, and a
+                    // COM call made then can interrupt a click or drag.
+                    IntPtr up = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
+                    var upName = new StringBuilder(64);
+                    GetClassName(up, upName, upName.Capacity);
+                    if (upName.ToString() == "EXCEL7") BeginInvoke(new Action(ScheduleObjectCheck));
+                }
+                else if (code >= 0 && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
                 {
                     IntPtr target = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
                     var name = new StringBuilder(64);
                     GetClassName(target, name, name.Capacity);
-                    // A chart or shape is selected by a click on the grid, and Excel raises no event for it (#126).
-                    if (name.ToString() == "EXCEL7") BeginInvoke(new Action(CheckObjectSelection));
-                    if ((int)wParam != WM_LBUTTONDOWN) return CallNextHookEx(_mouseHook, code, wParam, lParam);
                     var gui = new GuiInfo { Size = Marshal.SizeOf(typeof(GuiInfo)) };
                     bool paneHasFocus = GetGUIThreadInfo(GetCurrentThreadId(), ref gui) && gui.Focus != IntPtr.Zero && IsChild(Handle, gui.Focus);
                     if (FocusReturn.ClickShouldMoveFocusToSheet(name.ToString(), paneHasFocus))

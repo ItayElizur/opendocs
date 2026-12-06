@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows.Forms;
 using OfficeAi.Shared;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -13,12 +14,28 @@ namespace ExcelAiAddIn
     {
         private bool _objectSelected;   // the last scope sent was an object, so a click back on cells must send the range again
 
+        private Timer _objectCheck;
+
+        // One check 150 ms after the last click on the grid; a click inside that time restarts the wait.
+        internal void ScheduleObjectCheck()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            if (_objectCheck == null)
+            {
+                _objectCheck = new Timer { Interval = 150 };
+                _objectCheck.Tick += (s, e) => { _objectCheck.Stop(); CheckObjectSelection(); };
+            }
+            _objectCheck.Stop();
+            _objectCheck.Start();
+        }
+
         internal void CheckObjectSelection()
         {
             try
             {
-                if (IsDisposed || !IsHandleCreated) return;
+                if (IsDisposed || !IsHandleCreated || _cellBeingEdited) return;
                 Excel.Application app = Globals.ThisAddIn.Application;
+                if (!app.Ready) return; // Excel is busy (a menu, a drag, a dialog); the next click checks again
                 if (app.ActiveWorkbook == null || app.ActiveWorkbook.FullName != _workbook.FullName) return; // another workbook's pane
                 object selection = app.Selection;
                 if (selection == null) return;
