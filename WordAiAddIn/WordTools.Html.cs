@@ -58,7 +58,7 @@ namespace WordAiAddIn
                 Word.Font f = r.Font, sf = style.Font;
                 // Hebrew text reads its font properties from the complex-script set: Font.Name says "Arial" for a Hebrew
                 // paragraph in a style whose font is Aptos, though nothing was applied. Compare the Bi set for it.
-                bool script = Bidi.FirstStrongIsRtl(r.Text) == true;
+                bool script = Bidi.ReadsComplexScript(r.Text);
                 string name = script ? f.NameBi : f.Name;
                 if (string.IsNullOrEmpty(name)) mixed = true; else if (name != (script ? sf.NameBi : sf.Name)) direct.Add(name);
                 float size = script ? f.SizeBi : f.Size;

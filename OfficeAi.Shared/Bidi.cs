@@ -49,6 +49,38 @@ namespace OfficeAi.Shared
             return false;
         }
 
+        /// <summary>The direction of a paragraph: its own when it has letters, otherwise the previous paragraph's (a line of
+        /// numbers or dashes after a Hebrew paragraph stays right to left). `previous` is Neutral for the first paragraph of
+        /// a write, which then keeps whatever the document gives it. One rule for Word, PowerPoint and Outlook.</summary>
+        public static TextDirection Resolve(string text, TextDirection previous)
+        {
+            TextDirection own = DetectDirection(text);
+            return own == TextDirection.Neutral ? previous : own;
+        }
+
+        /// <summary>Whether text is read and described with the complex-script font set (Word's ...Bi properties,
+        /// PowerPoint's complex-script font): the same test as the paragraph direction, so a paragraph the tools treat as
+        /// right to left is also described by the font Hebrew is drawn with.</summary>
+        public static bool ReadsComplexScript(string text) => DetectDirection(text) == TextDirection.Rtl;
+
+        /// <summary>The Office language ID of the first right-to-left letter in the text (Hebrew 1037, Arabic 1025, Syriac
+        /// 1114, Divehi/Thaana 1125); 0 when there is none or the script has no ID here. PowerPoint marks the spaces and
+        /// punctuation of a right-to-left paragraph with it, so the spell checker uses the right language.</summary>
+        public static int RtlLanguageId(string text)
+        {
+            if (text == null) return 0;
+            foreach (char c in text)
+            {
+                if (!IsRtlChar(c)) continue;
+                if ((c >= '֐' && c <= '׿') || (c >= 'יִ' && c <= 'ﭏ')) return 1037;
+                if ((c >= '܀' && c <= 'ݏ') || (c >= 'ࡠ' && c <= '࡯')) return 1114;
+                if (c >= 'ހ' && c <= '޿') return 1125;
+                if ((c >= '؀' && c <= 'ۿ') || (c >= 'ݐ' && c <= 'ݿ') || (c >= 'ࢠ' && c <= 'ࣿ') || (c >= 'ﭐ' && c <= '﷿') || (c >= 'ﹰ' && c <= '﻿')) return 1025;
+                return 0;
+            }
+            return 0;
+        }
+
         // The ranges of a right-to-left paragraph to mark right-to-left when text is written with a COM call (Word:
         // Selection.RtlRun, PowerPoint: Hebrew language ID): everything RtlRunFlags makes a right-to-left run, which is the
         // run typing in Hebrew would have made. A COM write leaves the spaces and punctuation next to Hebrew in the

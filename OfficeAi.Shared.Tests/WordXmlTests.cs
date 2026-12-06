@@ -73,6 +73,25 @@ namespace OfficeAi.Shared.Tests
         // ---- paragraphs and runs ----
 
         [Fact]
+        public void ParagraphWithoutLetters_FollowsThePreviousParagraph()
+        {
+            var ps = Body(FromHtml("<p>12%</p><p>שלום</p><p>12%</p><p>hello</p><p>34%</p>")).Elements(W + "p").ToList();
+            bool Bidi(int i) => ps[i].Element(W + "pPr")?.Element(W + "bidi") != null;
+            Assert.False(Bidi(0));   // first of the write: the document's default
+            Assert.True(Bidi(1));
+            Assert.True(Bidi(2));    // after Hebrew
+            Assert.False(Bidi(3));
+            Assert.False(Bidi(4));   // after English
+        }
+
+        [Fact]
+        public void NumberOnlyTableCell_FollowsItsTable()
+        {
+            XElement tbl = Body(FromHtml("<table><tr><td>שלום</td><td>12</td></tr></table>")).Element(W + "tbl");
+            Assert.All(tbl.Descendants(W + "p"), p => Assert.NotNull(p.Element(W + "pPr")?.Element(W + "bidi")));
+        }
+
+        [Fact]
         public void HebrewParagraph_IsBidi_AndOnlyLatinSpansAreLeftToRight()
         {
             XElement p = Body(FromHtml("<p>iPhone הוא טלפון (Q3 12%)</p>")).Elements(W + "p").Single();

@@ -15,12 +15,15 @@ namespace WordAiAddIn
             // A collapsed range (a deleted block, an empty line) has no text of its own; Paragraphs would return the
             // neighbouring paragraph and flip it.
             if (range.Start == range.End) return;
+            // A paragraph with no letters follows the one before it (Bidi.Resolve); the first keeps what the document gave it.
+            TextDirection previous = TextDirection.Neutral;
             foreach (Word.Paragraph paragraph in range.Paragraphs)
             {
                 // The text is already written, so a refused direction must not turn a successful edit into an error.
                 try
                 {
-                    switch (Bidi.DetectDirection(paragraph.Range.Text))
+                    previous = Bidi.Resolve(paragraph.Range.Text, previous);
+                    switch (previous)
                     {
                         case TextDirection.Rtl:
                             paragraph.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
@@ -61,25 +64,6 @@ namespace WordAiAddIn
                 }
             }
             finally { doc.Range(selStart, selEnd).Select(); }
-        }
-
-        // SmartArt node text is TextFrame2, which ApplyAutoDirection (Word.Range) cannot take. Sets only the paragraph
-        // direction, not alignment: the layout owns alignment. Left-to-right text only resets a node that is currently
-        // right-to-left.
-        private static void SetNodeText(dynamic node, string text)
-        {
-            node.TextFrame2.TextRange.Text = text;
-            dynamic paragraph = node.TextFrame2.TextRange.ParagraphFormat;
-            switch (Bidi.DetectDirection(text))
-            {
-                case TextDirection.Rtl:
-                    paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft;
-                    break;
-                case TextDirection.Ltr:
-                    if ((int)paragraph.TextDirection == (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionRightToLeft)
-                        paragraph.TextDirection = (int)Microsoft.Office.Core.MsoTextDirection.msoTextDirectionLeftToRight;
-                    break;
-            }
         }
     }
 }

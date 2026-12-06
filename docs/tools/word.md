@@ -7,7 +7,7 @@ architecture.
 **Text direction.** A COM text write does not flip a paragraph's reading order, so every tool that writes text sets it per
 paragraph from the written text: a paragraph whose first letter is Hebrew/Arabic becomes right-to-left, and so does one
 that starts with a Latin letter but has at least as many Hebrew letters as Latin ones ("iPhone הוא…"); other text with
-letters becomes left-to-right, and text with no letters changes nothing (`Bidi.DetectDirection`, unit tested). Word mirrors
+letters becomes left-to-right, and a paragraph with no letters ("12%") follows the paragraph before it in the same write, or keeps what the document gives it when it is the first (`Bidi.DetectDirection`, `Bidi.Resolve`, unit tested; the same rule in PowerPoint, SmartArt and Outlook drafts). Word mirrors
 a left/right alignment with the reading order and keeps a centered or justified one, so alignment is never written.
 `insert_content` and `replace_blocks` write Word XML, where the paragraph is `<w:bidi/>` and the characters that are
 right-to-left runs come from `Bidi.RtlRunFlags` (see the `insert_content` row). `edit_textbox` writes its text the same way (one paragraph per line, as XML), so a text box gets the same direction and

@@ -50,6 +50,7 @@ namespace OfficeAi.Shared
             public readonly StringBuilder Nums = new StringBuilder();
             public int Lists;
             public int ParagraphsOutsideTables;
+            public TextDirection LastDirection;   // the previous paragraph's, for a paragraph with no letters (Bidi.Resolve)
             public bool UsesNumbering => Lists > 0;
         }
 
@@ -106,21 +107,23 @@ namespace OfficeAi.Shared
 
         private static void Paragraph(Context c, IEnumerable<XNode> nodes, string style, int ilvl, int numId, bool bold)
         {
-            c.Body.Append(ParagraphXml(nodes, style, ilvl, numId, bold));
+            c.Body.Append(ParagraphXml(nodes, style, ilvl, numId, bold, ref c.LastDirection));
             c.ParagraphsOutsideTables++;
         }
 
-        private static string ParagraphXml(IEnumerable<XNode> nodes, string style, int ilvl, int numId, bool bold)
+        private static string ParagraphXml(IEnumerable<XNode> nodes, string style, int ilvl, int numId, bool bold, ref TextDirection previous)
         {
             var segments = new List<Segment>();
             Flatten(nodes, bold, false, false, segments);
             var plain = new StringBuilder();
             foreach (Segment s in segments) plain.Append(s.LineBreak ? "\n" : s.Text);
             string text = plain.ToString();
-            // Only right-to-left is written. Left to right (and text without letters) takes the document's own default; Word
-            // drops an explicit <w:bidi w:val="0"/> on insert, so the Word tool fixes English paragraphs by hand in a document
-            // whose default is right to left (WordTools.Insert.cs).
-            bool rtl = Bidi.DetectDirection(text) == TextDirection.Rtl;
+            // Only right-to-left is written. Left to right takes the document's own default; Word drops an explicit
+            // <w:bidi w:val="0"/> on insert, so the Word tool fixes English paragraphs by hand in a document whose default is
+            // right to left (WordTools.Insert.cs). A paragraph with no letters follows the one before it (Bidi.Resolve); the
+            // first one of a write keeps the document's default.
+            previous = Bidi.Resolve(text, previous);
+            bool rtl = previous == TextDirection.Rtl;
             bool[] flags = rtl ? Bidi.RtlRunFlags(text) : null;
 
             var sb = new StringBuilder("<w:p>");
@@ -292,7 +295,8 @@ namespace OfficeAi.Shared
                     XElement cell = i < row.Count ? row[i] : null;
                     bool header = cell != null && cell.Name.LocalName.ToLowerInvariant() == "th";
                     sb.Append("<w:tc><w:tcPr><w:tcW w:w=\"").Append(width).Append("\" w:type=\"dxa\"/></w:tcPr>");
-                    sb.Append(ParagraphXml(cell == null ? new XNode[0] : cell.Nodes(), null, 0, -1, header));
+                    TextDirection cellDirection = rtl ? TextDirection.Rtl : TextDirection.Neutral; // an empty or number-only cell follows its table
+                    sb.Append(ParagraphXml(cell == null ? new XNode[0] : cell.Nodes(), null, 0, -1, header, ref cellDirection));
                     sb.Append("</w:tc>");
                 }
                 sb.Append("</w:tr>");

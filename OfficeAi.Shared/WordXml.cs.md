@@ -48,8 +48,8 @@ the rule must keep that test green or re-capture the fixture from Word.
   list, so it restarts under each parent item while the outer items keep counting across it.
 - **A table is followed by an empty paragraph** that Word adds even when text follows; the Word tool removes it unless the
   table is the last thing in the document.
-- **Only right-to-left is written as direction.** A left-to-right paragraph, or one with no letters, takes the document's default
-  direction. Word drops an explicit `<w:bidi w:val="0"/>` on insert, so in a document whose Normal style is right to left the
+- **Only right-to-left is written as direction.** A left-to-right paragraph takes the document's default
+  direction; a paragraph with no letters follows the previous paragraph of the write (`Bidi.Resolve`; a table's number-only cell follows its table), and the first one keeps the default. Word drops an explicit `<w:bidi w:val="0"/>` on insert, so in a document whose Normal style is right to left the
   Word tool sets the reading order of Latin paragraphs by hand afterwards (`KeepLatinParagraphsLeftToRight`).
 - **Schema order matters** for run properties (b, bCs, i, iCs, u, rtl) and paragraph properties (pStyle, numPr, bidi).
   The `bCs` / `iCs` twins are what Word draws a right-to-left run with.

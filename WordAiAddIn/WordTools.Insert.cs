@@ -147,9 +147,13 @@ namespace WordAiAddIn
         {
             object normal = Word.WdBuiltinStyle.wdStyleNormal;
             if (doc.Styles[ref normal].ParagraphFormat.ReadingOrder != Word.WdReadingOrder.wdReadingOrderRtl) return;
+            // A paragraph with no letters follows the one before it (Bidi.Resolve), so "12%" after an English paragraph is left to
+            // right too; the first one of the insert keeps the document's default.
+            TextDirection previous = TextDirection.Neutral;
             foreach (Word.Paragraph p in inserted.Paragraphs)
             {
-                if (p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl && Bidi.DetectDirection(p.Range.Text) == TextDirection.Ltr)
+                previous = Bidi.Resolve(p.Range.Text, previous);
+                if (p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl && previous == TextDirection.Ltr)
                     p.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
             }
         }

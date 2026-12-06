@@ -107,7 +107,10 @@ read_slide output. Dedupe it the same way an explicit
 name would be, using the duplicate's own (source-inherited) name
 as the "desired" one.
 
-## Spaces and punctuation of a Hebrew paragraph (`MarkRtlNeutrals`, #110)
+## Spaces and punctuation of a right-to-left paragraph (`MarkRtlNeutrals`, #110)
+
+The language is the paragraph's own, by its first right-to-left letter (`Bidi.RtlLanguageId`: Hebrew 1037, Arabic 1025, Syriac 1114, Divehi 1125); tagging Arabic as Hebrew would make the spell checker underline it. A paragraph with no letters follows the previous paragraph's direction (`Bidi.Resolve`); the first one keeps the shape's own. SmartArt node text takes the same rules from `OfficeAi.Shared/SmartArtText.cs`, shared by Word and PowerPoint.
+
 
 Checked in real PowerPoint with exported slide images: in a right-to-left paragraph written through `TextRange.Text`
 the space between "iPhone" and "הוא" disappears (the words touch), a "(" before a Latin group lands on the wrong

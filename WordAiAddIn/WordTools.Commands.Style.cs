@@ -221,7 +221,7 @@ namespace WordAiAddIn
             // formatting (e.g. half-bold) may return Word's "mixed value" sentinel
             // for some properties; not guarded against here.
             // A Hebrew source reads its look from the complex-script set (the Latin set is the style's default there).
-            bool script = Bidi.FirstStrongIsRtl(srcRange.Text) == true;
+            bool script = Bidi.ReadsComplexScript(srcRange.Text);
             bool bold = (script ? srcRange.Font.BoldBi : srcRange.Font.Bold) == -1;
             bool italic = (script ? srcRange.Font.ItalicBi : srcRange.Font.Italic) == -1;
             Word.WdUnderline underline = srcRange.Font.Underline;

@@ -19,13 +19,6 @@ namespace OfficeAi.Shared
 
         private static string Enc(string text) => WebUtility.HtmlEncode(text);
 
-        // Same rule as Word and PowerPoint (Bidi.DetectDirection); null when the text has no letters.
-        private static bool? DirOf(string text)
-        {
-            TextDirection d = Bidi.DetectDirection(text);
-            return d == TextDirection.Neutral ? (bool?)null : d == TextDirection.Rtl;
-        }
-
         public static string ToHtml(string body)
         {
             if (string.IsNullOrEmpty(body)) return "";
@@ -34,10 +27,10 @@ namespace OfficeAi.Shared
             bool para = false, firstInPara = true, liOpen = false;
             // Word's HTML engine ignores dir="auto", so every block gets an explicit dir from its first strong
             // character; a block with none (e.g. "- 5") inherits the previous block's direction.
-            bool lastRtl = false;
+            TextDirection lastDirection = TextDirection.Neutral;   // a paragraph with no letters follows the one before it (Bidi.Resolve)
             var pText = new StringBuilder();   // raw text of the open paragraph, to pick its direction
             var pHtml = new StringBuilder();
-            Func<string, string> dirOf = t => { lastRtl = DirOf(t) ?? lastRtl; return lastRtl ? " dir=\"rtl\"" : " dir=\"ltr\""; };
+            Func<string, string> dirOf = t => { lastDirection = Bidi.Resolve(t, lastDirection); return lastDirection == TextDirection.Rtl ? " dir=\"rtl\"" : " dir=\"ltr\""; };
 
             Action closeLi = () => { if (liOpen) { sb.Append("</li>"); liOpen = false; } };
             Action closePara = () =>

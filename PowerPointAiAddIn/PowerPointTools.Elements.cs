@@ -179,24 +179,31 @@ namespace PowerPointAiAddIn
         private static void ApplyAutoDirection(PowerPoint.TextRange range)
         {
             int count = range.Paragraphs().Count;
+            // A paragraph with no letters follows the one before it (Bidi.Resolve); the first keeps what the shape gave it.
+            TextDirection previous = TextDirection.Neutral;
             for (int i = 1; i <= count; i++)
             {
-                ApplyParagraphDirection(range.Paragraphs(i, 1));
+                PowerPoint.TextRange paragraph = range.Paragraphs(i, 1);
+                previous = Bidi.Resolve(paragraph.Text, previous);
+                ApplyParagraphDirection(paragraph, previous);
             }
         }
 
-        // Spaces and punctuation of a Hebrew paragraph get the Hebrew language, as typing with a Hebrew keyboard gives
+        // Spaces and punctuation of a right-to-left paragraph get its language (Hebrew, Arabic, ...), as typing with that keyboard gives
         // them; left Latin, "iPhone הוא" loses its space and brackets and the final period jump (checked in real
         // PowerPoint, where this is the lever: a complex-script font alone did nothing). See PowerPointTools.Elements.cs.md.
         private static void MarkRtlNeutrals(PowerPoint.TextRange paragraph)
         {
-            foreach (TextSpan span in Bidi.RtlSpans(paragraph.Text))
-                paragraph.Characters(span.Start + 1, span.Length).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDHebrew;
+            string text = paragraph.Text;
+            int language = Bidi.RtlLanguageId(text); // Hebrew, Arabic, ... by the paragraph's own letters
+            if (language == 0) return;
+            foreach (TextSpan span in Bidi.RtlSpans(text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = (Microsoft.Office.Core.MsoLanguageID)language;
         }
 
-        private static void ApplyParagraphDirection(PowerPoint.TextRange range)
+        private static void ApplyParagraphDirection(PowerPoint.TextRange range, TextDirection direction)
         {
-            switch (Bidi.DetectDirection(range.Text))
+            switch (direction)
             {
                 case TextDirection.Rtl:
                     range.ParagraphFormat.TextDirection = PowerPoint.PpDirection.ppDirectionRightToLeft;
@@ -337,7 +344,7 @@ namespace PowerPointAiAddIn
                     Apply("fontName", () =>
                     {
                         range.Font.Name = fontName.GetString();
-                        if (Bidi.ContainsRtl(range.Text)) range.Font.NameComplexScript = fontName.GetString();
+                        range.Font.NameComplexScript = fontName.GetString(); // both sets, as Word's font writes do
                     });
                 if (input.TryGetProperty("underline", out var underline))
                     Apply("underline", () => range.Font.Underline = Tri(underline.ValueKind == JsonValueKind.True));

@@ -92,6 +92,37 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal('1', f[t.IndexOf("6", StringComparison.Ordinal)]);
         }
 
+        // ---- Resolve: a paragraph with no letters follows the one before it ----
+
+        [Theory]
+        [InlineData("12%", TextDirection.Rtl, TextDirection.Rtl)]       // numbers after Hebrew stay right to left
+        [InlineData("12%", TextDirection.Ltr, TextDirection.Ltr)]
+        [InlineData("12%", TextDirection.Neutral, TextDirection.Neutral)] // the first paragraph keeps the document's own
+        [InlineData("hello", TextDirection.Rtl, TextDirection.Ltr)]     // own letters win
+        [InlineData("שלום", TextDirection.Ltr, TextDirection.Rtl)]
+        [InlineData("", TextDirection.Rtl, TextDirection.Rtl)]
+        public void Resolve_FollowsThePreviousParagraphOnlyWithoutLetters(string text, TextDirection previous, TextDirection expected) =>
+            Assert.Equal(expected, Bidi.Resolve(text, previous));
+
+        [Theory]
+        [InlineData("שלום", true)]
+        [InlineData("iPhone הוא טלפון", true)] // the same call as the paragraph direction (more Hebrew letters than Latin)
+        [InlineData("hello שלום world again", false)]
+        [InlineData("12%", false)]
+        public void ReadsComplexScript_IsTheDirectionRule(string text, bool expected) => Assert.Equal(expected, Bidi.ReadsComplexScript(text));
+
+        [Theory]
+        [InlineData("שלום", 1037)]
+        [InlineData("iPhone הוא", 1037)]
+        [InlineData("مرحبا", 1025)]
+        [InlineData("Q3 مرحبا شكرا", 1025)]
+        [InlineData("ܫܠܡܐ", 1114)]           // Syriac
+        [InlineData("ހިނދު", 1125)]          // Thaana
+        [InlineData("hello 123", 0)]
+        [InlineData("", 0)]
+        [InlineData(null, 0)]
+        public void RtlLanguageId_ByTheFirstRightToLeftLetter(string text, int expected) => Assert.Equal(expected, Bidi.RtlLanguageId(text));
+
         [Fact]
         public void RtlRunFlags_NullAndEmptyGiveNoFlags()
         {

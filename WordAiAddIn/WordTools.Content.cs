@@ -253,7 +253,7 @@ namespace WordAiAddIn
             foreach (Word.Range word in p.Range.Words)
             {
                 // Word reports true as -1, not 1, and draws Hebrew and Arabic with the complex-script (Bi) set.
-                bool script = Bidi.ContainsRtl(word.Text);
+                bool script = Bidi.ReadsComplexScript(word.Text);
                 bool wBold = IsOn(script ? (int)word.Font.BoldBi : (int)word.Font.Bold);
                 bool wItalic = IsOn(script ? (int)word.Font.ItalicBi : (int)word.Font.Italic);
                 bool wUnderline = word.Font.Underline != Word.WdUnderline.wdUnderlineNone;
