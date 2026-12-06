@@ -25,6 +25,8 @@ namespace PowerPointAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
+            // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
+            if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
             ToolResult result = PowerPointTools.Execute(GetChatId(), name, input);
             // The write may have changed a paragraph's level or the shape's text without moving the selection, so
             // PowerPoint raises no event: send the selection context again, or the next turn starts from the old one.

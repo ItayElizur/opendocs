@@ -72,6 +72,8 @@ namespace OfficeAi.Shared.Tests
             Assert.True(from >= 0 && to > from, "READER_TOOLS / MUTATION_TOOLS markers not found");
             var names = new HashSet<string>(Regex.Matches(ts.Substring(from, to - from), @"^    name: '([^']+)'", RegexOptions.Multiline)
                 .Cast<Match>().Select(x => x.Groups[1].Value));
+            // entry.ts adds the shared read-only tools to the reader tools.
+            names.UnionWith(TsArray("PowerPointAiAddIn/web-src/entry.ts", "readOnlyTools:"));
             Same(CSharpSet("PowerPointAiAddIn/PowerPointTools.cs", "AlwaysAllowedTools"), names, "PowerPoint read-only tools");
         }
 

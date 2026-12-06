@@ -114,8 +114,9 @@ shared-calendar path — each because the COM object model either can't do the j
   things that touch EWS.** Every
   other Outlook tool is pure `Microsoft.Office.Interop.Outlook` COM against the running
   client. All EWS-dependent code lives apart from the pure-COM tool files, in two
-  layers: `OutlookEws.cs` (the raw EWS Managed API wire calls — `ResolveNamesAsync`,
-  `GetWorkingHoursAsync`, `GetSharedCalendarEventsAsync`) and `OutlookTools.Ews.cs`
+  layers: `OutlookEws.cs` (the raw EWS Managed API wire calls — `GetWorkingHoursAsync`,
+  `GetSharedCalendarEventsAsync`; `ResolveNamesAsync` delegates to
+  `OfficeAi.Shared/ExchangeContacts.cs`, which Word/Excel/PowerPoint's `search_contacts` also uses) and `OutlookTools.Ews.cs`
   (the tool-facing orchestration on top: `SearchContactsAsync`, `ResolveWorkWeekAsync`,
   and the shared endpoint/account resolution every caller uses,
   `ResolveEwsUrlAsync`/`FindExchangeAccountInfo`). All EWS calls use EWS Managed API

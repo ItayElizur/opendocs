@@ -23,6 +23,8 @@ namespace ExcelAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
+            // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
+            if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
             return Task.FromResult(WithEditHint(ExcelTools.Execute(GetChatId(), name, input)));
         }
 

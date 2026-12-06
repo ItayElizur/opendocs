@@ -13,6 +13,34 @@ public class ToolArgsTests
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"query\":\"\"}")]
+    [InlineData("{\"query\":\"  \"}")]
+    [InlineData("{\"query\":5}")]
+    [InlineData("[]")]
+    public void RequiredString_MissingBlankOrNotAString_Throws(string json)
+    {
+        Assert.Throws<ArgumentException>(() => ToolArgs.RequiredString(Parse(json), "query"));
+    }
+
+    [Fact]
+    public void RequiredString_ReturnsTheValue()
+    {
+        Assert.Equal("dana", ToolArgs.RequiredString(Parse("{\"query\":\"dana\"}"), "query"));
+    }
+
+    [Theory]
+    [InlineData("{}", 10)]
+    [InlineData("{\"limit\":3}", 3)]
+    [InlineData("{\"limit\":2.5}", 10)]
+    [InlineData("{\"limit\":\"3\"}", 10)]
+    [InlineData("[]", 10)]
+    public void OptionalInt_FallsBackToTheDefault(string json, int expected)
+    {
+        Assert.Equal(expected, ToolArgs.OptionalInt(Parse(json), "limit", 10));
+    }
+
     [Fact]
     public void ValidateRequired_UnknownKind_IsASilentNoOp()
     {
