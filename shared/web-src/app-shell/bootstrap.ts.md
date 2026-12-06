@@ -300,3 +300,7 @@ would otherwise stay up. The `AbortSignal` the loop passes in is handed to the c
 both abort it, so Stop and New chat deny a pending card and nothing runs. A denied call returns an error result,
 `DECLINED_TEXT`, which tells the model not to retry and to ask the user. The mode is read per call, so a mode change
 applies at once. The `!` palette bypasses this on purpose (see `onDirectCall`).
+
+## Excel: a chart or shape selected (#126)
+
+Excel's own selection event is cells only, so the host (`ExcelAiAddIn/TaskPaneHost.ObjectSelection.cs`) sends `selKind: "objects"` with the selected objects' names. `toSelectionContext` makes it the `excelObjects` context, which tells the model the name to pass to `edit_chart`/`edit_shape`/`delete_visual`, and `toSelectionScopeUpdate` shows it in the pill through the existing `shapes` extent (the name, or "N shapes").

@@ -130,6 +130,10 @@
       <SubType>Code</SubType>
       <DependentUpon>TaskPaneHost.cs</DependentUpon>
     </Compile>
+    <Compile Include="TaskPaneHost.ObjectSelection.cs">
+      <SubType>Code</SubType>
+      <DependentUpon>TaskPaneHost.cs</DependentUpon>
+    </Compile>
     <Compile Include="ExcelTools.cs">
       <SubType>Code</SubType>
     </Compile>

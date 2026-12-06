@@ -14,7 +14,7 @@ namespace ExcelAiAddIn
         private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
         private HookProc _mouseProc;   // kept in a field so the delegate is not collected while hooked
         private IntPtr _mouseHook;
-        private const int WH_MOUSE = 7, WM_LBUTTONDOWN = 0x0201;
+        private const int WH_MOUSE = 7, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
 
         [StructLayout(LayoutKind.Sequential)] private struct Pt { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] private struct MouseHook { public Pt Pt; public IntPtr Hwnd; public uint HitTest; public IntPtr Extra; }
@@ -194,11 +194,14 @@ namespace ExcelAiAddIn
         {
             try
             {
-                if (code >= 0 && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
+                if (code >= 0 && ((int)wParam == WM_LBUTTONDOWN || (int)wParam == WM_LBUTTONUP) && IsHandleCreated)
                 {
                     IntPtr target = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
                     var name = new StringBuilder(64);
                     GetClassName(target, name, name.Capacity);
+                    // A chart or shape is selected by a click on the grid, and Excel raises no event for it (#126).
+                    if (name.ToString() == "EXCEL7") BeginInvoke(new Action(CheckObjectSelection));
+                    if ((int)wParam != WM_LBUTTONDOWN) return CallNextHookEx(_mouseHook, code, wParam, lParam);
                     var gui = new GuiInfo { Size = Marshal.SizeOf(typeof(GuiInfo)) };
                     bool paneHasFocus = GetGUIThreadInfo(GetCurrentThreadId(), ref gui) && gui.Focus != IntPtr.Zero && IsChild(Handle, gui.Focus);
                     if (FocusReturn.ClickShouldMoveFocusToSheet(name.ToString(), paneHasFocus))
