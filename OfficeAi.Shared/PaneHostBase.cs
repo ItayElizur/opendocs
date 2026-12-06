@@ -38,6 +38,19 @@ namespace OfficeAi.Shared
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
         private const uint GA_ROOT = 2;
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+
+        // True if the left button was pressed since the last sample while the cursor is inside the app window.
+        private static bool LeftClickInside(IntPtr root)
+        {
+            if ((GetAsyncKeyState(0x01) & 0x8001) == 0) return false;
+            return root != IntPtr.Zero && GetCursorPos(out POINT p) && GetWindowRect(root, out RECT r)
+                && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+        }
 
         public event Action<int> RequestPaneWidth;
 
@@ -105,6 +118,12 @@ namespace OfficeAi.Shared
             PostMessage(_pendingSelection);
         }
 
+        /// <summary>The user pressed the mouse inside the pane's page. Apps override this when a click needs more than the page's own handling.</summary>
+        protected virtual void OnPaneClick() { }
+
+        /// <summary>Gives the pane's page keyboard focus.</summary>
+        protected void FocusPage() { _bridge.WebView.Focus(); }
+
         private void StartFocusReturnWatch()
         {
             if (_focusReturnTimer.Enabled) return;
@@ -117,14 +136,16 @@ namespace OfficeAi.Shared
             if (IsDisposed || !IsHandleCreated) { _focusReturnTimer.Stop(); return; }
             IntPtr root = GetAncestor(Handle, GA_ROOT);
             bool inFront = root != IntPtr.Zero && GetForegroundWindow() == root;
-            switch (FocusReturn.Next(inFront, ref _focusWasAway))
+            switch (FocusReturn.Next(inFront, ref _focusWasAway, LeftClickInside(root)))
             {
                 case FocusReturnStep.Restore:
                     _focusReturnTimer.Stop();
+                    DebugLog.Write("focus-return: restoring pane focus");
                     _bridge.WebView.Focus();
                     break;
                 case FocusReturnStep.Stop:
                     _focusReturnTimer.Stop();
+                    DebugLog.Write("focus-return: stop (inFront=" + inFront + ")");
                     break;
             }
         }
@@ -160,6 +181,8 @@ namespace OfficeAi.Shared
             // Re-store this pane's mode under the current chat id before every call: the id changes on a new document's
             // first save (the app would then fall back to Full autonomy), and Outlook panes share one per-mailbox mode.
             if (_mode != null) SetEditingMode(_mode.Value);
+            // Read-only and the same in every app, so it is answered here and is in no app's tier set (see SkillCatalog).
+            if (name == SkillCatalog.ReadToolName) return Task.FromResult(SkillCatalog.ReadSkillFile(SkillCatalog.For(_appDataFolderName), input));
             return ExecuteTool(name, input);
         }
 
@@ -263,6 +286,9 @@ namespace OfficeAi.Shared
                 // The page lost keyboard focus (to another program, or to the document): see StartFocusReturnWatch.
                 case "pane-blur":
                     StartFocusReturnWatch();
+                    break;
+                case "pane-click":
+                    OnPaneClick();
                     break;
                 case "load-doc-settings":
                     DocSettings settings = DocSettingsStore.Load(_appDataFolderName, GetChatId());

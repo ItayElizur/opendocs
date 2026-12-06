@@ -1780,6 +1780,139 @@ describe('confirmAction card', () => {
   })
 })
 
+describe('"/" skill list', () => {
+  const SKILLS = [
+    { name: 'weekly-report', description: 'Writes the weekly report', argumentHint: '[week]' },
+    { name: 'web-summary', description: 'Summarizes pasted text', argumentHint: '' },
+    { name: 'brand', description: 'Applies the house style', argumentHint: '' },
+  ]
+
+  function skillSetup(skills = SKILLS) {
+    const made = setup({ skills, initialSettings: { developerTools: false } })
+    const textarea = made.root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    const type = (text: string) => {
+      textarea.value = text
+      textarea.setSelectionRange(text.length, text.length)
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const press = (key: string) => textarea.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    const palette = made.root.querySelector<HTMLDivElement>('#palette')!
+    const rows = () => [...palette.querySelectorAll<HTMLElement>('.ai-palette-row')].map((r) => r.dataset.skill)
+    return { ...made, textarea, type, press, palette, rows }
+  }
+
+  it('opens on a leading / without Developer tools, and filters by prefix', () => {
+    const { type, palette, rows } = skillSetup()
+    type('/')
+    expect(palette.hidden).toBe(false)
+    expect(rows()).toEqual(['weekly-report', 'web-summary', 'brand'])
+    expect(palette.textContent).toContain('[week]')
+    type('/we')
+    expect(rows()).toEqual(['weekly-report', 'web-summary'])
+    type('/zzz')
+    expect(palette.textContent).toContain('No skill matches')
+  })
+
+  it('Tab or Enter completes the selected skill, and the arrows move the selection', () => {
+    const { type, press, textarea, palette, onSend } = skillSetup()
+    type('/we')
+    press('ArrowDown')
+    press('Tab')
+    expect(textarea.value).toBe('/web-summary ')
+    expect(palette.hidden).toBe(true)
+    type('/wee')
+    press('Enter')
+    expect(textarea.value).toBe('/weekly-report ')
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('Enter on a fully typed name sends it, and arguments are sent as typed', () => {
+    const { type, press, onSend } = skillSetup()
+    type('/brand')
+    press('Enter')
+    expect(onSend).toHaveBeenLastCalledWith('/brand')
+    type('/weekly-report week 12')
+    press('Enter')
+    expect(onSend).toHaveBeenLastCalledWith('/weekly-report week 12')
+  })
+
+  it('colours a typed /name of a known skill, and nothing else', () => {
+    const { type, textarea, root } = skillSetup()
+    const mirror = root.querySelector<HTMLElement>('.ai-textarea-mirror')!
+    type('/brand add a logo')
+    expect(mirror.hidden).toBe(false)
+    expect(mirror.querySelector('.skill-tok')!.textContent).toBe('/brand')
+    expect(mirror.textContent).toBe('/brand add a logo​')
+    expect(textarea.classList.contains('has-skill')).toBe(true)
+    type('/nosuch x')
+    expect(mirror.hidden).toBe(true)
+    expect(textarea.classList.contains('has-skill')).toBe(false)
+    type('see /brand now, and /weekly-report.')
+    expect([...mirror.querySelectorAll('.skill-tok')].map((e) => e.textContent)).toEqual(['/brand', '/weekly-report'])
+    type('a/brand and http://x/brand')
+    expect(mirror.hidden).toBe(true)
+  })
+
+  it('completes a /word in the middle of a sentence and keeps the rest', () => {
+    const { type, press, textarea, palette } = skillSetup()
+    textarea.value = 'please run /we on this'
+    textarea.setSelectionRange('please run /we'.length, 'please run /we'.length)
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(palette.hidden).toBe(false)
+    press('Tab')
+    expect(textarea.value).toBe('please run /weekly-report on this')
+    expect(textarea.selectionStart).toBe('please run /weekly-report '.length)
+    // mid-text, a "/" that matches no skill is just text
+    type('see /usr')
+    expect(palette.hidden).toBe(true)
+  })
+
+  it('shows /name and !tool coloured in the sent message', () => {
+    const { root, handle } = skillSetup()
+    handle.addUserMessage('do /brand then more')
+    const bubble = root.querySelector('.ai-msg-user')!
+    expect(bubble.textContent).toBe('do /brand then more')
+    expect(bubble.querySelector('.skill-tok')!.textContent).toBe('/brand')
+  })
+
+  it('colours a typed !tool in the box only when Developer tools are on', () => {
+    const tools = [{ name: 'read_doc', label: { en: 'Read', he: 'Read' }, description: { en: 'reads', he: 'reads' }, minMode: 'readOnly' }] as any
+    for (const developerTools of [true, false]) {
+      const made = setup({ skills: SKILLS, tools, initialSettings: { developerTools } })
+      const textarea = made.root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+      textarea.value = '!read_doc({})'
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      const tok = made.root.querySelector('.ai-textarea-mirror .direct-tok')
+      expect(tok?.textContent ?? null).toBe(developerTools ? '!read_doc' : null)
+    }
+  })
+
+  it('the skill list has its own palette kind, apart from the tool list', () => {
+    const { type, palette } = skillSetup()
+    type('/')
+    expect(palette.dataset.kind).toBe('skills')
+    type('hello')
+    expect(palette.dataset.kind).toBe('off')
+  })
+
+  it('clicking a row completes it', () => {
+    const { type, palette, textarea } = skillSetup()
+    type('/')
+    palette.querySelector<HTMLElement>('[data-skill="brand"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    expect(textarea.value).toBe('/brand ')
+  })
+
+  it('Escape closes it, and without skills / is plain text', () => {
+    const { type, press, palette } = skillSetup()
+    type('/')
+    press('Escape')
+    expect(palette.hidden).toBe(true)
+    const none = skillSetup([])
+    none.type('/')
+    expect(none.palette.hidden).toBe(true)
+  })
+})
+
 describe('Shift+Enter list continuation', () => {
   afterEach(() => {
     delete (document as { execCommand?: unknown }).execCommand

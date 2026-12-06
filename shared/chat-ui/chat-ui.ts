@@ -1,7 +1,9 @@
 import './chat-ui.css'
 import { AI_PROVIDERS, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
 import { continueList } from './list-continue'
-import { closestName, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, suggestTool, validateArgs, type PaletteState } from './tool-palette'
+import { closestName, filterSkills, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, findDirectToken, findSkillMentions, skillTokenAt, suggestTool, validateArgs, type PaletteSkill, type PaletteState, type SkillToken } from './tool-palette'
+
+export { findSkillMentions } from './tool-palette'
 
 export type EditingMode = 'readOnly' | 'commentOnly' | 'trackChanges' | 'fullAutonomy'
 
@@ -128,6 +130,9 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   paletteBlocked:       { en: 'Not available in the current mode', he: 'לא זמין במצב הנוכחי' },
   paletteBlockedHint:   { en: 'Change the edit mode first. The add-in refuses this tool otherwise.', he: 'שנה קודם את מצב העריכה. אחרת התוסף ידחה את הכלי.' },
   paletteBadArgs:       { en: 'Arguments do not match the signature', he: 'הארגומנטים לא תואמים לחתימה' },
+  skillPaletteTitle:    { en: 'Skills', he: 'מיומנויות' },
+  skillNoMatch:         { en: 'No skill matches', he: 'אין מיומנות תואמת' },
+  skillNoMatchHint:     { en: 'Type / alone to list every skill.', he: 'הקלד / לבד כדי לראות את כל המיומנויות.' },
   paletteBusy:          { en: 'Wait for the current run to finish before a direct call.', he: 'המתן לסיום ההרצה הנוכחית לפני קריאה ישירה.' },
   sectionDocMessage:    { en: 'Document guidelines', he: 'הנחיות למסמך' },
   scopeNote:            { en: 'Applies immediately and resets tool registration below.', he: 'חל מיידית ומאפס את רישום הכלים למטה.' },
@@ -266,6 +271,8 @@ export interface ChatUIOptions {
   onDismissSelection?: () => void
   /** Every tool this app implements, for the full settings view's tool list (FT-1). Omit to leave the section empty. */
   tools?: ToolDisplayEntry[]
+  /** The skills the user may call with "/name", for the "/" list. Picking one only fills the box; onSend gets the text. */
+  skills?: PaletteSkill[]
   /** Fires immediately when a tool is toggled on/off in the settings view - registration takes effect right away, not gated behind Save. */
   onToolRegistrationChange?: (registered: string[]) => void
   // Pre-fills the settings form on mount (e.g. from the host app's own
@@ -752,7 +759,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         <div class="ai-palette" id="palette" hidden></div>
         <div class="ai-input-box">
           <span class="ai-scope-hint"><span class="dot"></span><span class="label" id="scopeHintLabel">Whole document</span><button type="button" class="ai-scope-x" id="scopeHintX" data-t-title="dismissContext" hidden>&times;</button></span>
-          <textarea class="ai-textarea" rows="1" dir="auto" placeholder="Ask OpenDocs to edit this document..." data-t-placeholder="inputPlaceholder"></textarea>
+          <div class="ai-textarea-wrap">
+            <div class="ai-textarea-mirror" aria-hidden="true" hidden></div>
+            <textarea class="ai-textarea" rows="1" dir="auto" placeholder="Ask OpenDocs to edit this document..." data-t-placeholder="inputPlaceholder"></textarea>
+          </div>
           <div class="ai-input-footer">
             <div style="position: relative;">
               <button class="ai-mode-btn"><span class="dot"></span><span id="modeBtnLabel">Full autonomy</span></button>
@@ -772,6 +782,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const chatEl = root.querySelector<HTMLDivElement>('.ai-chat')!
   const chipDockEl = root.querySelector<HTMLDivElement>('#chipDock')!
   const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+  const allSkills = options.skills ?? []
+  const toolNames = (options.tools ?? []).map((tool) => tool.name)
+  // Declared here, not with the palette below: applyStrings() reaches syncSkillMirror() before that code runs.
+  let developerTools = options.initialSettings?.developerTools ?? false
+  const mirrorEl = root.querySelector<HTMLDivElement>('.ai-textarea-mirror')!
+  textarea.addEventListener('scroll', () => { mirrorEl.scrollTop = textarea.scrollTop })
   const sendBtn = root.querySelector<HTMLButtonElement>('.ai-send-btn')!
   const stopBtn = root.querySelector<HTMLButtonElement>('.ai-stop-btn')!
   const newChatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
@@ -947,6 +963,44 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // "auto" (real bidi detection) as soon as there's typed content to judge.
   function updateTextareaDir(): void {
     textarea.dir = textarea.value ? 'auto' : currentLang === 'he' ? 'rtl' : 'ltr'
+    syncSkillMirror()
+  }
+
+  function coloured(cls: string, text: string): HTMLSpanElement {
+    const span = document.createElement('span')
+    span.className = cls
+    span.textContent = text
+    return span
+  }
+
+  // The coloured spans of a message: every "/name" of a known skill (teal) and, when direct calls are on, the "!tool" of
+  // a direct call (magenta). The transcript always colours both, since a sent call stays in the history.
+  function colourNodes(text: string, withDirect: boolean, tail = ''): Node[] {
+    const marks = findSkillMentions(text, allSkills.map((s) => s.name)).map((m) => ({ start: m.start, end: m.end, cls: 'skill-tok' }))
+    const direct = withDirect ? findDirectToken(text, toolNames) : null
+    if (direct) marks.unshift({ ...direct, cls: 'direct-tok' })
+    const nodes: Node[] = []
+    let at = 0
+    for (const m of marks) {
+      nodes.push(document.createTextNode(text.slice(at, m.start)), coloured(m.cls, text.slice(m.start, m.end)))
+      at = m.end
+    }
+    nodes.push(document.createTextNode(text.slice(at) + tail))
+    return nodes.length > 1 ? nodes : []
+  }
+
+  // A textarea cannot colour part of its text, so while a skill or direct-call token is there the mirror behind it draws
+  // the whole text and the textarea's own text is made transparent (.has-skill). With no token the mirror is hidden and
+  // the textarea is untouched.
+  function syncSkillMirror(): void {
+    // The trailing zero-width space keeps a final newline from collapsing, so the mirror wraps like the textarea.
+    const nodes = colourNodes(textarea.value, developerTools, '​')
+    mirrorEl.hidden = nodes.length === 0
+    textarea.classList.toggle('has-skill', nodes.length > 0)
+    if (nodes.length === 0) return
+    mirrorEl.replaceChildren(...nodes)
+    mirrorEl.dir = textarea.dir
+    mirrorEl.scrollTop = textarea.scrollTop
   }
 
   // FT-2 Task 5: renders an Excel/PowerPoint extent - the localized words
@@ -1218,9 +1272,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // Pure rules live in tool-palette.ts; this is the popup and the keyboard.
   const paletteEl = root.querySelector<HTMLDivElement>('#palette')!
   const developerToolsBox = root.querySelector<HTMLInputElement>('[data-field="developerTools"]')!
-  let developerTools = options.initialSettings?.developerTools ?? false
   developerToolsBox.checked = developerTools
   let paletteSel = 0
+  let skillToken: SkillToken | null = null
   let paletteDismissed = false
   let paletteShowErrors = false
 
@@ -1228,12 +1282,20 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     return !availableToolNames.includes(name)
   }
 
+  // The "/" skill list needs no Developer tools: it only fills the box, and the message is sent as usual.
   function paletteNow(): PaletteState {
-    return developerTools && !paletteDismissed ? paletteState(textarea.value) : { kind: 'off' }
+    if (paletteDismissed) return { kind: 'off' }
+    const token = allSkills.length > 0 ? skillTokenAt(textarea.value, textarea.selectionStart) : null
+    // At the start "/zzz" says nothing matches; in the middle of a sentence a "/" that matches no skill is just text.
+    if (token && (token.start === 0 || filterSkills(allSkills, token.query).length > 0)) {
+      skillToken = token
+      return { kind: 'skills', query: token.query }
+    }
+    return developerTools ? paletteState(textarea.value) : { kind: 'off' }
   }
 
-  function paletteHeader(right: string): string {
-    return `<div class="ai-palette-head"><b>${escapeHtml(t('paletteTitle'))}</b><span>${escapeHtml(right)}</span></div>`
+  function paletteHeader(right: string, title = t('paletteTitle')): string {
+    return `<div class="ai-palette-head"><b>${escapeHtml(title)}</b><span>${escapeHtml(right)}</span></div>`
   }
 
   function paletteWarning(kind: 'warn' | 'error', title: string, body: string, suggestion?: string): string {
@@ -1263,6 +1325,21 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     }
     const foot = `<div class="ai-palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> ${escapeHtml(t('paletteNavigate'))}</span><span><kbd>Tab</kbd> ${escapeHtml(t('paletteComplete'))}</span><span><kbd>Esc</kbd> ${escapeHtml(t('paletteClose'))}</span></div>`
     return paletteHeader(`${list.length} ${t('paletteOf')} ${allTools.length}`) + `<div class="ai-palette-list">${body}</div>` + foot
+  }
+
+  function skillMenuHtml(query: string): string {
+    const list = filterSkills(allSkills, query)
+    paletteSel = list.length === 0 ? 0 : Math.min(paletteSel, list.length - 1)
+    const body = list.length === 0
+      ? paletteWarning('warn', escapeHtml(t('skillNoMatch')), escapeHtml(t('skillNoMatchHint')))
+      : list.map((skill, i) => {
+          const name = `/<mark>${escapeHtml(skill.name.slice(0, query.length))}</mark>${escapeHtml(skill.name.slice(query.length))}`
+          const hint = skill.argumentHint ? ` <span class="hint">${escapeHtml(skill.argumentHint)}</span>` : ''
+          return `<div class="ai-palette-row${i === paletteSel ? ' sel' : ''}" data-skill="${escapeHtml(skill.name)}">` +
+            `<div class="nm" dir="ltr">${name}${hint}</div><div class="ds">${escapeHtml(skill.description)}</div></div>`
+        }).join('')
+    const foot = `<div class="ai-palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> ${escapeHtml(t('paletteNavigate'))}</span><span><kbd>Tab</kbd> ${escapeHtml(t('paletteComplete'))}</span><span><kbd>Esc</kbd> ${escapeHtml(t('paletteClose'))}</span></div>`
+    return paletteHeader(`${list.length} ${t('paletteOf')} ${allSkills.length}`, t('skillPaletteTitle')) + `<div class="ai-palette-list">${body}</div>` + foot
   }
 
   // What is wrong with the typed call, if anything - shared by the popup (to show it) and by Enter (to refuse).
@@ -1306,6 +1383,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
   function renderPalette(): void {
     const st = paletteNow()
+    paletteEl.dataset.kind = st.kind
     if (st.kind === 'off') {
       paletteEl.hidden = true
       paletteEl.innerHTML = ''
@@ -1314,6 +1392,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     paletteEl.hidden = false
     if (st.kind === 'menu') {
       paletteEl.innerHTML = paletteMenuHtml(st.query)
+      return
+    }
+    if (st.kind === 'skills') {
+      paletteEl.innerHTML = skillMenuHtml(st.query)
       return
     }
     const problem = directProblem(st)
@@ -1325,6 +1407,18 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     textarea.setSelectionRange(textarea.value.length - 2, textarea.value.length - 2)
     paletteSel = 0
     paletteShowErrors = false
+    updateTextareaDir()
+    renderPalette()
+    textarea.focus()
+  }
+
+  function completeSkill(name: string): void {
+    const v = textarea.value
+    const at = skillToken ?? { start: 0, end: v.length }
+    textarea.value = v.slice(0, at.start) + '/' + name + (/\s/.test(v[at.end] ?? '') ? '' : ' ') + v.slice(at.end)
+    const caret = at.start + name.length + 2
+    textarea.setSelectionRange(caret, caret)
+    paletteSel = 0
     updateTextareaDir()
     renderPalette()
     textarea.focus()
@@ -1355,7 +1449,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     const row = (e.target as HTMLElement).closest<HTMLElement>('.ai-palette-row')
     if (!row) return
     e.preventDefault() // keep the caret in the message box
-    completePaletteTool(row.dataset.tool!)
+    if (row.dataset.skill) completeSkill(row.dataset.skill)
+    else completePaletteTool(row.dataset.tool!)
   })
 
   function doSend(): void {
@@ -1447,6 +1542,23 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   sendBtn.addEventListener('click', doSend)
   textarea.addEventListener('keydown', (e) => {
     const palette = paletteNow()
+    if (palette.kind === 'skills') {
+      const list = filterSkills(allSkills, palette.query)
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length > 0) {
+        e.preventDefault()
+        paletteSel = (paletteSel + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length
+        renderPalette()
+        paletteEl.querySelector('.ai-palette-row.sel')?.scrollIntoView?.({ block: 'nearest' })
+        return
+      }
+      // Enter on a fully typed name sends it, as in Claude Code; otherwise Tab and Enter complete the selected row.
+      const exact = e.key === 'Enter' && list[paletteSel]?.name === palette.query
+      if (!exact && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
+        e.preventDefault()
+        if (list.length > 0) completeSkill(list[paletteSel]!.name)
+        return
+      }
+    }
     if (palette.kind === 'menu') {
       const list = filterTools(allTools, palette.query)
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length > 0) {
@@ -1898,7 +2010,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     if (role === 'assistant') {
       div.innerHTML = renderMarkdown(text)
     } else {
-      div.textContent = text
+      // A skill "/name" and a direct call's "!tool" keep their palette colours in the transcript.
+      const nodes = colourNodes(text, true)
+      div.append(...(nodes.length ? nodes : [text]))
     }
     appendToChat(div)
     return div

@@ -23,9 +23,16 @@ export interface SchemaParam {
   description?: string
 }
 
+export interface PaletteSkill {
+  name: string
+  description: string
+  argumentHint: string
+}
+
 export type PaletteState =
   | { kind: 'off' }
   | { kind: 'menu'; query: string }
+  | { kind: 'skills'; query: string }
   | { kind: 'signature'; name: string; argsText: string }
 
 /** The palette is for a message that starts with "!", so "wow!" never opens it. */
@@ -36,6 +43,39 @@ export function paletteState(text: string): PaletteState {
   const name = text.slice(1, open).trim()
   if (!/^[A-Za-z_]\w*$/.test(name)) return { kind: 'off' }
   return { kind: 'signature', name, argsText: text.slice(open + 1) }
+}
+
+/** The "/word" under the caret, when it starts the message or follows whitespace: the text from "/" to the caret is the query. */
+export interface SkillToken { query: string; start: number; end: number }
+export function skillTokenAt(text: string, caret: number): SkillToken | null {
+  let start = caret
+  while (start > 0 && !/\s/.test(text[start - 1]!)) start--
+  if (text[start] !== '/') return null
+  let end = caret
+  while (end < text.length && !/\s/.test(text[end]!)) end++
+  const query = text.slice(start + 1, caret)
+  return /^[a-z0-9-]*$/i.test(query) ? { query, start, end } : null
+}
+
+/** Every "/name" of a known skill, at the start or after whitespace; start is the index of the "/". */
+export function findSkillMentions(text: string, names: readonly string[]): Array<{ name: string; start: number; end: number }> {
+  const found: Array<{ name: string; start: number; end: number }> = []
+  for (const m of text.matchAll(/(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=$|[\s.,;:!?)])/g)) {
+    if (names.includes(m[2]!)) found.push({ name: m[2]!, start: m.index! + m[1]!.length, end: m.index! + m[1]!.length + 1 + m[2]!.length })
+  }
+  return found
+}
+
+/** The "!tool" of a direct call at the start of the message, when that tool exists; start/end span the "!tool". */
+export function findDirectToken(text: string, names: readonly string[]): { start: number; end: number } | null {
+  const m = /^(\s*)!([A-Za-z_][\w.-]*)(?=\()/.exec(text)
+  return m && names.includes(m[2]!) ? { start: m[1]!.length, end: m[0].length } : null
+}
+
+export function filterSkills(skills: readonly PaletteSkill[], query: string): PaletteSkill[] {
+  const q = query.toLowerCase()
+  // An exact name goes first, so Enter on "/brand" sends it even when "brand-voice" also exists.
+  return skills.filter((s) => s.name.startsWith(q)).sort((a, b) => Number(b.name === q) - Number(a.name === q))
 }
 
 /** Prefix match on the tool name; read tools first, otherwise in the app's own order. */
