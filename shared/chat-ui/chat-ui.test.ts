@@ -1855,6 +1855,8 @@ describe('"/" skill list', () => {
     const { type, palette } = skillSetup()
     type('/')
     expect(palette.dataset.kind).toBe('skills')
+    type('hello')
+    expect(palette.dataset.kind).toBe('off')
   })
 
   it('clicking a row completes it', () => {

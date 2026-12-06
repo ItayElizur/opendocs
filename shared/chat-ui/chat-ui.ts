@@ -1355,6 +1355,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
   function renderPalette(): void {
     const st = paletteNow()
+    paletteEl.dataset.kind = st.kind
     if (st.kind === 'off') {
       paletteEl.hidden = true
       paletteEl.innerHTML = ''
@@ -1365,7 +1366,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       paletteEl.innerHTML = paletteMenuHtml(st.query)
       return
     }
-    paletteEl.dataset.kind = st.kind
     if (st.kind === 'skills') {
       paletteEl.innerHTML = skillMenuHtml(st.query)
       return

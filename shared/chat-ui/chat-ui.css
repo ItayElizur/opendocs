@@ -556,7 +556,7 @@
     white-space: pre-wrap; overflow-wrap: break-word; color: var(--color-text-primary);
   }
   .ai-textarea-mirror[hidden] { display: none; }
-  .ai-textarea-mirror .skill-tok { color: var(--skill); font-weight: 600; }
+  .ai-textarea-mirror .skill-tok { color: var(--skill); } /* colour only: bold is wider than the textarea's own text and would push the caret off */
   textarea.ai-textarea.has-skill { color: transparent; caret-color: var(--color-text-primary); }
   .ai-palette {
     position: absolute; inset-inline: 12px; bottom: calc(100% - 6px); z-index: 20; max-height: 60vh; display: flex; flex-direction: column;
