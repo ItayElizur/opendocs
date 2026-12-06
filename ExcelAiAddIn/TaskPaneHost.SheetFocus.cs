@@ -33,16 +33,7 @@ namespace ExcelAiAddIn
         [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hwnd, bool enable);
         [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
 
-        // Focus changes on Excel's UI thread only (not other programs, not the pane's own browser process). Excel disables
-        // the pane's parent window slightly after focus reaches the cell editor, so a short one-shot timer checks again.
-        private delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
-        private WinEventProc _focusProc;   // kept in a field so the delegate is not collected while hooked
-        private IntPtr _focusHook;
-        private Timer _editRecheck;
-        private const uint EVENT_OBJECT_FOCUS = 0x8005, WINEVENT_OUTOFCONTEXT = 0;
-        [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
-        [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
-        [DllImport("kernel32.dll")] private static extern uint GetCurrentProcessId();
+        private Timer _editWatch;
         // True from the moment focus is seen in the cell editor until focus is seen in another Excel window. Focus moving to the
         // pane does not end it: the cell stays open for editing until the user clicks a cell or presses Enter or Esc.
         private bool _cellBeingEdited;
@@ -50,11 +41,11 @@ namespace ExcelAiAddIn
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if (_focusHook == IntPtr.Zero)
+            if (_editWatch == null)
             {
-                _focusProc = OnFocusChanged;
-                _focusHook = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, IntPtr.Zero, _focusProc, GetCurrentProcessId(), GetCurrentThreadId(), WINEVENT_OUTOFCONTEXT);
-                if (_focusHook == IntPtr.Zero) DebugLog.Write("edit-watch: focus hook not installed");
+                _editWatch = new Timer { Interval = 200 };
+                _editWatch.Tick += (s, ev) => WatchEditMode();
+                _editWatch.Start();
             }
             if (_mouseHook != IntPtr.Zero) return;
             _mouseProc = OnMouse;
@@ -77,19 +68,6 @@ namespace ExcelAiAddIn
         // #116: while a cell is in the in-cell editor ("EXCEL6"), Excel disables one of the pane's parent windows, so a click in
         // the pane does nothing until Enter or Esc. Excel only ever does this while editing, so this enables it again.
         // See TaskPaneHost.SheetFocus.cs.md.
-        private void OnFocusChanged(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
-        {
-            WatchEditMode();
-            if (!_cellBeingEdited || IsDisposed || !IsHandleCreated) return;
-            if (_editRecheck == null)
-            {
-                _editRecheck = new Timer { Interval = 100 };
-                _editRecheck.Tick += (s, e) => { _editRecheck.Stop(); WatchEditMode(); };
-            }
-            _editRecheck.Stop();
-            _editRecheck.Start();
-        }
-
         private void WatchEditMode()
         {
             try
@@ -114,8 +92,7 @@ namespace ExcelAiAddIn
 
         private void Unhook()
         {
-            if (_editRecheck != null) { _editRecheck.Stop(); _editRecheck.Dispose(); _editRecheck = null; }
-            if (_focusHook != IntPtr.Zero) { UnhookWinEvent(_focusHook); _focusHook = IntPtr.Zero; }
+            if (_editWatch != null) { _editWatch.Stop(); _editWatch.Dispose(); _editWatch = null; }
             if (_mouseHook == IntPtr.Zero) return;
             UnhookWindowsHookEx(_mouseHook);
             _mouseHook = IntPtr.Zero;
