@@ -25,6 +25,13 @@ public class GroupFormatTests
     }
 
     [Fact]
+    public void Members_TwoPeopleWithTheSameNameAndNoAddress_AreBothKept()
+    {
+        string o = GroupFormat.Members("Sales", new List<ContactMatch> { P("David Cohen", null), P("David Cohen", null) }, 50, true);
+        Assert.Contains("has 2 members:", o);
+    }
+
+    [Fact]
     public void Members_OverTheLimit_SaysSo()
     {
         var many = new List<ContactMatch> { P("A", "a@x.com"), P("B", "b@x.com"), P("C", "c@x.com") };

@@ -10,7 +10,16 @@ namespace OfficeAi.Shared
         // members: what the server returned for the group. complete: false when the server said the list is partial.
         public static string Members(string group, IReadOnlyList<ContactMatch> members, int limit, bool complete)
         {
-            List<ContactMatch> all = ContactSearchFormat.Dedupe(members, int.MaxValue);
+            // Dedupe by address; a member with no address is kept as is, since two of them with the same name are two people.
+            var withEmail = new List<ContactMatch>();
+            var noEmail = new List<ContactMatch>();
+            foreach (ContactMatch m in members)
+            {
+                if (!string.IsNullOrEmpty(m.Email)) withEmail.Add(m);
+                else if (!string.IsNullOrEmpty(m.FullName) || !string.IsNullOrEmpty(m.DisplayName)) noEmail.Add(m);
+            }
+            List<ContactMatch> all = ContactSearchFormat.Dedupe(withEmail, int.MaxValue);
+            all.AddRange(noEmail);
             if (all.Count == 0) return "The group \"" + group + "\" has no members" + (complete ? "." : " the server would list.");
             return Body("The group \"" + group + "\" has " + all.Count + (all.Count == 1 ? " member" : " members") + (complete ? "" : " (the server returned only part of the list)"),
                 all, all.Count, limit, "Members that are themselves groups are marked [group]; call get_group_members again with that group's address to expand it.");
