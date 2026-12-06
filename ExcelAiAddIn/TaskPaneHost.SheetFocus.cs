@@ -108,8 +108,11 @@ namespace ExcelAiAddIn
                 back.Stop();
                 back.Dispose();
                 RestoreSelection();
-                _committingEdit = false;
                 FocusPage();
+                // Excel may finish the Enter after this, so check once more a little later and select again if it moved.
+                var again = new Timer { Interval = 300 };
+                again.Tick += (s2, e2) => { again.Stop(); again.Dispose(); RestoreSelection(); _committingEdit = false; };
+                again.Start();
             };
             back.Start();
         }
@@ -117,13 +120,17 @@ namespace ExcelAiAddIn
         // Enter moved the selection down one row; put it back where it was before the edit.
         private void RestoreSelection()
         {
-            if (_selSheet == null || _selAddress == null) return;
+            if (_selSheet == null || _selAddress == null) { DebugLog.Write("edit-commit: no selection remembered, not restoring"); return; }
             try
             {
                 var sheet = (Microsoft.Office.Interop.Excel.Worksheet)_workbook.Worksheets[_selSheet];
+                string now = null;
+                try { now = ((Microsoft.Office.Interop.Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { }
+                if (now == _selActive) { DebugLog.Write("edit-commit: the active cell is already " + now); return; }
                 sheet.Activate();
                 sheet.Range[_selAddress].Select();
                 if (_selActive != null) sheet.Range[_selActive].Activate();
+                DebugLog.Write("edit-commit: selected " + _selSheet + "!" + _selAddress + " (active " + _selActive + ") again; it was " + now);
             }
             catch (Exception ex) { DebugLog.WriteException("edit-commit: restoring the selection", ex); }
         }
