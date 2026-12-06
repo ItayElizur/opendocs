@@ -15,10 +15,12 @@ namespace ExcelAiAddIn
         private bool _objectSelected;   // the last scope sent was an object, so a click back on cells must send the range again
 
         private Timer _objectCheck;
+        private bool _objectCheckPosted;   // a check is already on its way; the hook posts at most one at a time
 
         // One check 150 ms after the last click on the grid; a click inside that time restarts the wait.
         internal void ScheduleObjectCheck()
         {
+            _objectCheckPosted = false;
             if (IsDisposed || !IsHandleCreated) return;
             if (_objectCheck == null)
             {
@@ -49,6 +51,7 @@ namespace ExcelAiAddIn
                 }
 
                 List<KeyValuePair<string, string>> objects = SelectedObjects(app, selection);
+                DebugLog.Write("object-check: " + string.Join(", ", objects.Select(o => o.Value + " " + o.Key)));
                 if (objects.Count == 0) return;
                 _objectSelected = true;
                 string sheetName = (string)((dynamic)app.ActiveSheet).Name;

@@ -195,7 +195,9 @@ namespace ExcelAiAddIn
         {
             try
             {
-                if (code >= 0 && (int)wParam == WM_LBUTTONUP && IsHandleCreated)
+                // HC_ACTION (0) is a message being taken from the queue. HC_NOREMOVE (3) is a peek, and Excel peeks at a pending
+                // message again and again, so a peek must not start anything: posting from it kept Excel's queue busy forever.
+                if (code == 0 && (int)wParam == WM_LBUTTONUP && IsHandleCreated)
                 {
                     // A chart or shape is selected by a click on the grid, and Excel raises no event for it (#126). Only the
                     // release is used and the check runs a moment later: Excel tracks the mouse between press and release, and a
@@ -203,7 +205,11 @@ namespace ExcelAiAddIn
                     IntPtr up = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
                     var upName = new StringBuilder(64);
                     GetClassName(up, upName, upName.Capacity);
-                    if (upName.ToString() == "EXCEL7") BeginInvoke(new Action(ScheduleObjectCheck));
+                    if (upName.ToString() == "EXCEL7" && !_objectCheckPosted)
+                    {
+                        _objectCheckPosted = true;
+                        BeginInvoke(new Action(ScheduleObjectCheck));
+                    }
                 }
                 else if (code >= 0 && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
                 {
