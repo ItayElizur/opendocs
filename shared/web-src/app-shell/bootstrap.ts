@@ -391,8 +391,11 @@ function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boole
   if (!raw.hasSelection) return null
   if (raw.app === 'excel') {
     if (raw.selKind === 'objects') {
-      const names = (raw.objects ?? []).map((o) => o.name)
-      return { hasSelection: true, extent: { kind: 'shapes', count: names.length, primaryName: names.length === 1 ? names[0] ?? null : null } }
+      const objects = raw.objects ?? []
+      const names = objects.map((o) => o.name)
+      // "2 charts" / "2 pictures" when they are all of one kind, else "2 shapes".
+      const noun = objects.length > 0 && objects.every((o) => o.type === 'chart') ? 'charts' : objects.length > 0 && objects.every((o) => o.type === 'picture') ? 'pictures' : undefined
+      return { hasSelection: true, extent: { kind: 'shapes', count: names.length, primaryName: names.length === 1 ? names[0] ?? null : null, noun } }
     }
     if (raw.multi) {
       return { hasSelection: true, extent: { kind: 'multiArea', areaCount: raw.areaCount ?? 2, cellCount: raw.cellCount ?? 0 } }

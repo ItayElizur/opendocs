@@ -359,4 +359,12 @@ describe('an Excel chart or shape selected instead of cells (#126)', () => {
     expect(lastMessages()).toContain('chart \\"SalesChart\\" on Data')
     expect(lastMessages()).toContain('edit_chart')
   })
+
+  it('says "2 charts" for two charts and "2 shapes" for a chart and a shape', () => {
+    const { root } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...chart, objects: [{ name: 'A', type: 'chart' }, { name: 'B', type: 'chart' }] })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toContain('2 charts')
+    h.bridge.onSelectionChanged({ ...chart, objects: [{ name: 'A', type: 'chart' }, { name: 'B', type: 'shape' }] })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toContain('2 shapes')
+  })
 })

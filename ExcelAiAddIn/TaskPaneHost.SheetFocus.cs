@@ -45,6 +45,8 @@ namespace ExcelAiAddIn
         private const uint KEYEVENTF_KEYUP = 2;
         [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+        private const uint GA_ROOT = 2;
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -195,23 +197,22 @@ namespace ExcelAiAddIn
         {
             try
             {
-                // HC_ACTION (0) is a message being taken from the queue. HC_NOREMOVE (3) is a peek, and Excel peeks at a pending
-                // message again and again, so a peek must not start anything: posting from it kept Excel's queue busy forever.
-                if (code == 0 && (int)wParam == WM_LBUTTONUP && IsHandleCreated)
+                // Only a message taken from the queue starts anything, never a peek (FocusReturn.HookMessageIsNew).
+                if (FocusReturn.HookMessageIsNew(code) && (int)wParam == WM_LBUTTONUP && IsHandleCreated)
                 {
                     // A chart or shape is selected by a click on the grid, and Excel raises no event for it (#126). Only the
                     // release is used and the check runs a moment later: Excel tracks the mouse between press and release, and a
-                    // COM call made then can interrupt a click or drag.
+                    // COM call made then can interrupt a click or drag. Only the pane of the window that was clicked reacts.
                     IntPtr up = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
                     var upName = new StringBuilder(64);
                     GetClassName(up, upName, upName.Capacity);
-                    if (upName.ToString() == "EXCEL7" && !_objectCheckPosted)
+                    if (FocusReturn.ReleaseOnGrid(code, true, upName.ToString()) && !_objectCheckPosted && GetAncestor(up, GA_ROOT) == GetAncestor(Handle, GA_ROOT))
                     {
                         _objectCheckPosted = true;
                         BeginInvoke(new Action(ScheduleObjectCheck));
                     }
                 }
-                else if (code >= 0 && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
+                else if (FocusReturn.HookMessageIsNew(code) && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
                 {
                     IntPtr target = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
                     var name = new StringBuilder(64);

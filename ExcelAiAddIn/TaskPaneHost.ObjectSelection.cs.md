@@ -9,7 +9,10 @@ chart, picture or shape raised nothing, so the pane's scope pill and the context
 
 There is no event, so the mouse hook already used for #116 (`TaskPaneHost.SheetFocus.cs`) calls `CheckObjectSelection` after a
 left-button press or release on the grid window (`EXCEL7`, where charts and shapes are drawn). The call is posted with
-`BeginInvoke`, so it runs after Excel has handled the click. Each pane acts only when the active workbook is its own.
+`BeginInvoke`, so it runs after Excel has handled the click. Two rules keep it from misbehaving:
+
+- **Only a message taken from the queue counts** (`FocusReturn.HookMessageIsNew`, unit tested). A WH_MOUSE hook is also called for each peek at a queued message (code 3), and Excel peeks at a pending mouse release again and again. The first version started its work from those calls and posted a message each time, so Excel's queue never emptied: one click wrote 2,757 log lines and froze Excel. The press branch (the #116 focus move) uses the same rule.
+- **Only the pane of the clicked window reacts**: the grid's top-level window must be the pane's own (`GetAncestor`), so with several workbooks open one click starts one timer, not one per pane. A pane also checks that the active workbook is its own before it reads the selection.
 
 - `Application.Selection` is a `Range`: nothing to do, unless the last thing sent was an object (`_objectSelected`), in which case
   the range is sent again through `OnSelectionChanged`. The next real range event also clears the flag.
