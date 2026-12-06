@@ -346,3 +346,25 @@ describe('editing modes switched off by policy.json', () => {
     expect(h.streams[0]!.req.tools ?? []).toEqual([])
   })
 })
+
+describe('an Excel chart or shape selected instead of cells (#126)', () => {
+  const chart = { hasSelection: true, app: 'excel', selKind: 'objects', sheet: 'Data', objects: [{ name: 'SalesChart', type: 'chart' }] }
+
+  it('tells the model the object and its name, and shows it in the pill', async () => {
+    const { root, send } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged(chart)
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toContain('SalesChart')
+    send('make it blue')
+    await flush()
+    expect(lastMessages()).toContain('chart \\"SalesChart\\" on Data')
+    expect(lastMessages()).toContain('edit_chart')
+  })
+
+  it('says "2 charts" for two charts and "2 shapes" for a chart and a shape', () => {
+    const { root } = boot({ useSelectionContext: true })
+    h.bridge.onSelectionChanged({ ...chart, objects: [{ name: 'A', type: 'chart' }, { name: 'B', type: 'chart' }] })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toContain('2 charts')
+    h.bridge.onSelectionChanged({ ...chart, objects: [{ name: 'A', type: 'chart' }, { name: 'B', type: 'shape' }] })
+    expect(root.querySelector('#scopeHintLabel')!.textContent).toContain('2 shapes')
+  })
+})

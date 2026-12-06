@@ -14,7 +14,7 @@ namespace ExcelAiAddIn
         private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
         private HookProc _mouseProc;   // kept in a field so the delegate is not collected while hooked
         private IntPtr _mouseHook;
-        private const int WH_MOUSE = 7, WM_LBUTTONDOWN = 0x0201;
+        private const int WH_MOUSE = 7, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
 
         [StructLayout(LayoutKind.Sequential)] private struct Pt { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] private struct MouseHook { public Pt Pt; public IntPtr Hwnd; public uint HitTest; public IntPtr Extra; }
@@ -45,6 +45,8 @@ namespace ExcelAiAddIn
         private const uint KEYEVENTF_KEYUP = 2;
         [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+        private const uint GA_ROOT = 2;
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -171,6 +173,7 @@ namespace ExcelAiAddIn
         private void Unhook()
         {
             if (_editWatch != null) { _editWatch.Stop(); _editWatch.Dispose(); _editWatch = null; }
+            if (_objectCheck != null) { _objectCheck.Stop(); _objectCheck.Dispose(); _objectCheck = null; }
             if (_mouseHook == IntPtr.Zero) return;
             UnhookWindowsHookEx(_mouseHook);
             _mouseHook = IntPtr.Zero;
@@ -194,7 +197,22 @@ namespace ExcelAiAddIn
         {
             try
             {
-                if (code >= 0 && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
+                // Only a message taken from the queue starts anything, never a peek (FocusReturn.HookMessageIsNew).
+                if (FocusReturn.HookMessageIsNew(code) && (int)wParam == WM_LBUTTONUP && IsHandleCreated)
+                {
+                    // A chart or shape is selected by a click on the grid, and Excel raises no event for it (#126). Only the
+                    // release is used and the check runs a moment later: Excel tracks the mouse between press and release, and a
+                    // COM call made then can interrupt a click or drag. Only the pane of the window that was clicked reacts.
+                    IntPtr up = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
+                    var upName = new StringBuilder(64);
+                    GetClassName(up, upName, upName.Capacity);
+                    if (FocusReturn.ReleaseOnGrid(code, true, upName.ToString()) && !_objectCheckPosted && GetAncestor(up, GA_ROOT) == GetAncestor(Handle, GA_ROOT))
+                    {
+                        _objectCheckPosted = true;
+                        BeginInvoke(new Action(ScheduleObjectCheck));
+                    }
+                }
+                else if (FocusReturn.HookMessageIsNew(code) && (int)wParam == WM_LBUTTONDOWN && IsHandleCreated)
                 {
                     IntPtr target = Marshal.PtrToStructure<MouseHook>(lParam).Hwnd;
                     var name = new StringBuilder(64);

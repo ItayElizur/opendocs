@@ -88,6 +88,8 @@ namespace ExcelAiAddIn
                 return;
             }
 
+            _objectSelected = false;
+
             // The selection to go back to when a click in the pane ends a cell edit with Enter (SheetFocus.cs): Enter moves it.
             // No selection change is reported while a cell is being edited, so this is the selection from before the edit.
             if (!_committingEdit)

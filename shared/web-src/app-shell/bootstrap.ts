@@ -77,6 +77,7 @@ export type SelectionContext =
       effectiveCellCount: number
     }
   | { kind: 'slides'; slideIndexes: number[]; layoutName: string | null }
+  | { kind: 'excelObjects'; sheet: string; objects: { name: string; type: string }[] }
   | { kind: 'shapes'; slideIndex: number; shapeIndexes: number[]; names: string[]; textPreview: string[]; layoutName: string | null }
   | { kind: 'shapeText'; slideIndex: number; shapeIndex: number; text: string; paragraphs: string | null; layoutName: string | null }
   | {
@@ -110,6 +111,7 @@ export type SelectionContext =
 function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
   if (!raw.hasSelection) return { kind: 'none' }
   if (raw.app === 'excel') {
+    if (raw.selKind === 'objects') return { kind: 'excelObjects', sheet: raw.sheet ?? '', objects: raw.objects ?? [] }
     return {
       kind: 'range',
       sheet: raw.sheet ?? '',
@@ -263,6 +265,13 @@ function defaultDescribeSelection(ctx: SelectionContext): string {
         `Use this address directly with the range tools; call read_range if you need the values.`
       )
     }
+    case 'excelObjects': {
+      const list = ctx.objects.map((o) => `${o.type} "${o.name}"`).join(', ')
+      return (
+        `The user has selected ${list} on ${ctx.sheet}, not cells. ` +
+        `Pass the name to the tool that edits it (edit_chart's chartPath, edit_shape, delete_visual's visualId).`
+      )
+    }
     case 'slides':
       return (
         `The user has selected slide${ctx.slideIndexes.length > 1 ? 's' : ''} ${ctx.slideIndexes.join(', ')} (0-based).` +
@@ -381,6 +390,13 @@ function columnLetterToNumber(col: string): number {
 function toSelectionScopeUpdate(raw: RawSelectionPayload): { hasSelection: boolean; preview?: string; extent?: SelectionExtent } | null {
   if (!raw.hasSelection) return null
   if (raw.app === 'excel') {
+    if (raw.selKind === 'objects') {
+      const objects = raw.objects ?? []
+      const names = objects.map((o) => o.name)
+      // "2 charts" / "2 pictures" when they are all of one kind, else "2 shapes".
+      const noun = objects.length > 0 && objects.every((o) => o.type === 'chart') ? 'charts' : objects.length > 0 && objects.every((o) => o.type === 'picture') ? 'pictures' : undefined
+      return { hasSelection: true, extent: { kind: 'shapes', count: names.length, primaryName: names.length === 1 ? names[0] ?? null : null, noun } }
+    }
     if (raw.multi) {
       return { hasSelection: true, extent: { kind: 'multiArea', areaCount: raw.areaCount ?? 2, cellCount: raw.cellCount ?? 0 } }
     }

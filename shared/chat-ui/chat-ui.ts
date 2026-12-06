@@ -163,6 +163,8 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   scopeSlides:          { en: 'slides', he: 'שקופיות' },
   scopeShape:           { en: 'shape', he: 'צורה' },
   scopeShapes:          { en: 'shapes', he: 'צורות' },
+  scopeCharts:          { en: 'charts', he: 'תרשימים' },
+  scopePictures:        { en: 'pictures', he: 'תמונות' },
   scopeTextIn:          { en: 'text in', he: 'טקסט ב' },
   // Post-hoc addition (2026-08-24, user-reported): Word table/chart/SmartArt
   // selection nouns, so the pill shows a real pointer instead of nothing.
@@ -195,7 +197,7 @@ export type SelectionExtent =
   | { kind: 'wholeRow'; row: number }
   | { kind: 'multiArea'; areaCount: number; cellCount: number }
   | { kind: 'slides'; count: number }
-  | { kind: 'shapes'; count: number; primaryName: string | null }
+  | { kind: 'shapes'; count: number; primaryName: string | null; noun?: 'charts' | 'pictures' }
   | { kind: 'shapeText'; shapeName: string | null }
   | { kind: 'wordObject'; objectKind: 'table' | 'chart' | 'smartart'; objectIndex: number }
   | { kind: 'mailSelection'; count: number; subject: string }
@@ -1027,7 +1029,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       case 'slides':
         return `${extent.count} ${t(extent.count === 1 ? 'scopeSlide' : 'scopeSlides')}`
       case 'shapes':
-        return extent.count === 1 && extent.primaryName ? extent.primaryName : `${extent.count} ${t('scopeShapes')}`
+        return extent.count === 1 && extent.primaryName ? extent.primaryName : `${extent.count} ${t(extent.noun === 'charts' ? 'scopeCharts' : extent.noun === 'pictures' ? 'scopePictures' : 'scopeShapes')}`
       case 'shapeText':
         return `${t('scopeTextIn')} ${extent.shapeName ?? t('scopeShape')}`
       case 'wordObject': {

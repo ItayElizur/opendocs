@@ -5,6 +5,21 @@ namespace OfficeAi.Shared.Tests
 {
     public class FocusReturnTests
     {
+        [Theory]
+        [InlineData(0, true, "EXCEL7", true)]    // a release taken from the queue, on the grid
+        [InlineData(3, true, "EXCEL7", false)]   // a peek at the same release: Excel repeats it endlessly
+        [InlineData(0, false, "EXCEL7", false)]  // a press, not a release
+        [InlineData(0, true, "EXCEL6", false)]   // the cell editor, not the grid
+        [InlineData(-1, true, "EXCEL7", false)]  // the hook's "pass it on" code
+        public void ReleaseOnGrid_OnlyForARemovedReleaseOnTheGrid(int code, bool release, string cls, bool expected) =>
+            Assert.Equal(expected, FocusReturn.ReleaseOnGrid(code, release, cls));
+
+        [Theory]
+        [InlineData(0, true)]
+        [InlineData(3, false)]
+        [InlineData(-1, false)]
+        public void HookMessageIsNew_NotAPeek(int code, bool expected) => Assert.Equal(expected, FocusReturn.HookMessageIsNew(code));
+
         [Fact]
         public void ClickingTheDocumentDoesNotMoveFocusBack()
         {

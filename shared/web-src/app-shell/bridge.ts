@@ -77,8 +77,10 @@ export interface RawSelectionPayload {
   effectiveCellCount?: number
   effectiveRows?: number
   effectiveCols?: number
+  // Excel selKind 'objects' (#126): a chart, picture or shape is selected instead of cells; `sheet` is the sheet it is on.
+  objects?: { name: string; type: string }[]
   // PowerPoint (Task 3)
-  selKind?: 'slides' | 'shapes' | 'shapeText'
+  selKind?: 'slides' | 'shapes' | 'shapeText' | 'objects'
   slideIndexes?: number[]
   slideIndex?: number
   shapeIndexes?: number[]
