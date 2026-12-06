@@ -157,6 +157,8 @@ const pendingToolCalls = new Map<string, (result: ToolExecution) => void>()
 
 export function initBridge(handlers: BridgeHandlers): void {
   window.addEventListener('blur', notifyPaneBlur)
+  // A click in the page. Excel's host presses Enter in a cell that is being edited (TaskPaneHost.SheetFocus.cs.md).
+  window.addEventListener('pointerdown', () => chrome.webview.postMessage({ kind: 'pane-click' }), true)
   chrome.webview.addEventListener('message', (ev) => {
     const data = ev.data as OtherMessage & ToolResultMessage
     if (!data) return

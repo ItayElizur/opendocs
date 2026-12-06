@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Tasks;
 using OfficeAi.Shared;
@@ -23,7 +23,7 @@ namespace ExcelAiAddIn
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
-            return Task.FromResult(ExcelTools.Execute(GetChatId(), name, input));
+            return Task.FromResult(WithEditHint(ExcelTools.Execute(GetChatId(), name, input)));
         }
 
         protected override string GetChatId()
@@ -84,6 +84,24 @@ namespace ExcelAiAddIn
             {
                 PostSelection(new { kind = "selection-changed", app = "excel", hasSelection = false }, "excel:none");
                 return;
+            }
+
+            // The selection to go back to when a click in the pane ends a cell edit with Enter (SheetFocus.cs): Enter moves it.
+            // No selection change is reported while a cell is being edited, so this is the selection from before the edit.
+            if (!_committingEdit)
+            {
+                try
+                {
+                    _selSheet = sheet.Name;
+                    _selAddress = target.Address;
+                    try { _selActive = ((Excel.Range)Globals.ThisAddIn.Application.ActiveCell).Address; } catch { _selActive = null; }
+                }
+                catch (System.Exception ex) { DebugLog.WriteException("edit-commit: remembering the selection", ex); }
+            }
+            else
+            {
+                // Enter moved the selection: put it back right away (after this event returns) instead of waiting for the timer.
+                BeginInvoke(new System.Action(RestoreSelection));
             }
 
             string address = target.Address[false, false];

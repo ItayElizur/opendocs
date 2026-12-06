@@ -126,6 +126,10 @@
     <Compile Include="TaskPaneHost.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="TaskPaneHost.SheetFocus.cs">
+      <SubType>Code</SubType>
+      <DependentUpon>TaskPaneHost.cs</DependentUpon>
+    </Compile>
     <Compile Include="ExcelTools.cs">
       <SubType>Code</SubType>
     </Compile>
