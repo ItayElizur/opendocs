@@ -322,6 +322,75 @@ namespace OfficeAi.Shared
                 case "load-prompt-context":
                     SendPromptContext();
                     break;
+                // The Marketplace screen: install/uninstall skills in the user's own folders, and list what is there.
+                case "skill-install":
+                    ReplySkill(root, () =>
+                    {
+                        List<string> apps = SkillApps(root);
+                        SkillPackage.Install(
+                            Convert.FromBase64String(root.GetProperty("zipBase64").GetString()),
+                            root.GetProperty("sha256").GetString(),
+                            root.GetProperty("name").GetString(),
+                            root.GetProperty("id").GetString(),
+                            root.GetProperty("server").GetString(),
+                            apps.ConvertAll(a => SkillCatalog.UserRoot(a + "AiAddIn")),
+                            root.TryGetProperty("replace", out var replace) && replace.ValueKind == JsonValueKind.True);
+                        return new { apps };
+                    });
+                    break;
+                case "skill-uninstall":
+                    ReplySkill(root, () =>
+                    {
+                        List<string> apps = SkillApps(root);
+                        SkillPackage.Uninstall(apps.ConvertAll(a => SkillCatalog.UserRoot(a + "AiAddIn")), root.GetProperty("name").GetString());
+                        return new { apps };
+                    });
+                    break;
+                case "skills-installed":
+                    ReplySkill(root, () =>
+                    {
+                        var items = new List<InstalledSkill>();
+                        foreach (string app in SkillPackage.Apps) items.AddRange(SkillPackage.ScanUserRoot(app, SkillCatalog.UserRoot(app + "AiAddIn")));
+                        string current = ModePolicy.AppOf(_appDataFolderName);
+                        foreach (Skill s in SkillCatalog.For(_appDataFolderName))
+                            if (s.Source == "machine") items.Add(new InstalledSkill { Name = s.Name, App = current, Source = "it" });
+                        return new
+                        {
+                            items = items.ConvertAll(i => new { name = i.Name, app = i.App, source = i.Source, id = i.Id, server = i.Server, publishedId = i.PublishedId }),
+                        };
+                    });
+                    break;
+            }
+        }
+
+        // The apps a skill message names: a non-empty list of Word/Excel/PowerPoint/Outlook, each mapped to its folder.
+        private static List<string> SkillApps(JsonElement root)
+        {
+            var apps = new List<string>();
+            if (root.TryGetProperty("apps", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (JsonElement a in list.EnumerateArray())
+                    if (a.ValueKind == JsonValueKind.String && Array.IndexOf(SkillPackage.Apps, a.GetString()) >= 0 && !apps.Contains(a.GetString())) apps.Add(a.GetString());
+            if (apps.Count == 0) throw new SkillPackageException("bad_apps", "Choose at least one app.");
+            return apps;
+        }
+
+        // Runs one skill request and answers it as { kind: "skill-reply", requestId, ok, data | code + error }. Nothing
+        // may escape: the message handler runs on Office's UI thread.
+        private void ReplySkill(JsonElement root, Func<object> work)
+        {
+            string requestId = root.TryGetProperty("requestId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "";
+            try
+            {
+                PostMessage(new { kind = "skill-reply", requestId, ok = true, data = work() });
+            }
+            catch (SkillPackageException ex)
+            {
+                PostMessage(new { kind = "skill-reply", requestId, ok = false, code = ex.Code, error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("skill request", ex);
+                PostMessage(new { kind = "skill-reply", requestId, ok = false, code = "failed", error = ex.Message });
             }
         }
     }

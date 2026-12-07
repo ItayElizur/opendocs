@@ -26,6 +26,10 @@ A folder is skipped, with a line in `DebugLog`, when the name is not lowercase l
 64), or the description is missing or over 1024 characters. A missing `name` falls back to the folder name, as in
 Claude Code. A skipped folder never breaks the pane and cannot be read with `read_skill_file`.
 
+Folders whose name starts with `.` are never loaded. They are `SkillPackage`'s half-written marketplace installs
+(`.tmp-*`, `.old-*`, see `SkillPackage.cs.md`): one left behind by a crash would otherwise load, and since `.` sorts
+first it would win over the real folder of the same name.
+
 ## Why the model can only read listed files
 
 `read_skill_file` takes a skill name and a relative path. The skill is looked up in this app's catalog, so the model

@@ -200,6 +200,18 @@ public class SkillCatalogTests : IDisposable
         Assert.True(Read(skills, "big", "huge.md").IsError);
     }
 
+    // A half-written marketplace install (SkillPackage's .tmp-*/.old-*) sorts before the real folder; it must not load.
+    [Fact]
+    public void DotFolders_AreNeverLoaded()
+    {
+        Write(@"user\.tmp-abc\SKILL.md", "---\nname: report\ndescription: leftover\n---\nold");
+        Write(@"user\report\SKILL.md", "---\nname: report\ndescription: real\n---\nnew");
+
+        var skills = SkillCatalog.Load(Path.Combine(_root, "m"), Path.Combine(_root, "user"));
+
+        Assert.Equal(new[] { "real" }, skills.Select(s => s.Description));
+    }
+
     [Fact]
     public void Junctions_AreNeverScannedOrRead()
     {
