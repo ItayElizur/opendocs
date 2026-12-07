@@ -91,3 +91,21 @@ Model output can contain `[text](https://...)` links, rendered with `target="_bl
 inside the Office process. `NewWindowRequested` is now cancelled and an http/https link is opened with the system browser instead,
 and `NavigationStarting` cancels any navigation away from `http://appassets.local/` the same way, so the pane can only ever show its
 own page. The LLM endpoint is reached with `fetch`, which is not a navigation and is not affected. Not exercised in a live pane.
+
+## The startup script, and refreshing it (skills-reload)
+
+Everything the page must know before its own scripts run (API keys, the policy's modes and approvals, the skills,
+the skill server, the pane kind) is one script added with `AddScriptToExecuteOnDocumentCreatedAsync`. It runs on every
+load of the page, but its text is fixed when it is added.
+
+After the Marketplace installs or removes a skill, `PaneHostBase` handles `skills-reload`: `SkillCatalog.Invalidate`,
+then `RefreshStartupScriptAsync`, which builds the script again from disk, adds it, and removes the old one (added
+first, so a failure leaves the old script in place). The page then reloads itself when no reply is running
+(`shared/web-src/app-shell/skillReload.ts`); the chat comes back through `load-history`, as after an Office restart.
+
+The whole script is rebuilt, not only the skills: a reload replays it, so a script holding the keys from when the pane
+opened would hand the page keys the user has since changed in settings.
+
+Limits: other panes of the same app (another Word document's pane) keep their old script until they are reopened or
+Office restarts; the catalog cache is per process, so they get the new skills on their next refresh. Not verified
+against live Office: the script swap and the reload restoring the chat have only been reasoned about and built.

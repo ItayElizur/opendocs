@@ -867,6 +867,24 @@ describe('mountChatUI', () => {
     expect(panel.classList.contains('settings-open')).toBe(false)
   })
 
+  it('keeps an unsent message across a page reload, and forgets it once sent', () => {
+    const type = (root: HTMLElement, text: string) => {
+      const box = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+      box.value = text
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+      return box
+    }
+    type(setup().root, 'half-written question')
+    // A reload mounts a fresh panel in the same WebView; sessionStorage is what survives it.
+    const after = setup()
+    const box = after.root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    expect(box.value).toBe('half-written question')
+
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(after.onSend).toHaveBeenCalledWith('half-written question')
+    expect(setup().root.querySelector<HTMLTextAreaElement>('.ai-textarea')!.value).toBe('')
+  })
+
   it('the conversation button does nothing on the chat screen', () => {
     const { root, handle } = setup()
     handle.addUserMessage('still here')

@@ -360,6 +360,16 @@ namespace OfficeAi.Shared
                         };
                     });
                     break;
+                // After an install or uninstall: re-read this app's skills and rebuild the page's startup script, so the
+                // page's own reload (it waits until no reply is running) starts with them. See WebViewBridgeHost.cs.md.
+                case "skills-reload":
+                    ReplySkillAsync(root, async () =>
+                    {
+                        SkillCatalog.Invalidate(_appDataFolderName);
+                        await _bridge.RefreshStartupScriptAsync();
+                        return (object)new { };
+                    });
+                    break;
             }
         }
 
@@ -374,14 +384,16 @@ namespace OfficeAi.Shared
             return apps;
         }
 
+        private void ReplySkill(JsonElement root, Func<object> work) => ReplySkillAsync(root, () => Task.FromResult(work()));
+
         // Runs one skill request and answers it as { kind: "skill-reply", requestId, ok, data | code + error }. Nothing
-        // may escape: the message handler runs on Office's UI thread.
-        private void ReplySkill(JsonElement root, Func<object> work)
+        // may escape: it is async void on Office's UI thread, where an escaped exception would take Office down.
+        private async void ReplySkillAsync(JsonElement root, Func<Task<object>> work)
         {
             string requestId = root.TryGetProperty("requestId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "";
             try
             {
-                PostMessage(new { kind = "skill-reply", requestId, ok = true, data = work() });
+                PostMessage(new { kind = "skill-reply", requestId, ok = true, data = await work() });
             }
             catch (SkillPackageException ex)
             {
@@ -390,7 +402,8 @@ namespace OfficeAi.Shared
             catch (Exception ex)
             {
                 DebugLog.WriteException("skill request", ex);
-                PostMessage(new { kind = "skill-reply", requestId, ok = false, code = "failed", error = ex.Message });
+                try { PostMessage(new { kind = "skill-reply", requestId, ok = false, code = "failed", error = ex.Message }); }
+                catch (Exception postEx) { DebugLog.WriteException("skill reply", postEx); } // the pane closed meanwhile
             }
         }
     }

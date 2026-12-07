@@ -12,6 +12,7 @@ import {
   injectedSkills,
   postNewChatDivider,
   postTlsBypass,
+  reloadSkills,
   requestDocSettings,
   requestHistory,
   requestOfficeLanguage,
@@ -25,6 +26,7 @@ import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
+import { createSkillReloader } from './skillReload'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -1005,6 +1007,11 @@ export function startAddIn(config: AddInConfig): void {
   }
 
   let directCallRunning = false
+  const skillReloader = createSkillReloader({
+    isBusy: () => loop.busy || directCallRunning,
+    refreshHost: reloadSkills,
+    reloadPage: () => location.reload(),
+  })
   // Bumped by New chat so a call that finishes afterwards is dropped, as AgentLoop does for model runs.
   let directCallGeneration = 0
   function runDirectCall(name: string, args: Record<string, unknown>, text: string): void {
@@ -1038,7 +1045,8 @@ export function startAddIn(config: AddInConfig): void {
   // the user bubble and persistence already happened at queue time, so this
   // only needs to start the model run (see `bootstrap.ts.md`).
   function dispatchQueuedIfAny(): void {
-    if (pendingQueuedText === null) return
+    // A skill change waits for the shell to be idle with nothing queued, so the queued message is sent first.
+    if (pendingQueuedText === null) return skillReloader.onIdle()
     const queued = pendingQueuedText
     pendingQueuedText = null
     ui.beginAssistantMessage()

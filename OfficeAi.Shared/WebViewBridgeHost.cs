@@ -53,6 +53,40 @@ namespace OfficeAi.Shared
 
         public WebView2 WebView => _webView;
 
+        private string _appDataFolderName;
+        private string _paneKind;
+        private string _startupScriptId;
+
+        // What the page reads before any of its own scripts run. Built from disk each time, so a rebuilt script (see
+        // RefreshStartupScriptAsync) carries keys saved and skills installed since the pane opened.
+        private string StartupScript()
+        {
+            return
+                // The API keys live DPAPI-encrypted on disk (SecretStore), never in the page's localStorage; they are
+                // handed to the page here as window.__opendocsSecrets (provider id -> key).
+                "window.__opendocsSecrets = " + JsonSerializer.Serialize(SecretStore.Load(_appDataFolderName)) + ";" +
+                // This app's rules from the administrator's policy.json (ModePolicy): modes the page hides, and
+                // tool -> modes that need an Approve before the model's call runs.
+                "window.__opendocsDisabledModes = " + JsonSerializer.Serialize(ModePolicy.DisabledFor(_appDataFolderName)) + ";" +
+                "window.__opendocsApprovals = " + JsonSerializer.Serialize(ModePolicy.ApprovalsFor(_appDataFolderName)) + ";" +
+                // This app's skills (SkillCatalog, cached per Office process until SkillCatalog.Invalidate).
+                "window.__opendocsSkills = " + SkillCatalog.ToPageJson(SkillCatalog.For(_appDataFolderName)) + ";" +
+                // The skill marketplace from policy.json, or null (no Marketplace screen).
+                "window.__opendocsSkillServer = " + ModePolicy.SkillServerJson(ModePolicy.SkillServer()) + ";" +
+                "window.__opendocsPaneKind = " + JsonSerializer.Serialize(_paneKind) + ";";
+        }
+
+        /// <summary>Replaces the startup script with a freshly built one, so the page's next load sees the current
+        /// skills and keys. The page reloads itself afterwards (skills-reload). See WebViewBridgeHost.cs.md.</summary>
+        public async Task RefreshStartupScriptAsync()
+        {
+            CoreWebView2 core = _webView.CoreWebView2;
+            if (core == null || _startupScriptId == null) throw new InvalidOperationException("The pane has not finished starting.");
+            string next = await core.AddScriptToExecuteOnDocumentCreatedAsync(StartupScript());
+            core.RemoveScriptToExecuteOnDocumentCreated(_startupScriptId);
+            _startupScriptId = next;
+        }
+
         public WebViewBridgeHost(
             Control host,
             ToolExecutor executor,
@@ -97,19 +131,9 @@ namespace OfficeAi.Shared
                     args.Request.Headers.SetHeader("Pragma", "no-cache");
                 };
 
-                // The API keys live DPAPI-encrypted on disk (SecretStore), never in the page's localStorage; they are handed
-                // to the page here, before any of its scripts run, as window.__opendocsSecrets (provider id -> key).
-                await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                    "window.__opendocsSecrets = " + JsonSerializer.Serialize(SecretStore.Load(appDataFolderName)) + ";" +
-                    // This app's rules from the administrator's policy.json (ModePolicy): modes the page hides, and
-                    // tool -> modes that need an Approve before the model's call runs.
-                    "window.__opendocsDisabledModes = " + JsonSerializer.Serialize(ModePolicy.DisabledFor(appDataFolderName)) + ";" +
-                    "window.__opendocsApprovals = " + JsonSerializer.Serialize(ModePolicy.ApprovalsFor(appDataFolderName)) + ";" +
-                    // This app's skills (SkillCatalog), read once per Office process.
-                    "window.__opendocsSkills = " + SkillCatalog.ToPageJson(SkillCatalog.For(appDataFolderName)) + ";" +
-                    // The skill marketplace from policy.json, or null (no Marketplace screen).
-                    "window.__opendocsSkillServer = " + ModePolicy.SkillServerJson(ModePolicy.SkillServer()) + ";" +
-                    "window.__opendocsPaneKind = " + JsonSerializer.Serialize(paneKind) + ";");
+                _appDataFolderName = appDataFolderName;
+                _paneKind = paneKind;
+                _startupScriptId = await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(StartupScript());
 
                 // The Approve card and the mode menu are enforced by the page, so an installed (Release) pane must not be
                 // scriptable from developer tools (F12 / Inspect). A Debug build keeps them for development.

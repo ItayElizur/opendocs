@@ -1440,6 +1440,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     const parsed = parseDirectCall(text)
     if (!parsed.ok || !options.onDirectCall?.(parsed.name, parsed.args, text)) return true
     textarea.value = ''
+    saveDraft()
     updateTextareaDir()
     pushSentHistory(text)
     chipDockEl.hidden = true
@@ -1462,6 +1463,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // The raw box text, so a leading space means an ordinary message, as it does for the palette.
     if (trySendDirect(textarea.value.trimEnd())) return
     textarea.value = ''
+    saveDraft()
     updateTextareaDir()
     pushSentHistory(text)
     // Continuing a reopened conversation with a real message means the user
@@ -1471,7 +1473,22 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     options.onSend(text)
   }
 
+  // The unsent message survives a page reload (the pane reloads itself after a skill is installed): sessionStorage
+  // lives as long as this pane's WebView, not across Office restarts.
+  const DRAFT_KEY = 'opendocs:draft'
+  function saveDraft(): void {
+    try {
+      if (textarea.value) sessionStorage.setItem(DRAFT_KEY, textarea.value)
+      else sessionStorage.removeItem(DRAFT_KEY)
+    } catch { /* storage blocked: the draft is only a convenience */ }
+  }
+  try {
+    const draft = sessionStorage.getItem(DRAFT_KEY)
+    if (draft) { textarea.value = draft; updateTextareaDir() }
+  } catch { /* as above */ }
+
   textarea.addEventListener('input', () => {
+    saveDraft()
     updateTextareaDir()
     paletteDismissed = false
     paletteShowErrors = false

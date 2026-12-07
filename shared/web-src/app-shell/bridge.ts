@@ -192,6 +192,11 @@ export function uninstallSkill(name: string, apps: OfficeApp[]): Promise<SkillRe
   return skillRequest('skill-uninstall', { name, apps })
 }
 
+/** Re-reads this app's skills on the host and rebuilds the page's startup script; the page then reloads (skillReload.ts). */
+export function reloadSkills(): Promise<SkillReply<Record<string, never>>> {
+  return skillRequest('skills-reload', {})
+}
+
 /** Every skill in the four apps' user folders, plus this app's IT-installed ones. */
 export function listInstalledSkills(): Promise<SkillReply<{ items: InstalledSkill[] }>> {
   return skillRequest('skills-installed', {})
