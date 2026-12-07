@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   skills: [] as unknown[],
   approvals: {} as Record<string, string[]>,
   bridge: null as any,
+  hostCalls: [] as string[],
 }))
 
 vi.mock('../web-src/app-shell/bridge', () => ({
@@ -18,9 +19,9 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   injectedDisabledModes: () => [],
   injectedApprovals: () => h.approvals,
   injectedSkills: () => h.skills,
-  postNewChatDivider: () => {},
+  postNewChatDivider: () => { h.hostCalls.push('new-chat-divider') },
   postTlsBypass: () => {},
-  reloadSkills: () => Promise.resolve({ ok: true, data: {} }),
+  reloadWithNewSkills: () => { h.hostCalls.push('reload-with-new-skills') },
   requestDocSettings: () => {},
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
@@ -58,7 +59,8 @@ function boot() {
   h.toolCalls.length = 0
   h.persisted.length = 0
   h.streams.length = 0
-  startAddIn({
+  h.hostCalls.length = 0
+  const shell = startAddIn({
     tools: [
       { name: 'read_doc', description: 'reads', inputSchema: { type: 'object' } },
       { name: 'edit_doc', description: 'edits', inputSchema: { type: 'object' } },
@@ -83,11 +85,56 @@ function boot() {
     h.streams.at(-1)!.cb.onDone()
     await flush()
   }
-  return { root, send, reply }
+  return { root, send, reply, shell }
 }
 
 const userTexts = () => h.streams.at(-1)!.req.messages.filter((m: any) => m.role === 'user').map((m: any) => m.text as string)
 const toolNames = () => h.streams.at(-1)!.req.tools.map((t: { name: string }) => t.name)
+
+describe('a skill change takes effect in a new chat', () => {
+  beforeEach(() => { h.skills = [REPORT]; h.approvals = {} })
+  const newChat = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!.click()
+  const banner = (root: HTMLElement) => root.querySelector<HTMLElement>('#skillsBanner')!
+
+  it('a new chat with no skill change does not reload', () => {
+    const { root } = boot()
+    newChat(root)
+    expect(h.hostCalls).toEqual(['new-chat-divider'])
+  })
+
+  it('shows the banner, and the next new chat reloads after the divider', () => {
+    const { root, shell } = boot()
+    expect(banner(root).hidden).toBe(true)
+    shell.skillsChanged()
+    expect(banner(root).hidden).toBe(false)
+    expect(banner(root).textContent).toContain('Start a new chat (+)')
+    newChat(root)
+    // The host handles messages in order, so the reloaded page opens on the new, empty chat.
+    expect(h.hostCalls).toEqual(['new-chat-divider', 'reload-with-new-skills'])
+  })
+
+  it('closing the banner only hides it: the next new chat still loads the change, and a later change shows it again', () => {
+    const { root, shell } = boot()
+    shell.skillsChanged()
+    banner(root).querySelector<HTMLButtonElement>('.ai-banner-x')!.click()
+    expect(banner(root).hidden).toBe(true)
+    shell.skillsChanged()
+    expect(banner(root).hidden).toBe(false)
+    banner(root).querySelector<HTMLButtonElement>('.ai-banner-x')!.click()
+    newChat(root)
+    expect(h.hostCalls).toEqual(['new-chat-divider', 'reload-with-new-skills'])
+  })
+
+  it('never interrupts a running reply: the change waits for the user\'s new chat', async () => {
+    const { root, shell, send } = boot()
+    send('hello')
+    await flush()
+    shell.skillsChanged()
+    expect(h.hostCalls).toEqual([])
+    newChat(root)
+    expect(h.hostCalls).toEqual(['new-chat-divider', 'reload-with-new-skills'])
+  })
+})
 
 describe('skills in the app shell', () => {
   beforeEach(() => { h.skills = [REPORT]; h.approvals = {} })

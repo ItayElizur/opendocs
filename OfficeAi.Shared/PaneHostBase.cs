@@ -360,17 +360,25 @@ namespace OfficeAi.Shared
                         };
                     });
                     break;
-                // After an install or uninstall: re-read this app's skills and rebuild the page's startup script, so the
-                // page's own reload (it waits until no reply is running) starts with them. See WebViewBridgeHost.cs.md.
-                case "skills-reload":
-                    ReplySkillAsync(root, async () =>
-                    {
-                        SkillCatalog.Invalidate(_appDataFolderName);
-                        await _bridge.RefreshStartupScriptAsync();
-                        return (object)new { };
-                    });
+                // A New chat after skills changed: the page sent new-chat-divider first (handled above, in order), so the
+                // reloaded page opens on the new, empty chat with the current skills. See WebViewBridgeHost.cs.md.
+                case "reload-with-new-skills":
+                    ReloadWithNewSkills();
                     break;
             }
+        }
+
+        // async void on Office's UI thread, so nothing may escape. On failure the page stays as it is: the user is in the
+        // new chat, with the skills from before, until Office restarts.
+        private async void ReloadWithNewSkills()
+        {
+            try
+            {
+                SkillCatalog.Invalidate(_appDataFolderName);
+                await _bridge.RefreshStartupScriptAsync();
+                _bridge.WebView.CoreWebView2?.Reload();
+            }
+            catch (Exception ex) { DebugLog.WriteException("reload-with-new-skills", ex); }
         }
 
         // The apps a skill message names: a non-empty list of Word/Excel/PowerPoint/Outlook, each mapped to its folder.
@@ -384,16 +392,14 @@ namespace OfficeAi.Shared
             return apps;
         }
 
-        private void ReplySkill(JsonElement root, Func<object> work) => ReplySkillAsync(root, () => Task.FromResult(work()));
-
         // Runs one skill request and answers it as { kind: "skill-reply", requestId, ok, data | code + error }. Nothing
-        // may escape: it is async void on Office's UI thread, where an escaped exception would take Office down.
-        private async void ReplySkillAsync(JsonElement root, Func<Task<object>> work)
+        // may escape: the message handler runs on Office's UI thread.
+        private void ReplySkill(JsonElement root, Func<object> work)
         {
             string requestId = root.TryGetProperty("requestId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "";
             try
             {
-                PostMessage(new { kind = "skill-reply", requestId, ok = true, data = await work() });
+                PostMessage(new { kind = "skill-reply", requestId, ok = true, data = work() });
             }
             catch (SkillPackageException ex)
             {

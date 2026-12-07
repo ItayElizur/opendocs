@@ -12,7 +12,7 @@ import {
   injectedSkills,
   postNewChatDivider,
   postTlsBypass,
-  reloadSkills,
+  reloadWithNewSkills,
   requestDocSettings,
   requestHistory,
   requestOfficeLanguage,
@@ -26,7 +26,6 @@ import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
-import { createSkillReloader } from './skillReload'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -526,7 +525,12 @@ function todayContextLine(): string {
 /** Boots one add-in's chat panel: WebView2 bridge, settings, transport, chat-UI
  * mount, and AgentLoop event plumbing (see `bootstrap.ts.md`); each app supplies
  * only what is genuinely app-specific through `config`. */
-export function startAddIn(config: AddInConfig): void {
+export interface AddInShell {
+  /** A skill was installed or removed: show the "start a new chat" banner, and make the next New chat load the change. */
+  skillsChanged(): void
+}
+
+export function startAddIn(config: AddInConfig): AddInShell {
   // Editing-mode control: client-side filtering only (first line of defense);
   // the real enforcement is server-side in each app's *Tools.Execute. Must
   // resolve identically to mountChatUI's own `defaultMode` computation below
@@ -843,6 +847,9 @@ export function startAddIn(config: AddInConfig): void {
       beginConversation()
       ui.resetToEmpty()
       showPolicyNotices()
+      // The skill list is fixed when the page starts, so a new chat after a change reloads the page with the current
+      // skills. Posted after the divider above, which the host handles first: the reloaded page opens on this empty chat.
+      if (skillsChanged) reloadWithNewSkills()
     },
     onModeChange: (mode: EditingMode) => {
       editingMode = mode
@@ -1007,11 +1014,8 @@ export function startAddIn(config: AddInConfig): void {
   }
 
   let directCallRunning = false
-  const skillReloader = createSkillReloader({
-    isBusy: () => loop.busy || directCallRunning,
-    refreshHost: reloadSkills,
-    reloadPage: () => location.reload(),
-  })
+  // Set once a skill is installed or removed; the next New chat then reloads the page with the change.
+  let skillsChanged = false
   // Bumped by New chat so a call that finishes afterwards is dropped, as AgentLoop does for model runs.
   let directCallGeneration = 0
   function runDirectCall(name: string, args: Record<string, unknown>, text: string): void {
@@ -1045,8 +1049,7 @@ export function startAddIn(config: AddInConfig): void {
   // the user bubble and persistence already happened at queue time, so this
   // only needs to start the model run (see `bootstrap.ts.md`).
   function dispatchQueuedIfAny(): void {
-    // A skill change waits for the shell to be idle with nothing queued, so the queued message is sent first.
-    if (pendingQueuedText === null) return skillReloader.onIdle()
+    if (pendingQueuedText === null) return
     const queued = pendingQueuedText
     pendingQueuedText = null
     ui.beginAssistantMessage()
@@ -1181,4 +1184,11 @@ export function startAddIn(config: AddInConfig): void {
   requestOfficeTheme()
   requestOfficeLanguage()
   requestPromptContext()
+
+  return {
+    skillsChanged() {
+      skillsChanged = true
+      ui.showSkillsChanged()
+    },
+  }
 }

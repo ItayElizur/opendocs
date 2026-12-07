@@ -92,20 +92,27 @@ inside the Office process. `NewWindowRequested` is now cancelled and an http/htt
 and `NavigationStarting` cancels any navigation away from `http://appassets.local/` the same way, so the pane can only ever show its
 own page. The LLM endpoint is reached with `fetch`, which is not a navigation and is not affected. Not exercised in a live pane.
 
-## The startup script, and refreshing it (skills-reload)
+## The startup script, and refreshing it (reload-with-new-skills)
 
 Everything the page must know before its own scripts run (API keys, the policy's modes and approvals, the skills,
 the skill server, the pane kind) is one script added with `AddScriptToExecuteOnDocumentCreatedAsync`. It runs on every
 load of the page, but its text is fixed when it is added.
 
-After the Marketplace installs or removes a skill, `PaneHostBase` handles `skills-reload`: `SkillCatalog.Invalidate`,
-then `RefreshStartupScriptAsync`, which builds the script again from disk, adds it, and removes the old one (added
-first, so a failure leaves the old script in place). The page then reloads itself when no reply is running
-(`shared/web-src/app-shell/skillReload.ts`); the chat comes back through `load-history`, as after an Office restart.
+New skills apply in a new chat, never in the middle of one. After the Marketplace installs or removes a skill, the page
+shows a closable banner ("start a new chat (+) to use them") and remembers the change (`bootstrap.ts`,
+`AddInShell.skillsChanged`). The next New chat (closing the banner does not cancel it) sends `new-chat-divider` and
+then `reload-with-new-skills`. The host handles them in that order: the divider is written, then `PaneHostBase`
+runs `SkillCatalog.Invalidate` and `RefreshStartupScriptAsync`, which builds the script again from disk, adds it and
+removes the old one (added first, so a failure leaves the old script in place), and reloads the page. Since the divider
+is already written, the reloaded page opens on the new, empty chat: nothing has to be restored. An unsent draft in the
+message box survives the reload in `sessionStorage` (`chat-ui.ts`).
 
-The whole script is rebuilt, not only the skills: a reload replays it, so a script holding the keys from when the pane
-opened would hand the page keys the user has since changed in settings.
+The whole script is rebuilt, and at New chat time rather than at install time: a reload replays it, so a script
+holding older keys would hand the page keys the user has since changed in settings.
 
-Limits: other panes of the same app (another Word document's pane) keep their old script until they are reopened or
-Office restarts; the catalog cache is per process, so they get the new skills on their next refresh. Not verified
-against live Office: the script swap and the reload restoring the chat have only been reasoned about and built.
+An earlier version reloaded the page by itself once the reply ended. It was dropped: a reload could cut into the
+conversation (a New chat or a queued message raced it), and the user had no say in when the conversation changed.
+
+Limits: other panes of the same app (another Word document's pane) keep their old skills until they are reopened or
+Office restarts. Not verified against live Office: the script swap and `CoreWebView2.Reload` have only been reasoned
+about and built.

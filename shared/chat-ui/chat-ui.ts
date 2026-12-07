@@ -28,6 +28,8 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
   conversation:         { en: 'Conversation', he: 'שיחה' },
+  skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
+  closeBanner:          { en: 'Close', he: 'סגור' },
   settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
   settingsBaseUrl:      { en: 'API Base URL', he: 'כתובת בסיס API' },
   settingsApiKey:       { en: 'API Key', he: 'מפתח API' },
@@ -343,6 +345,8 @@ export interface ChatUIHandle {
    * button that fires once and then removes itself.
    */
   showNotice(kind: 'truncated' | 'turnLimit', onContinue?: () => void): void
+  /** Shows the "skills changed, start a new chat" banner above the chat (again, if the user had closed it). */
+  showSkillsChanged(): void
   /** Looks up a STRINGS entry in the panel's current language - exposed so a
    * host app's shell (bootstrap.ts) can localize its own strings (e.g. the
    * "(no reply)" fallback) without duplicating this table. */
@@ -691,6 +695,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           </div>
         </div>
       </div>
+      <div class="ai-banner" id="skillsBanner" role="status" hidden><span class="ai-banner-text" data-t="skillsChanged"></span><button type="button" class="ai-banner-x" data-t-title="closeBanner">&times;</button></div>
       <div class="ai-chat"></div>
       <div class="ai-chip-dock" id="chipDock" hidden></div>
       <div class="ai-settings-view" id="settingsView">
@@ -795,6 +800,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const newChatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
   const settingsBtn = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
   const chatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
+  // Closing it only hides the reminder: the next New chat still loads the changed skills (bootstrap.ts).
+  const skillsBanner = root.querySelector<HTMLDivElement>('#skillsBanner')!
+  skillsBanner.querySelector('.ai-banner-x')!.addEventListener('click', () => { skillsBanner.hidden = true })
   const settingsPanel = root.querySelector<HTMLDivElement>('#settingsPanel')!
   const modeBtn = root.querySelector<HTMLButtonElement>('.ai-mode-btn')!
   const modeMenu = root.querySelector<HTMLDivElement>('#modeMenu')!
@@ -2286,6 +2294,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       div.textContent = message
       appendToChat(div)
       scrollToBottom()
+    },
+    showSkillsChanged() {
+      skillsBanner.hidden = false
     },
     showNotice(kind, onContinue) {
       const div = document.createElement('div')
