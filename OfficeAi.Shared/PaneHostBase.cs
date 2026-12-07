@@ -342,7 +342,7 @@ namespace OfficeAi.Shared
                     ReplySkill(root, () =>
                     {
                         List<string> apps = SkillApps(root);
-                        foreach (string app in apps) SkillPackage.Uninstall(SkillCatalog.UserRoot(app + "AiAddIn"), root.GetProperty("name").GetString());
+                        SkillPackage.Uninstall(apps.ConvertAll(a => SkillCatalog.UserRoot(a + "AiAddIn")), root.GetProperty("name").GetString());
                         return new { apps };
                     });
                     break;

@@ -9,7 +9,9 @@ folders (`SkillCatalog.UserRoot`, one per app) and removes them again. `PaneHost
 
 The server already checks every upload, but this end does not trust it: the server may be old, misconfigured or not
 the one IT meant, and the bytes crossed a network. `ReadZip` makes the same checks the server does (the server's
-`src/skill/archive.ts`): no path with `..`, a root, a drive letter, `:` or NUL; no links (Unix mode in the high bits of
+`src/skill/archive.ts`): no path with `..`, a root, a drive letter, `:` or NUL, and no name ending in a dot or a space
+(Windows drops those, so `SKILL.md.` would be written over the `SKILL.md` that was checked; `Path.GetFullPath` drops
+them too, so the "inside the folder" check would not notice); no links (Unix mode in the high bits of
 `ExternalAttributes`); no path twice, also not in another case (Windows would make them one file); at most 200 files
 of at most 256 KB each and 10 MB in all, counted while inflating so a header that lies about a size gets nowhere;
 `SKILL.md` at the root. Dot-entries and `__MACOSX` are dropped. `Install` then checks the sha256 the page got from the
@@ -41,7 +43,8 @@ Both start with a dot, so `SkillCatalog.ScanFiles` never lists them and the mode
 
 Only folders with `.opendocs-source.json`. A folder the user made (no marker) is refused with `not_marketplace`, and
 `Install` refuses to overwrite one (`exists`) unless the page passes `replace: true` after asking the user. The name
-is checked with `SkillCatalog.IsValidName` first, so `..\x` never reaches `Path.Combine`.
+is checked with `SkillCatalog.IsValidName` first, so `..\x` never reaches `Path.Combine`. Like `Install`,
+`Uninstall` is all apps or none: every folder is checked before the first is deleted.
 
 `SafeDelete` walks the tree itself and removes a junction or symlink as a link, never descending into it: a junction
 the user put inside a skill folder (pointing at their Documents) loses only the link.

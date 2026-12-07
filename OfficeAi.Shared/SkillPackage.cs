@@ -107,7 +107,8 @@ namespace OfficeAi.Shared
         {
             string[] segments = path.TrimEnd('/').Split('/');
             bool unsafePath = path.IndexOf('\0') >= 0 || path.StartsWith("/", StringComparison.Ordinal) || Regex.IsMatch(path, "^[A-Za-z]:") ||
-                segments.Any(s => s == "" || s == "." || s == ".." || s.IndexOf(':') >= 0);
+                // Windows drops a trailing dot or space, so "SKILL.md." would be written over the SKILL.md just checked.
+                segments.Any(s => s == "" || s == "." || s == ".." || s.IndexOf(':') >= 0 || s.EndsWith(".", StringComparison.Ordinal) || s.EndsWith(" ", StringComparison.Ordinal));
             if (unsafePath) throw Bad("unsafe_path", "The skill's zip has an entry with an unsafe path: " + path);
         }
 
@@ -181,15 +182,19 @@ namespace OfficeAi.Shared
             }
         }
 
-        /// <summary>Removes a skill the pane installed. A folder without the marketplace marker is the user's own and is
-        /// never deleted from here.</summary>
-        public static void Uninstall(string root, string name)
+        /// <summary>Removes a skill the pane installed from every root (one per app), or from none: every folder is checked
+        /// before the first is deleted. A folder without the marketplace marker is the user's own and is never deleted
+        /// from here.</summary>
+        public static void Uninstall(IList<string> roots, string name)
         {
             if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
-            string target = Path.Combine(root, name);
-            if (!Directory.Exists(target)) throw Bad("not_installed", name + " is not installed.");
-            if (ReadMarker(target, SourceMarker) == null) throw Bad("not_marketplace", name + " is your own skill; delete its folder yourself if you want it gone.");
-            SafeDelete(target);
+            foreach (string root in roots)
+            {
+                string target = Path.Combine(root, name);
+                if (!Directory.Exists(target)) throw Bad("not_installed", name + " is not installed in " + Path.GetFileName(Path.GetDirectoryName(root)) + ".");
+                if (ReadMarker(target, SourceMarker) == null) throw Bad("not_marketplace", name + " is your own skill; delete its folder yourself if you want it gone.");
+            }
+            foreach (string root in roots) SafeDelete(Path.Combine(root, name));
         }
 
         // Deletes a folder tree without ever following a link: a junction or symlink inside is removed as a link, so its

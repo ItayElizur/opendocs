@@ -89,6 +89,10 @@ public class SkillPackageTests : IDisposable
             ("unsafe_path", Skill("x", ("C:/x.md", "x", 0))),
             ("unsafe_path", Skill("x", ("refs\\..\\..\\x.md", "x", 0))),
             ("unsafe_path", Skill("x", ("a:b.md", "x", 0))),
+            // Windows drops a trailing dot or space: these would be written over the SKILL.md that was checked.
+            ("unsafe_path", Skill("x", ("SKILL.md.", Md("other"), 0))),
+            ("unsafe_path", Skill("x", ("SKILL.md ", Md("other"), 0))),
+            ("unsafe_path", Skill("x", ("refs./a.md", "x", 0))),
             ("symlink", Skill("x", ("link", "/etc/passwd", 0xA1FF))),
             ("duplicate_path", Skill("x", ("refs/a.md", "a", 0), ("refs/A.md", "A", 0))),
             ("file_too_large", Skill("x", ("big.md", new string('x', 256 * 1024 + 1), 0))),
@@ -160,13 +164,29 @@ public class SkillPackageTests : IDisposable
         Directory.CreateDirectory(Path.Combine(Word, "mine"));
         File.WriteAllText(Path.Combine(Word, "mine", "SKILL.md"), Md("mine"));
 
-        SkillPackage.Uninstall(Word, "x");
+        SkillPackage.Uninstall(new[] { Word }, "x");
         Assert.False(Directory.Exists(Path.Combine(Word, "x")));
-        Assert.Equal("not_marketplace", Code(() => SkillPackage.Uninstall(Word, "mine")));
+        Assert.Equal("not_marketplace", Code(() => SkillPackage.Uninstall(new[] { Word }, "mine")));
         Assert.True(File.Exists(Path.Combine(Word, "mine", "SKILL.md")));
-        Assert.Equal("not_installed", Code(() => SkillPackage.Uninstall(Word, "x")));
-        Assert.Equal("bad_name", Code(() => SkillPackage.Uninstall(Word, "..\\mine")));
-        Assert.Equal("bad_name", Code(() => SkillPackage.Uninstall(Word, "x\n")));
+        Assert.Equal("not_installed", Code(() => SkillPackage.Uninstall(new[] { Word }, "x")));
+        Assert.Equal("bad_name", Code(() => SkillPackage.Uninstall(new[] { Word }, "..\\mine")));
+        Assert.Equal("bad_name", Code(() => SkillPackage.Uninstall(new[] { Word }, "x\n")));
+    }
+
+    [Fact]
+    public void Uninstall_IsAllOrNothingAcrossApps()
+    {
+        Install(Skill("x"), "x", "id1");
+        Directory.CreateDirectory(Path.Combine(Outlook, "x"));
+        File.WriteAllText(Path.Combine(Outlook, "x", "SKILL.md"), Md("x")); // Outlook's x is the user's own
+
+        Assert.Equal("not_marketplace", Code(() => SkillPackage.Uninstall(new[] { Word, Outlook }, "x")));
+        Assert.True(Directory.Exists(Path.Combine(Word, "x"))); // Word's was not deleted before Outlook refused
+
+        Install(Skill("x"), "x", "id1", true, Outlook);
+        SkillPackage.Uninstall(new[] { Word, Outlook }, "x");
+        Assert.False(Directory.Exists(Path.Combine(Word, "x")));
+        Assert.False(Directory.Exists(Path.Combine(Outlook, "x")));
     }
 
     [Fact]
@@ -178,7 +198,7 @@ public class SkillPackageTests : IDisposable
         File.WriteAllText(Path.Combine(outside, "precious.docx"), "keep me");
         Junction(Path.Combine(Word, "x", "refs"), outside);
 
-        SkillPackage.Uninstall(Word, "x");
+        SkillPackage.Uninstall(new[] { Word }, "x");
 
         Assert.False(Directory.Exists(Path.Combine(Word, "x")));
         Assert.Equal("keep me", File.ReadAllText(Path.Combine(outside, "precious.docx")));
