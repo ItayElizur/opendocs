@@ -1,0 +1,149 @@
+{
+  "bad-name.md": {
+    "error": "the name 'Weekly_Report' must be lowercase letters, digits and hyphens (at most 64)"
+  },
+  "basic.md": {
+    "name": "weekly-report",
+    "description": "Writes the weekly status report from the notes in the document.",
+    "argumentHint": "[week number]",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "1. Read the whole document.\n2. Fill the template."
+  },
+  "bom-crlf.md": {
+    "name": "bom-crlf",
+    "description": "Windows line endings and a BOM.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Line one\nLine two"
+  },
+  "colon-in-value.md": {
+    "name": "colon-value",
+    "description": "Use when: the user asks for a recap",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "comments-unknown-keys.md": {
+    "name": "comments",
+    "description": "Unknown keys are ignored.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "empty-body.md": {
+    "name": "empty-body",
+    "description": "Nothing after the frontmatter.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": ""
+  },
+  "flags-other-values.md": {
+    "name": "flags-other",
+    "description": "Only the word true counts.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": false,
+    "body": "Body"
+  },
+  "flags.md": {
+    "name": "flags",
+    "description": "Flags set.",
+    "argumentHint": "",
+    "modelInvocable": false,
+    "userInvocable": false,
+    "body": "Body"
+  },
+  "folded-strip.md": {
+    "name": "folded-strip",
+    "description": "One two",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "folded.md": {
+    "name": "folded",
+    "description": "Writes the report from the notes.  Then stops.",
+    "argumentHint": "x",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "literal.md": {
+    "name": "literal",
+    "description": "Line one\nLine two",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "long-description.md": {
+    "error": "the description is longer than 1024 characters"
+  },
+  "long-name.md": {
+    "error": "the name 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' must be lowercase letters, digits and hyphens (at most 64)"
+  },
+  "max-description.md": {
+    "name": "max-description",
+    "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "max-name.md": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "description": "Name of exactly 64 characters.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "no-closing.md": {
+    "error": "the frontmatter has no closing ---"
+  },
+  "no-description.md": {
+    "error": "the frontmatter has no description"
+  },
+  "no-frontmatter.md": {
+    "error": "the frontmatter has no description"
+  },
+  "no-name.md": {
+    "name": "folder-fallback",
+    "description": "Takes its name from the folder.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body",
+    "dir": "folder-fallback"
+  },
+  "quotes.md": {
+    "name": "quoted-name",
+    "description": "Single quoted: keeps the colon",
+    "argumentHint": "[a] [b]",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "spaced-dashes.md": {
+    "name": "spaced",
+    "description": "Dashes with trailing spaces still delimit.",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  },
+  "unmatched-quotes.md": {
+    "name": "unmatched-quotes",
+    "description": "\"Starts with a quote only",
+    "argumentHint": "",
+    "modelInvocable": true,
+    "userInvocable": true,
+    "body": "Body"
+  }
+}
