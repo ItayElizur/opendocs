@@ -826,24 +826,53 @@ describe('mountChatUI', () => {
 
   // ---- FT-1: full settings view ----
 
-  it('More settings opens the settings view, the gear becomes "back", and back returns to chat', () => {
+  it('More settings opens the settings view and the conversation button returns to chat; the header keeps its buttons', () => {
     const { root } = setup()
     expect(root.querySelector('#settingsView')!.classList.contains('open')).toBe(false)
     const gear = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
-    expect(gear.title).toBe('Settings')
+    const chat = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
+    const plus = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
+    const panel = root.querySelector('.ai-panel')!
+    expect([gear.title, chat.title]).toEqual(['Settings', 'Conversation'])
+    expect([chat.getAttribute('aria-current'), gear.getAttribute('aria-current'), plus.hidden]).toEqual(['page', null, false])
 
     const moreSettingsBtn = root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!
     moreSettingsBtn.click()
-    expect(root.querySelector('.ai-panel')!.classList.contains('settings-open')).toBe(true)
-    expect(gear.title).toBe('Back to conversation')
+    expect(panel.classList.contains('settings-open')).toBe(true)
+    // The gear stays the gear (no icon swap), marked as the current screen; + is for the chat only.
+    expect([gear.title, gear.innerHTML]).toEqual(['Settings', '⚙'])
+    expect([chat.getAttribute('aria-current'), gear.getAttribute('aria-current'), plus.hidden]).toEqual([null, 'page', true])
     // Checks only the `hidden` IDL attribute; jsdom doesn't render CSS, so this
     // can't catch a stylesheet rule overriding [hidden] (see `chat-ui.test.ts.md`).
     expect(moreSettingsBtn.hidden).toBe(true)
 
     gear.click()
-    expect(root.querySelector('.ai-panel')!.classList.contains('settings-open')).toBe(false)
-    expect(gear.title).toBe('Settings')
+    expect(panel.classList.contains('settings-open')).toBe(true)
+
+    chat.click()
+    expect(panel.classList.contains('settings-open')).toBe(false)
+    expect([chat.getAttribute('aria-current'), gear.getAttribute('aria-current'), plus.hidden]).toEqual(['page', null, false])
     expect(moreSettingsBtn.hidden).toBe(false)
+  })
+
+  it('leaving the settings view through the conversation button asks about unsaved changes', () => {
+    const { root } = setup()
+    const panel = root.querySelector('.ai-panel')!
+    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
+    expect(root.querySelector<HTMLElement>('#discardBar')!.hidden).toBe(false)
+    expect(panel.classList.contains('settings-open')).toBe(true)
+    root.querySelector<HTMLButtonElement>('#discardYes')!.click()
+    expect(panel.classList.contains('settings-open')).toBe(false)
+  })
+
+  it('the conversation button does nothing on the chat screen', () => {
+    const { root, handle } = setup()
+    handle.addUserMessage('still here')
+    root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
+    expect(root.querySelector('.ai-msg-user')!.textContent).toBe('still here')
+    expect(root.querySelector<HTMLElement>('#settingsPanel')!.classList.contains('open')).toBe(false)
   })
 
   it('the gear button toggles the quick settings dropdown open and closed in chat view', () => {
@@ -865,7 +894,7 @@ describe('mountChatUI', () => {
     handle.addUserMessage('remember this')
     root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
-    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
   })
 
