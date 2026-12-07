@@ -156,6 +156,46 @@ export interface BridgeHandlers {
 }
 
 const pendingToolCalls = new Map<string, (result: ToolExecution) => void>()
+const pendingSkillReplies = new Map<string, (reply: SkillReply<unknown>) => void>()
+
+// ---- Marketplace skills (PaneHostBase's skill-* messages, OfficeAi.Shared/SkillPackage.cs) ----
+
+export type OfficeApp = 'Word' | 'Excel' | 'PowerPoint' | 'Outlook'
+/** A refusal carries the host's code (e.g. "exists", "sha_mismatch") for the page's logic, and an English message. */
+export type SkillReply<T> = { ok: true; data: T } | { ok: false; code: string; error: string }
+export interface InstalledSkill {
+  name: string
+  app: OfficeApp
+  /** marketplace: installed from the pane; own: a folder the user made; it: installed by IT for everyone */
+  source: 'marketplace' | 'own' | 'it'
+  id: string | null
+  server: string | null
+  /** An own skill the user published from the pane: its id on the server. */
+  publishedId: string | null
+}
+
+function skillRequest<T>(kind: string, payload: Record<string, unknown>): Promise<SkillReply<T>> {
+  const requestId = randomId()
+  return new Promise((resolve) => {
+    pendingSkillReplies.set(requestId, resolve as (reply: SkillReply<unknown>) => void)
+    chrome.webview.postMessage({ kind, requestId, ...payload })
+  })
+}
+
+/** Installs a downloaded skill into each app's user folder (all or none). `replace` overwrites a different skill of that name. */
+export function installSkill(skill: { id: string; name: string; server: string; sha256: string; zipBase64: string; apps: OfficeApp[]; replace?: boolean }): Promise<SkillReply<{ apps: OfficeApp[] }>> {
+  return skillRequest('skill-install', skill)
+}
+
+/** Removes a skill the pane installed; the user's own skills are refused ("not_marketplace"). */
+export function uninstallSkill(name: string, apps: OfficeApp[]): Promise<SkillReply<{ apps: OfficeApp[] }>> {
+  return skillRequest('skill-uninstall', { name, apps })
+}
+
+/** Every skill in the four apps' user folders, plus this app's IT-installed ones. */
+export function listInstalledSkills(): Promise<SkillReply<{ items: InstalledSkill[] }>> {
+  return skillRequest('skills-installed', {})
+}
 
 export function initBridge(handlers: BridgeHandlers): void {
   window.addEventListener('blur', notifyPaneBlur)
@@ -174,6 +214,13 @@ export function initBridge(handlers: BridgeHandlers): void {
         mutated: data.mutated,
         summary: data.summary,
       })
+      return
+    }
+    if (data.kind === 'skill-reply') {
+      const resolve = pendingSkillReplies.get(data.requestId)
+      if (!resolve) return
+      pendingSkillReplies.delete(data.requestId)
+      resolve(data.ok === true ? { ok: true, data: data.data } : { ok: false, code: String(data.code ?? 'failed'), error: String(data.error ?? '') })
       return
     }
     if (data.kind === 'history-loaded') {

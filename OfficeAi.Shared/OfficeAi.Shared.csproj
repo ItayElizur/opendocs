@@ -24,6 +24,7 @@
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" /> <!-- SmartArtText.cs: dynamic COM -->
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" /> <!-- SkillPackage.cs: marketplace skill zips -->
     <Reference Include="System.DirectoryServices.AccountManagement" />
     <Reference Include="System.Security" />
     <Reference Include="System.Windows.Forms" />

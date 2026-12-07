@@ -12,4 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OfficeAi.Shared\OfficeAi.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" /> <!-- SkillPackageTests builds zips -->
+  </ItemGroup>
 </Project>

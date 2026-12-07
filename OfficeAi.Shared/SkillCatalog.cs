@@ -90,6 +90,9 @@ namespace OfficeAi.Shared
                 {
                     try
                     {
+                        // Dot-folders are SkillPackage's half-written installs (.tmp-*, .old-*); a leftover one must
+                        // never load, and '.' sorts first, so it would shadow the real skill of the same name.
+                        if (dir.Name.StartsWith(".", StringComparison.Ordinal)) continue;
                         if (IsReparsePoint(dir)) { DebugLog.Write("skills: " + dir.FullName + " skipped, it is a link"); continue; }
                         var md = new FileInfo(Path.Combine(dir.FullName, "SKILL.md"));
                         if (!md.Exists || IsReparsePoint(md) || md.Length > MaxFileBytes) continue;
@@ -198,9 +201,15 @@ namespace OfficeAi.Shared
             return meta.TryGetValue(key, out v) && string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool IsReparsePoint(FileSystemInfo info)
+        internal static bool IsReparsePoint(FileSystemInfo info)
         {
             return (info.Attributes & FileAttributes.ReparsePoint) != 0;
+        }
+
+        /// <summary>The same rule Parse applies to a skill's name: safe as a single folder name.</summary>
+        internal static bool IsValidName(string name)
+        {
+            return name != null && name.Length <= 64 && NamePattern.IsMatch(name) && !name.EndsWith("\n", StringComparison.Ordinal);
         }
 
         /// <summary>The catalog as the page reads it (window.__opendocsSkills).</summary>
