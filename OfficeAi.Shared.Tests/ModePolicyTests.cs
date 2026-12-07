@@ -86,6 +86,57 @@ public class ModePolicyTests
         Assert.Equal(new[] { "trackChanges" }, p.Approvals["PowerPoint"]["*"]);
         Assert.Equal(new[] { "trackChanges" }, p.Approvals["Outlook"]["*"]);
         Assert.Equal(new[] { "commentOnly", "trackChanges" }, p.Approvals["Outlook"]["delete_email"]);
+        Assert.Null(p.SkillServer); // shipped without a marketplace: no Marketplace screen until IT sets one
+    }
+
+    [Fact]
+    public void SkillServer_ReadsUrlAndUpload_TrimsTheSlash_DefaultsUploadOn()
+    {
+        var s = ModePolicy.Parse("{ \"skillServer\": { \"url\": \" https://skills.contoso.local/api/ \", \"allowUpload\": false } }").SkillServer;
+        Assert.Equal("https://skills.contoso.local/api", s.Url);
+        Assert.False(s.AllowUpload);
+        Assert.True(ModePolicy.Parse("{ \"skillServer\": { \"url\": \"https://s.local\" } }").SkillServer.AllowUpload);
+        Assert.Equal("http://localhost:8080", ModePolicy.Parse("{ \"skillServer\": { \"url\": \"http://localhost:8080\" } }").SkillServer.Url);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"https://s.local\"")]
+    [InlineData("{ }")]
+    [InlineData("{ \"url\": 5 }")]
+    [InlineData("{ \"url\": \"skills.local\" }")]
+    [InlineData("{ \"url\": \"http://skills.local\" }")]
+    [InlineData("{ \"url\": \"ftp://skills.local\" }")]
+    [InlineData("{ \"url\": \"javascript:alert(1)\" }")]
+    [InlineData("{ \"url\": \"https://s.local/?x=1\" }")]
+    [InlineData("{ \"url\": \"https://s.local/#x\" }")]
+    public void SkillServer_ABadValueOnlyDropsTheMarketplace(string value)
+    {
+        var p = ModePolicy.Parse("{ \"disabledModes\": { \"Word\": [\"fullAutonomy\"] }, \"skillServer\": " + value + " }");
+        Assert.Null(p.SkillServer);
+        // Not a safety rule: the rest of the policy still holds, and no app has every mode switched off.
+        Assert.Equal(new[] { "fullAutonomy" }, p.Disabled["Word"]);
+        Assert.Empty(p.Disabled["Excel"]);
+    }
+
+    [Theory]
+    [InlineData("\"false\"")]
+    [InlineData("\"true\"")]
+    [InlineData("0")]
+    [InlineData("null")]
+    public void SkillServer_AnUploadSwitchThatIsNotABooleanTurnsUploadOff(string value)
+    {
+        var s = ModePolicy.Parse("{ \"skillServer\": { \"url\": \"https://s.local\", \"allowUpload\": " + value + " } }").SkillServer;
+        Assert.NotNull(s);
+        Assert.False(s.AllowUpload);
+    }
+
+    [Fact]
+    public void SkillServerJson_IsWhatThePageReads()
+    {
+        Assert.Equal("null", ModePolicy.SkillServerJson(null));
+        Assert.Equal("{\"url\":\"https://s.local\",\"allowUpload\":true}",
+            ModePolicy.SkillServerJson(new ModePolicy.SkillServerPolicy { Url = "https://s.local", AllowUpload = true }));
     }
 
     // A tool name is the administrator's to get right: one the app does not have is kept as written (the page ignores
