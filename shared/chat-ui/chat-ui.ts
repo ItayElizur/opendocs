@@ -27,6 +27,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   stopDirect:           { en: "A direct tool call can't be stopped", he: 'לא ניתן לעצור הרצה ישירה של כלי' },
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
+  conversation:         { en: 'Conversation', he: 'שיחה' },
   settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
   settingsBaseUrl:      { en: 'API Base URL', he: 'כתובת בסיס API' },
   settingsApiKey:       { en: 'API Key', he: 'מפתח API' },
@@ -408,9 +409,7 @@ function modeMenuItemsHtml(modes: EditingMode[], selected: EditingMode, disabled
     .join('')
 }
 
-const GEAR_ICON = '&#9881;'
-// Shown in place of the gear while the full settings view is open, since at
-// that point clicking the button navigates back to the chat, not to settings.
+// The header's "conversation" button: always shown, highlighted while the chat is on screen.
 const CHAT_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8" rx="1.8" fill="currentColor"/><polygon points="4,10.5 4,13.3 7.2,10.5" fill="currentColor"/></svg>'
 
 function escapeHtml(s: string): string {
@@ -667,6 +666,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         <div class="ai-panel-title"><img class="ai-logo" src="logo.png" alt="" /><span data-t="panelTitle">OpenDocs</span></div>
         <div class="ai-header-actions">
           <button class="ai-header-btn" data-t-title="newChat">+</button>
+          <button class="ai-header-btn" data-t-title="conversation" aria-current="page">${CHAT_ICON}</button>
           <button class="ai-header-btn" data-t-title="settings">&#9881;</button>
           <button class="ai-header-btn" data-t-title="collapse">&#x276E;</button>
         </div>
@@ -794,6 +794,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const stopBtn = root.querySelector<HTMLButtonElement>('.ai-stop-btn')!
   const newChatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
   const settingsBtn = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
+  const chatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
   const settingsPanel = root.querySelector<HTMLDivElement>('#settingsPanel')!
   const modeBtn = root.querySelector<HTMLButtonElement>('.ai-mode-btn')!
   const modeMenu = root.querySelector<HTMLDivElement>('#modeMenu')!
@@ -1875,10 +1876,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     rememberSettingsView()
     inSettingsView = true
     dockEl.querySelector('.ai-panel')!.classList.add('settings-open')
-    settingsBtn.innerHTML = CHAT_ICON
-    const settingsTitleTitle = t('backToChat')
-    settingsBtn.title = settingsTitleTitle
-    settingsBtn.setAttribute('aria-label', settingsTitleTitle)
+    showScreen('settings')
     dirty = false
     settingsSavedNote.classList.remove('visible')
   }
@@ -1890,17 +1888,23 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     panelInnerSaveBtn.hidden = false
     inSettingsView = false
     dockEl.querySelector('.ai-panel')!.classList.remove('settings-open')
-    settingsBtn.innerHTML = GEAR_ICON
-    const settingsTitle = t('settings')
-    settingsBtn.title = settingsTitle
-    settingsBtn.setAttribute('aria-label', settingsTitle)
+    showScreen('chat')
+  }
+
+  // The header keeps the same buttons on every screen and highlights the current one; "+" only makes sense in chat.
+  function showScreen(screen: 'chat' | 'settings'): void {
+    const buttons: [HTMLButtonElement, string][] = [[chatBtn, 'chat'], [settingsBtn, 'settings']]
+    for (const [btn, s] of buttons) {
+      if (s === screen) btn.setAttribute('aria-current', 'page')
+      else btn.removeAttribute('aria-current')
+    }
+    newChatBtn.hidden = screen !== 'chat'
   }
 
   moreSettingsBtn.addEventListener('click', () => openSettingsView())
 
-  // The header gear button does double duty (Task 1 Step 4): opens/closes
-  // the quick dropdown in chat view, is "back to conversation" in settings
-  // view - one handler, not two rebound listeners.
+  // The gear opens/closes the quick dropdown; in the settings view it is the highlighted current screen and does
+  // nothing. The conversation button leaves the settings view, through the same unsaved-changes guard as its Back.
   // Task 9 Step 3: the unsaved-changes guard is a bar inside the view; a native confirm() is wider than the pane.
   const discardBar = root.querySelector<HTMLDivElement>('#discardBar')!
   const discardKeepBtn = root.querySelector<HTMLButtonElement>('#discardKeep')!
@@ -1917,10 +1921,11 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   }
   discardKeepBtn.addEventListener('click', () => { discardBar.hidden = true })
   root.querySelector<HTMLButtonElement>('#discardYes')!.addEventListener('click', discardAndClose)
+  chatBtn.addEventListener('click', () => {
+    if (inSettingsView) leaveSettingsView()
+  })
   settingsBtn.addEventListener('click', () => {
-    if (inSettingsView) {
-      leaveSettingsView()
-    } else {
+    if (!inSettingsView) {
       settingsPanel.classList.toggle('open')
       setApiKeyVisible(false)
     }

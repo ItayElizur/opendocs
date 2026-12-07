@@ -119,6 +119,9 @@
   .ai-header-btn:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
   .ai-header-btn:active { filter: brightness(0.88); transform: scale(0.98); }
   .ai-header-btn.new-badge { background: var(--docs-brand-ghost); color: var(--color-brand-secondary); }
+  /* The screen on show (chat or settings): the header keeps the same buttons everywhere and marks this one. */
+  .ai-header-btn[aria-current='page'] { background: var(--docs-brand-ghost); color: var(--color-brand-secondary); }
+  .ai-header-btn[hidden] { display: none; }
 
   /* ---- "earlier conversation" divider. There is no multi-session browser:
      "New chat" just resets the AgentLoop's in-memory context (loop.reset())

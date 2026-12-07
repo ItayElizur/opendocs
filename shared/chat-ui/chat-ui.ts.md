@@ -141,8 +141,9 @@ layer just always relays "user hit send with this text".
 ```
 Note: the settings button's click handler lives further down (FT-1,
 "one handler, not two rebound listeners") - it opens/closes this dropdown
-in chat view and doubles as "back to conversation" in the settings view.
-A second listener was briefly wired here too; removed - two listeners on
+in chat view and does nothing in the settings view, where it is the
+highlighted current screen (#134: the header's separate conversation button
+is the way back; the gear no longer turns into it). A second listener was briefly wired here too; removed - two listeners on
 the same button each toggling .open cancelled each other out on every
 click (confirmed repro: the button appeared completely unresponsive).
 ```
