@@ -252,6 +252,18 @@ export function injectedApprovals(): Record<string, string[]> {
   return injected && typeof injected === 'object' && !Array.isArray(injected) ? (injected as Record<string, string[]>) : {}
 }
 
+export interface SkillServer {
+  /** Absolute https URL without a trailing slash; the API is under `${url}/api/v1`. */
+  url: string
+  allowUpload: boolean
+}
+
+// The organization's skill marketplace from policy.json (ModePolicy.SkillServerJson), or null: no Marketplace screen.
+export function injectedSkillServer(): SkillServer | null {
+  const s = (globalThis as { __opendocsSkillServer?: unknown }).__opendocsSkillServer as Record<string, unknown> | null | undefined
+  return s && typeof s.url === 'string' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
+}
+
 // This app's skills (OfficeAi.Shared/SkillCatalog.cs), injected by the host; entries of the wrong shape are dropped.
 export function injectedSkills(): Skill[] {
   const injected = (globalThis as { __opendocsSkills?: unknown }).__opendocsSkills

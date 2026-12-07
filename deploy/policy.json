@@ -23,5 +23,11 @@
     "Excel": { "*": ["trackChanges"] },
     "PowerPoint": { "*": ["trackChanges"] },
     "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"], "set_current_fields": ["commentOnly"] }
-  }
+  },
+
+  // Your organization's skill marketplace (github.com/ItayElizur/opendocs-skill-server), for every app. Without it
+  // there is no Marketplace screen. The url must be https. "allowUpload": false lets users install but not publish.
+  // A bad value here only removes the Marketplace; it never switches modes off.
+  // "skillServer": { "url": "https://skills.example.local", "allowUpload": true }
+  "skillServer": null
 }

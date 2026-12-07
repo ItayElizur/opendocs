@@ -107,6 +107,8 @@ namespace OfficeAi.Shared
                     "window.__opendocsApprovals = " + JsonSerializer.Serialize(ModePolicy.ApprovalsFor(appDataFolderName)) + ";" +
                     // This app's skills (SkillCatalog), read once per Office process.
                     "window.__opendocsSkills = " + SkillCatalog.ToPageJson(SkillCatalog.For(appDataFolderName)) + ";" +
+                    // The skill marketplace from policy.json, or null (no Marketplace screen).
+                    "window.__opendocsSkillServer = " + ModePolicy.SkillServerJson(ModePolicy.SkillServer()) + ";" +
                     "window.__opendocsPaneKind = " + JsonSerializer.Serialize(paneKind) + ";");
 
                 // The Approve card and the mode menu are enforced by the page, so an installed (Release) pane must not be

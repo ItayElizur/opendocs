@@ -10,6 +10,7 @@ namespace OfficeAi.Shared
     //   disabledModes   - editing modes switched off (enforced here, in PaneHostBase, and hidden in the page);
     //   requireApproval - tool -> modes in which the user must Approve the call first ("*" = every tool that is not
     //                     read-only; Full autonomy never asks). Enforced by the page only; see ModePolicy.cs.md.
+    // And for all apps: skillServer - the organization's skill marketplace ({ url, allowUpload }).
     // A wrong app or mode name, or a broken file, switches every mode off in every app rather than silently leaving
     // one open. Tool names are not checked: a name the app does not have is ignored (the administrator's to get right).
     public static class ModePolicy
@@ -26,6 +27,15 @@ namespace OfficeAi.Shared
             public Dictionary<string, HashSet<string>> Disabled = new Dictionary<string, HashSet<string>>();
             /// <summary>App -> tool (or "*") -> modes that need an Approve.</summary>
             public Dictionary<string, Dictionary<string, HashSet<string>>> Approvals = new Dictionary<string, Dictionary<string, HashSet<string>>>();
+            /// <summary>The organization's skill marketplace, or null: no Marketplace screen.</summary>
+            public SkillServerPolicy SkillServer;
+        }
+
+        public sealed class SkillServerPolicy
+        {
+            /// <summary>Absolute https URL (or http://localhost), without a trailing slash.</summary>
+            public string Url;
+            public bool AllowUpload;
         }
 
         private static readonly Lazy<Rules> Policy = new Lazy<Rules>(() =>
@@ -44,6 +54,19 @@ namespace OfficeAi.Shared
         {
             Dictionary<string, HashSet<string>> map;
             return Policy.Value.Approvals.TryGetValue(AppOf(addIn), out map) ? map : new Dictionary<string, HashSet<string>>();
+        }
+
+        /// <summary>The skill marketplace (the same for every app), or null when policy.json names none.</summary>
+        public static SkillServerPolicy SkillServer()
+        {
+            return Policy.Value.SkillServer;
+        }
+
+        /// <summary>The page's window.__opendocsSkillServer: {"url":...,"allowUpload":...} or null.</summary>
+        public static string SkillServerJson(SkillServerPolicy server)
+        {
+            // An explicit object: System.Text.Json skips public fields, so SkillServerPolicy itself would serialize as {}.
+            return server == null ? "null" : JsonSerializer.Serialize(new { url = server.Url, allowUpload = server.AllowUpload });
         }
 
         internal static string AppOf(string addIn)
@@ -116,6 +139,9 @@ namespace OfficeAi.Shared
                             }
                         }
                     }
+
+                    // Not a safety rule, so a mistake here only drops the Marketplace; it never switches modes off.
+                    if (root.TryGetProperty("skillServer", out var server)) result.SkillServer = ReadSkillServer(server);
                 }
                 return result;
             }
@@ -123,6 +149,32 @@ namespace OfficeAi.Shared
             {
                 return Empty(true);
             }
+        }
+
+        // { "url": "https://...", "allowUpload": true }. A bad url gives null (no Marketplace); an allowUpload that is not
+        // a JSON true or false turns upload off, since reading a typo as "allowed" would be the unsafe direction.
+        private static SkillServerPolicy ReadSkillServer(JsonElement e)
+        {
+            if (e.ValueKind == JsonValueKind.Null) return null;
+            JsonElement url;
+            Uri uri;
+            bool ok = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("url", out url) && url.ValueKind == JsonValueKind.String &&
+                Uri.TryCreate(url.GetString().Trim(), UriKind.Absolute, out uri) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
+                (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
+            if (!ok)
+            {
+                DebugLog.Write("ModePolicy: skillServer ignored, it needs { \"url\": \"https://...\" } (http only for localhost)");
+                return null;
+            }
+            JsonElement upload;
+            bool allow = true;
+            if (e.TryGetProperty("allowUpload", out upload))
+            {
+                allow = upload.ValueKind == JsonValueKind.True;
+                if (upload.ValueKind != JsonValueKind.True && upload.ValueKind != JsonValueKind.False)
+                    DebugLog.Write("ModePolicy: skillServer.allowUpload is not true or false, so upload is off");
+            }
+            return new SkillServerPolicy { Url = e.GetProperty("url").GetString().Trim().TrimEnd('/'), AllowUpload = allow };
         }
 
         // Adds an array of mode names to `into`; false on anything that is not an array of known mode names.

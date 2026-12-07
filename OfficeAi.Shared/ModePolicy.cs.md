@@ -37,3 +37,16 @@ no message to the user. Getting the names right is the administrator's job (the 
 ## Changes
 
 The file is read once per Office process, so changes take effect when Office is restarted.
+
+## skillServer
+
+`"skillServer": { "url": "https://skills.contoso.local", "allowUpload": true }` points every app's Marketplace
+screen at the organization's skill server (ItayElizur/opendocs-skill-server). It is the same for all four apps. The
+host passes it to the page as `window.__opendocsSkillServer` (null without one, and then the page shows no
+Marketplace).
+
+It is not a safety rule, so it does not fail closed like the mode lists: a missing or bad `url` only drops the
+Marketplace, with a line in `DebugLog`. The `url` must be absolute `https` (plain `http` only for a loopback host,
+for development) with no query or fragment; a trailing `/` is removed. `allowUpload` defaults to true, but a value
+that is not a JSON `true` or `false` (for example the string `"false"`) turns upload off: reading a typo as
+"allowed" would be the unsafe direction.
