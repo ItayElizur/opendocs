@@ -29,6 +29,24 @@ namespace OfficeAi.Shared
         public string PublishedId;
     }
 
+    public sealed class PackedFile
+    {
+        public string Path;
+        public long Size;
+    }
+
+    /// <summary>The user's own skill, packed for upload: SKILL.md at the zip's root.</summary>
+    public sealed class PackedSkill
+    {
+        public string Name;
+        public string Description;
+        /// <summary>Every file but SKILL.md.</summary>
+        public List<PackedFile> Files = new List<PackedFile>();
+        public byte[] Zip;
+        /// <summary>The id it was published under from this folder before, or null.</summary>
+        public string PublishedId;
+    }
+
     // Installs marketplace skills into the user's skills folders and removes them again. The zip came from a server, so
     // it is checked here as if nothing had checked it before. See SkillPackage.cs.md.
     public static class SkillPackage
@@ -52,6 +70,13 @@ namespace OfficeAi.Shared
         /// leaves the folder, no links, no name twice (also not in another case), the add-in's file limits, and
         /// SKILL.md at the root. Dot-entries and __MACOSX are dropped.</summary>
         public static Dictionary<string, byte[]> ReadZip(byte[] zip)
+        {
+            Dictionary<string, byte[]> files = ReadEntries(zip);
+            if (!files.ContainsKey("SKILL.md")) throw Bad("no_skill_md", "The skill's zip has no SKILL.md at its top.");
+            return files;
+        }
+
+        private static Dictionary<string, byte[]> ReadEntries(byte[] zip)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -78,7 +103,6 @@ namespace OfficeAi.Shared
             {
                 throw Bad("bad_zip", "The skill's zip is damaged: " + ex.Message);
             }
-            if (!files.ContainsKey("SKILL.md")) throw Bad("no_skill_md", "The skill's zip has no SKILL.md at its top.");
             return files;
         }
 
@@ -239,6 +263,90 @@ namespace OfficeAi.Shared
                 });
             }
             return found;
+        }
+
+        // ---- Upload: the user's own skill, packed for the skill server ----
+
+        /// <summary>Packs a skill folder the user picked for upload, read the way SkillCatalog reads it (no dot-entries,
+        /// no links) and within the same limits. A skill installed from the marketplace is refused.</summary>
+        public static PackedSkill PackFolder(string dir)
+        {
+            var info = new DirectoryInfo(dir);
+            if (!info.Exists) throw Bad("not_found", "The folder " + dir + " doesn't exist.");
+            if (SkillCatalog.IsReparsePoint(info)) throw Bad("symlink", "The folder is a link; pick the real skill folder.");
+            if (ReadMarker(dir, SourceMarker) != null) throw Bad("from_marketplace", "This skill came from the marketplace. Only skills you made can be published.");
+            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            long total = 0;
+            Collect(info, "", files, ref total);
+            PackedSkill packed = Pack(files);
+            packed.PublishedId = ReadMarker(dir, PublishedMarker)?[0];
+            return packed;
+        }
+
+        private static void Collect(DirectoryInfo dir, string prefix, Dictionary<string, byte[]> files, ref long total)
+        {
+            foreach (FileSystemInfo entry in dir.GetFileSystemInfos().OrderBy(e => e.Name, StringComparer.Ordinal))
+            {
+                if (entry.Name.StartsWith(".", StringComparison.Ordinal) || SkillCatalog.IsReparsePoint(entry)) continue;
+                string rel = prefix + entry.Name;
+                if (entry is DirectoryInfo sub) { Collect(sub, rel + "/", files, ref total); continue; }
+                long length = ((FileInfo)entry).Length;
+                if (length > SkillCatalog.MaxFileBytes) throw TooBig(rel);
+                if (files.Count >= SkillCatalog.MaxFiles + 1) throw Bad("too_many_files", "A skill can have at most " + SkillCatalog.MaxFiles + " files besides SKILL.md.");
+                total += length;
+                if (total > MaxTotalBytes) throw Bad("too_large", "The skill is larger than " + MaxTotalBytes / 1024 / 1024 + " MB.");
+                files[rel] = File.ReadAllBytes(entry.FullName);
+            }
+        }
+
+        /// <summary>Checks a zip the user chose for upload with the install checks, and re-packs it. A zip that holds
+        /// one folder with SKILL.md in it (what "Send to > Compressed folder" makes) is accepted too.</summary>
+        public static PackedSkill CheckUploadZip(byte[] zip)
+        {
+            Dictionary<string, byte[]> files = ReadEntries(zip);
+            if (!files.ContainsKey("SKILL.md"))
+            {
+                string[] tops = files.Keys.Select(k => k.Split('/')[0]).Distinct().ToArray();
+                if (tops.Length == 1 && files.ContainsKey(tops[0] + "/SKILL.md") && files.Keys.All(k => k.StartsWith(tops[0] + "/", StringComparison.Ordinal)))
+                    files = files.ToDictionary(f => f.Key.Substring(tops[0].Length + 1), f => f.Value, StringComparer.Ordinal);
+            }
+            return Pack(files);
+        }
+
+        // SKILL.md must name the skill itself: the zip has SKILL.md at its root, so there is no folder name to fall back
+        // on (the skill server refuses it the same way).
+        private static PackedSkill Pack(Dictionary<string, byte[]> files)
+        {
+            byte[] md;
+            if (!files.TryGetValue("SKILL.md", out md)) throw Bad("no_skill_md", "There is no SKILL.md here, so it is not a skill. Pick the folder that holds SKILL.md.");
+            string error;
+            Skill skill = SkillCatalog.Parse(Encoding.UTF8.GetString(md), "", null, "user", out error);
+            if (skill == null) throw Bad("bad_skill_md", error.StartsWith("the name ''", StringComparison.Ordinal) ? "SKILL.md needs a name: line." : "SKILL.md: " + error + ".");
+
+            var packed = new PackedSkill { Name = skill.Name, Description = skill.Description };
+            using (var buffer = new MemoryStream())
+            {
+                using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+                {
+                    foreach (string path in new[] { "SKILL.md" }.Concat(files.Keys.Where(k => k != "SKILL.md").OrderBy(k => k, StringComparer.Ordinal)))
+                    {
+                        using (Stream s = archive.CreateEntry(path, CompressionLevel.Optimal).Open()) s.Write(files[path], 0, files[path].Length);
+                        if (path != "SKILL.md") packed.Files.Add(new PackedFile { Path = path, Size = files[path].Length });
+                    }
+                }
+                packed.Zip = buffer.ToArray();
+            }
+            return packed;
+        }
+
+        /// <summary>Marks the user's own skill folder as published under <paramref name="id"/>, so the Marketplace shows
+        /// it as "Yours" and won't offer to publish it again.</summary>
+        public static void MarkPublished(string dir, string id, string server)
+        {
+            if (!Directory.Exists(dir)) throw Bad("not_found", "The folder " + dir + " doesn't exist any more.");
+            if (ReadMarker(dir, SourceMarker) != null) throw Bad("from_marketplace", "This skill came from the marketplace.");
+            string json = JsonSerializer.Serialize(new { server, id, publishedAt = DateTime.UtcNow.ToString("o") });
+            File.WriteAllText(Path.Combine(dir, PublishedMarker), json, new UTF8Encoding(false));
         }
 
         // [id, server] from a marker file, or null when it is missing or unreadable.

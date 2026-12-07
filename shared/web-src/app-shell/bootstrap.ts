@@ -3,9 +3,13 @@ import { streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
+  checkSkillZip,
   initBridge,
   installSkill,
   listInstalledSkills,
+  markSkillPublished,
+  packSkill,
+  pickSkillFolder,
   persistMessage,
   postCollapse,
   postMode,
@@ -776,6 +780,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
         serverUrl: skillServer.url,
         app,
         host: { install: installSkill, uninstall: uninstallSkill, listInstalled: listInstalledSkills },
+        upload: skillServer.allowUpload
+          ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished }
+          : undefined,
         renderMarkdown,
         describe: (name) => skills.find((s) => s.name === name)?.description,
         onSkillsChanged: () => markSkillsChanged(),

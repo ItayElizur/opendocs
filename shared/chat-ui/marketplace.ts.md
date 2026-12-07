@@ -53,3 +53,21 @@ time ("Show more").
 Tested in jsdom only (`marketplace.test.ts`, and the end-to-end install → banner → New chat test in
 `bootstrap-skills.test.ts`). Not yet run in a real task pane against a real skill server: layout at real pane widths,
 WebView2's CORS/mixed-content handling of the server, and large (MB-size) downloads through `PostWebMessageAsJson`.
+
+## Upload (only with `allowUpload`)
+
+One form with every field visible: the skill (a folder through the Windows dialog, a dropped or chosen .zip, or the
+Installed tab's Upload on one of your own skills), Works in, Categories (at least one), Tags (the server's rule,
+`[a-z0-9-]{2,32}`, at most 8; text still in the box when you press Publish counts), and your name.
+
+The host packs and checks the skill (`SkillPackage.PackFolder` / `CheckUploadZip`). The page then asks the server
+`GET /skills?name=` and refuses a taken name on the preview card, before the user fills anything else in. If that
+check can't reach the server it says nothing: the POST still gets the server's own 409. A skill already published from
+that folder is refused too: a published skill can't be changed.
+
+After a folder upload, `skill-mark-published` writes the marker, so Browse shows the skill as **Yours ✓**. A zip
+upload has no folder to mark. If marking fails, the skill is still published; only the badge is missing.
+
+The folder dialog is a modal `FolderBrowserDialog` owned by the Office window. `PaneHostBase` opens it after the
+WebView2 message handler returns (`BeginInvoke`), because a modal loop inside a WebView2 event handler can deadlock.
+Not verified against live Office: the dialog's owner and start folder, and dropping a file on the pane in WebView2.

@@ -331,6 +331,28 @@
   .mk-group { font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary); margin: 16px 0 6px; }
   .mk-group:first-child { margin-top: 0; }
   .mk-src { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--skill-ghost); color: var(--skill); }
+  /* Upload */
+  .mk-warnbox { background: var(--docs-warn-bg); color: var(--docs-warn-ink); border-radius: var(--radius-8); padding: 8px 10px; font-size: 12.5px; margin-bottom: 12px; }
+  .mk-field { margin-bottom: 14px; }
+  .mk-lab { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 5px; }
+  .mk-chips-tight { margin-top: 0; }
+  .mk-input { width: 100%; font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-8); background: var(--color-bg-page); color: var(--color-text-primary); }
+  .mk-pick { border: 1.5px dashed var(--color-border-strong); border-radius: var(--radius-12); padding: 16px 14px; text-align: center; }
+  .mk-pick.mk-over { border-color: var(--color-brand-secondary); background: var(--docs-brand-ghost); }
+  .mk-pick-big { font-size: 13.5px; margin-bottom: 10px; color: var(--color-text-secondary); }
+  .mk-pick-or { margin-top: 10px; }
+  .mk-prev { border: 1px solid var(--color-border-default); background: var(--color-bg-subtle); border-radius: var(--radius-12); padding: 12px; }
+  .mk-prev.mk-bad { border-color: var(--docs-ai-error); }
+  .mk-prev-src { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--color-text-tertiary); margin-bottom: 6px; }
+  .mk-prev-src span { font-family: Consolas, monospace; overflow-wrap: anywhere; }
+  .mk-files { margin: 6px 0; padding-inline-start: 18px; font-family: Consolas, monospace; font-size: 12px; color: var(--color-text-secondary); }
+  .mk-tagbox { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; border: 1px solid var(--color-border-strong); border-radius: var(--radius-8); padding: 5px 6px; background: var(--color-bg-page); }
+  .mk-tagbox input { border: 0; outline: none; flex: 1; min-width: 90px; padding: 3px 4px; font: inherit; font-size: 13.5px; background: none; color: var(--color-text-primary); }
+  .mk-tchip { display: inline-flex; align-items: center; gap: 4px; background: var(--skill-ghost); color: var(--skill); border-radius: 999px; padding: 2px 4px 2px 9px; font-size: 12.5px; }
+  .mk-tchip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 13px; line-height: 1; padding: 2px 4px; }
+  .mk-success { border: 1px solid var(--docs-ok-ink); background: var(--docs-ok-bg); color: var(--docs-ok-ink); border-radius: var(--radius-12); padding: 14px; font-size: 13.5px; }
+  .mk-success b { display: block; font-size: 15px; margin-bottom: 4px; }
+  .mk-after { margin-top: 12px; }
 
   .ai-more-settings-btn {
     display: block; width: 100%; margin-top: 10px; padding: 7px 0; border: none; background: none;

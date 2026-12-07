@@ -198,6 +198,36 @@ export function reloadWithNewSkills(): void {
   chrome.webview.postMessage({ kind: 'reload-with-new-skills' })
 }
 
+/** The user's own skill packed for upload (SkillPackage.PackFolder / CheckUploadZip). */
+export interface PackedSkill {
+  name: string
+  description: string
+  files: Array<{ path: string; size: number }>
+  zipBase64: string
+  /** Already published from this folder, under this id. */
+  publishedId: string | null
+}
+
+/** The Windows folder dialog, starting in this app's skills folder; data is null when the user cancels. */
+export function pickSkillFolder(): Promise<SkillReply<PackedSkill | null>> {
+  return skillRequest('skill-pick-folder', {})
+}
+
+/** Packs the user's own skill `name` from this app's skills folder (the Installed tab's Upload). */
+export function packSkill(name: string): Promise<SkillReply<PackedSkill>> {
+  return skillRequest('skill-pack', { name })
+}
+
+/** Checks and re-packs a .zip the user chose. */
+export function checkSkillZip(zipBase64: string): Promise<SkillReply<PackedSkill>> {
+  return skillRequest('skill-check-zip', { zipBase64 })
+}
+
+/** After publishing a folder picked or packed above: marks it as published, so Browse shows it as Yours. */
+export function markSkillPublished(name: string, id: string, server: string): Promise<SkillReply<{ name: string }>> {
+  return skillRequest('skill-mark-published', { name, id, server })
+}
+
 /** Every skill in the four apps' user folders, plus this app's IT-installed ones. */
 export function listInstalledSkills(): Promise<SkillReply<{ items: InstalledSkill[] }>> {
   return skillRequest('skills-installed', {})

@@ -1,7 +1,7 @@
 // The Marketplace screen: Browse (search, filters, cards), a skill's Detail page, and Installed. It talks to the skill
 // server through marketplace-api.ts and to the add-in host (installs, uninstalls, the installed list) through `host`,
 // so it knows nothing about WebView2. See marketplace.ts.md.
-import { ApiError, makeApi, OFFICE_APPS, toBase64, type Category, type MarketplaceApi, type OfficeApp, type SkillDetail, type SkillSummary, type Sort } from './marketplace-api'
+import { ApiError, fromBase64, makeApi, OFFICE_APPS, toBase64, type Category, type MarketplaceApi, type OfficeApp, type SkillDetail, type SkillSummary, type Sort } from './marketplace-api'
 import { mt, type MarketLang } from './marketplace-strings'
 
 export type { OfficeApp } from './marketplace-api'
@@ -23,8 +23,28 @@ export interface MarketplaceHost {
   listInstalled(): Promise<HostReply<{ items: InstalledSkillInfo[] }>>
 }
 
+/** The user's own skill, packed by the host for upload. */
+export interface PackedSkillInfo {
+  name: string
+  description: string
+  files: Array<{ path: string; size: number }>
+  zipBase64: string
+  publishedId: string | null
+}
+
+/** Upload's host messages (PaneHostBase's skill-pick-folder, skill-pack, skill-check-zip, skill-mark-published). */
+export interface UploadHost {
+  /** null data: the user cancelled the dialog */
+  pickFolder(): Promise<HostReply<PackedSkillInfo | null>>
+  pack(name: string): Promise<HostReply<PackedSkillInfo>>
+  checkZip(zipBase64: string): Promise<HostReply<PackedSkillInfo>>
+  markPublished(name: string, id: string, server: string): Promise<HostReply<{ name: string }>>
+}
+
 export interface MarketplaceOptions {
   serverUrl: string
+  /** The Upload tab; omit when the policy says allowUpload: false. */
+  upload?: UploadHost
   /** The app this pane runs in: the app filter starts on it, and a card's button speaks for it. */
   app: OfficeApp
   host: MarketplaceHost
@@ -47,6 +67,33 @@ type Status = 'it' | 'na' | 'install' | 'installed' | 'yours' | 'replace'
 
 const LETTER: Record<OfficeApp, string> = { Word: 'W', Excel: 'X', PowerPoint: 'P', Outlook: 'O' }
 const SEARCH_DEBOUNCE_MS = 250
+// The skill server's own rules (validate.ts there), checked here first so the form can say what is wrong.
+const TAG = /^[a-z0-9-]{2,32}$/
+const MAX_TAGS = 8
+
+type Tab = 'browse' | 'installed' | 'upload'
+
+interface UploadSource {
+  fromFolder: boolean
+  label: string
+  skill?: PackedSkillInfo
+  error?: string
+}
+
+function freshUpload(app: OfficeApp, by = '') {
+  return {
+    src: null as UploadSource | null,
+    checking: false,
+    apps: new Set<OfficeApp>([app]),
+    cats: new Set<string>(),
+    tags: [] as string[],
+    tagErr: '',
+    by,
+    err: '',
+    busy: false,
+    done: null as { id: string; name: string } | null,
+  }
+}
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -59,7 +106,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   const app = opts.app
   const st = {
     lang: 'en' as MarketLang,
-    tab: 'browse' as 'browse' | 'installed',
+    tab: 'browse' as Tab,
+    up: freshUpload(opts.app),
     q: '',
     appF: app as OfficeApp | 'all',
     cats: new Set<string>(),
@@ -207,9 +255,98 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     }
   }
 
+  // ---- upload ----
+
+  async function takeSource(fromFolder: boolean, label: string, get: () => Promise<HostReply<PackedSkillInfo | null>>): Promise<void> {
+    const up = st.up
+    up.checking = true
+    up.err = ''
+    render()
+    const reply = await get()
+    if (!reply.ok) {
+      up.src = { fromFolder, label, error: reply.error }
+    } else if (reply.data) {
+      const s = reply.data
+      let error: string | undefined
+      if (s.publishedId) {
+        error = t('alreadyPublished', s.publishedId)
+      } else {
+        try {
+          const taken = await api.list({ name: s.name, limit: 1 })
+          if (taken.total > 0) error = t('nameTaken', s.name, t('by', taken.items[0]?.uploader ?? t('anonymous')))
+        } catch {
+          // Can't ask now: Publish still gets the server's own "name taken" answer.
+        }
+      }
+      up.src = { fromFolder, label: label || s.name, skill: s, error }
+    } // else: the user cancelled the dialog; keep what was picked before
+    up.checking = false
+    render()
+  }
+
+  async function takeZip(file: File): Promise<void> {
+    if (!/\.zip$/i.test(file.name)) {
+      st.up.src = { fromFolder: false, label: file.name, error: t('notZip') }
+      render()
+      return
+    }
+    const zipBase64 = toBase64(await file.arrayBuffer())
+    await takeSource(false, file.name, () => opts.upload!.checkZip(zipBase64))
+  }
+
+  // Returns false (and says why) for a tag the server would refuse.
+  function addTag(raw: string): boolean {
+    const up = st.up
+    const tag = raw.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-')
+    up.tagErr = ''
+    if (!tag || up.tags.includes(tag)) return true
+    if (!TAG.test(tag)) up.tagErr = t('badTag')
+    else if (up.tags.length >= MAX_TAGS) up.tagErr = t('tooManyTags')
+    else up.tags.push(tag)
+    return !up.tagErr
+  }
+
+  const publishBlocker = (): string => {
+    const up = st.up
+    if (!up.src?.skill || up.src.error) return t('needSkill')
+    if (up.apps.size === 0) return t('needApp')
+    if (up.cats.size === 0) return t('needCategory')
+    return ''
+  }
+
+  async function publish(): Promise<void> {
+    const up = st.up
+    // A tag still in the box counts, as if Enter had been pressed.
+    const pending = el.querySelector<HTMLInputElement>('#mkTag')?.value ?? ''
+    if (pending && !addTag(pending)) return render()
+    const s = up.src?.skill
+    if (!s || publishBlocker()) return render()
+    up.busy = true
+    up.err = ''
+    render()
+    try {
+      const res = await api.publish({
+        zip: new Blob([fromBase64(s.zipBase64)], { type: 'application/zip' }),
+        apps: OFFICE_APPS.filter((a) => up.apps.has(a)),
+        categories: [...up.cats],
+        tags: up.tags,
+        uploader: up.by.trim(),
+      })
+      // A failed mark only costs the "Yours" badge: the skill is published either way.
+      if (up.src!.fromFolder) await opts.upload!.markPublished(s.name, res.id, opts.serverUrl)
+      up.done = res
+      void refreshInstalled()
+      void loadList()
+    } catch (e) {
+      up.err = e instanceof Error ? e.message : String(e)
+    }
+    up.busy = false
+    render()
+  }
+
   // ---- rendering ----
 
-  const badges = (apps: OfficeApp[]) =>
+  const badges =(apps: OfficeApp[]) =>
     `<span class="mk-badges">${apps.map((a) => `<span class="mk-ab mk-ab-${a}" title="${a}">${LETTER[a]}</span>`).join('')}</span>`
   const catLabel = (id: string) => {
     const c = st.categories.find((k) => k.id === id)
@@ -359,7 +496,10 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       .map((i) => {
         const desc = esc(opts.describe?.(i.name) ?? '')
         const pub = i.publishedId ? `${desc ? ' · ' : ''}<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : ''
-        return row(i.name, desc + pub, i.publishedId ? `<button class="mk-act mk-ghost" data-open="${esc(i.publishedId)}">${esc(t('open'))}</button>` : '')
+        const right = i.publishedId
+          ? `<button class="mk-act mk-ghost" data-open="${esc(i.publishedId)}">${esc(t('open'))}</button>`
+          : opts.upload ? `<button class="mk-act mk-ghost" data-upown="${esc(i.name)}">${esc(t('upload'))}</button>` : ''
+        return row(i.name, desc + pub, right)
       })
     const it = mine.filter((i) => i.source === 'it').map((i) => row(i.name, esc(t('itNote')), `<span class="mk-src">IT</span>`))
     return (
@@ -370,20 +510,66 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     )
   }
 
+  function uploadHtml(): string {
+    const up = st.up
+    if (up.done) {
+      return `<div class="mk-success"><b>${esc(t('publishedTitle', up.done.name))}</b>${esc(t('publishedBody', up.done.id, opts.serverUrl.replace(/^https?:\/\//, '')))}</div>` +
+        `<div class="mk-box-actions mk-after"><button class="mk-act mk-ghost" data-open="${esc(up.done.id)}">${esc(t('viewIt'))}</button>` +
+        `<button class="mk-act mk-ghost" data-upagain>${esc(t('uploadAnother'))}</button></div>`
+    }
+    const s = up.src
+    const change = `<button type="button" class="mk-link" data-upchange>${esc(t('change'))}</button>`
+    const source = up.checking
+      ? `<div class="mk-pick">${spinner(t('checking'))}</div>`
+      : !s
+        ? `<div class="mk-pick" id="mkDrop"><div class="mk-pick-big">${esc(t('pickPrompt'))}</div>` +
+          `<button type="button" class="mk-act" data-pickfolder>${esc(t('chooseFolder'))}</button>` +
+          `<div class="mk-hint mk-pick-or">${esc(t('orZip'))} <label class="mk-link" for="mkZip">${esc(t('chooseZip'))}</label>` +
+          `<input id="mkZip" type="file" accept=".zip" hidden></div></div>`
+        : `<div class="mk-prev${s.error ? ' mk-bad' : ''}"><div class="mk-prev-src"><span dir="ltr">${esc(s.label)}</span>${change}</div>` +
+          (s.skill ? `<div class="mk-name" dir="ltr">${esc(s.skill.name)}</div><div class="mk-desc" dir="auto">${esc(s.skill.description)}</div>` +
+            `<ul class="mk-files" dir="ltr"><li>SKILL.md</li>${s.skill.files.map((f) => `<li>${esc(f.path)}</li>`).join('')}</ul>` : '') +
+          (s.error ? `<div class="mk-note mk-err">${esc(s.error)}</div>` : `<div class="mk-hint">${esc(t('nameFree'))}</div>`) +
+          `</div>`
+    const blocker = publishBlocker()
+    return (
+      `<div class="mk-warnbox">${esc(t('uploadWarning'))}</div>` +
+      `<div class="mk-field"><span class="mk-lab">${esc(t('fieldSkill'))}</span>${source}</div>` +
+      `<div class="mk-field"><span class="mk-lab">${esc(t('fieldApps'))}</span><div class="mk-checks">` +
+      OFFICE_APPS.map((a) => `<label><input type="checkbox" data-upapp="${a}"${up.apps.has(a) ? ' checked' : ''}>${badges([a])} ${a}</label>`).join('') +
+      `</div></div>` +
+      `<div class="mk-field"><span class="mk-lab">${esc(t('fieldCategories'))}</span><div class="mk-chips mk-chips-tight">` +
+      st.categories.map((c) => `<button type="button" class="mk-chip" data-upcat="${esc(c.id)}" aria-pressed="${up.cats.has(c.id)}">${esc(c[st.lang])}</button>`).join('') +
+      `</div></div>` +
+      `<div class="mk-field"><label class="mk-lab" for="mkTag">${esc(t('fieldTags'))} <span class="mk-hint">${esc(t('tagsHint'))}</span></label>` +
+      `<div class="mk-tagbox">${up.tags.map((tg) => `<span class="mk-tchip">#${esc(tg)}<button type="button" data-untag="${esc(tg)}" aria-label="${esc(t('removeTag', tg))}">&times;</button></span>`).join('')}` +
+      `<input id="mkTag" type="text" autocomplete="off" dir="ltr"></div>` +
+      (up.tagErr ? `<div class="mk-note mk-err">${esc(up.tagErr)}</div>` : '') + `</div>` +
+      `<div class="mk-field"><label class="mk-lab" for="mkBy">${esc(t('fieldName'))} <span class="mk-hint">${esc(t('nameHint'))}</span></label>` +
+      `<input id="mkBy" class="mk-input" type="text" maxlength="64" value="${esc(up.by)}"></div>` +
+      (up.err ? `<div class="mk-note mk-err" role="alert">${esc(up.err)}</div>` : '') +
+      (up.busy
+        ? spinner(t('publishing'))
+        : `<button class="mk-act${blocker ? ' mk-off' : ''}" data-publish${blocker ? ` disabled title="${esc(blocker)}"` : ''}>${esc(t('publish'))}</button>`)
+    )
+  }
+
   function render(): void {
     const focused = document.activeElement as HTMLInputElement | null
     const keepFocus = focused && el.contains(focused) && focused.id ? focused.id : null
-    const caret = keepFocus === 'mkQ' ? focused!.selectionStart : null
-    const tabs = (['browse', 'installed'] as const)
-      .map((k) => `<button type="button" role="tab" class="mk-tab" data-tab="${k}" aria-selected="${st.tab === k}">${esc(t(k === 'browse' ? 'tabBrowse' : 'tabInstalled'))}</button>`)
+    const caret = keepFocus && focused!.type !== 'checkbox' && focused!.type !== 'file' ? focused!.selectionStart : null
+    const tabNames: Array<[Tab, string]> = [['browse', 'tabBrowse'], ['installed', 'tabInstalled']]
+    if (opts.upload) tabNames.push(['upload', 'tabUpload'])
+    const tabs = tabNames
+      .map(([k, label]) => `<button type="button" role="tab" class="mk-tab" data-tab="${k}" aria-selected="${st.tab === k}">${esc(t(label))}</button>`)
       .join('')
-    const body = st.tab === 'installed' ? installedHtml() : st.detailId ? detailHtml() : browseHtml()
+    const body = st.tab === 'installed' ? installedHtml() : st.tab === 'upload' ? uploadHtml() : st.detailId ? detailHtml() : browseHtml()
     el.innerHTML = `<div class="mk-tabs" role="tablist" aria-label="${esc(t('marketplace'))}">${tabs}</div><div class="mk-body">${body}</div>`
     if (keepFocus) {
       const again = el.querySelector<HTMLInputElement>('#' + keepFocus)
       if (again) {
         again.focus()
-        if (caret !== null) again.setSelectionRange(caret, caret)
+        if (caret !== null && caret !== undefined) again.setSelectionRange(caret, caret)
       }
     }
   }
@@ -397,11 +583,34 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-open]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown]')
     if (!btn || !el.contains(btn)) return
     const d = btn.dataset
-    if (d.tab) {
-      st.tab = d.tab as 'browse' | 'installed'
+    const up = st.up
+    if (d.pickfolder !== undefined) {
+      void takeSource(true, '', opts.upload!.pickFolder)
+    } else if (d.upchange !== undefined) {
+      up.src = null
+      render()
+    } else if (d.upcat) {
+      if (!up.cats.delete(d.upcat)) up.cats.add(d.upcat)
+      render()
+    } else if (d.untag) {
+      up.tags = up.tags.filter((tg) => tg !== d.untag)
+      up.tagErr = ''
+      render()
+    } else if (d.publish !== undefined) {
+      void publish()
+    } else if (d.upagain !== undefined) {
+      st.up = freshUpload(app, up.by)
+      render()
+    } else if (d.upown) {
+      const name = d.upown
+      st.tab = 'upload'
+      st.up = freshUpload(app, up.by)
+      void takeSource(true, name, () => opts.upload!.pack(name))
+    } else if (d.tab) {
+      st.tab = d.tab as Tab
       st.detailId = null
       if (st.tab === 'installed') void refreshInstalled()
       render()
@@ -451,6 +660,20 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   })
 
   el.addEventListener('keydown', (e) => {
+    const input = e.target as HTMLInputElement
+    if (input.id === 'mkTag' && (e.key === 'Enter' || e.key === ',')) {
+      e.preventDefault()
+      if (addTag(input.value)) input.value = ''
+      const kept = input.value
+      render()
+      el.querySelector<HTMLInputElement>('#mkTag')!.value = kept
+      return
+    }
+    if (input.id === 'mkTag' && e.key === 'Backspace' && input.value === '' && st.up.tags.length) {
+      st.up.tags.pop()
+      render()
+      return
+    }
     const card = (e.target as HTMLElement).closest<HTMLElement>('.mk-card')
     if (card && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
@@ -460,6 +683,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('input', (e) => {
     const input = e.target as HTMLInputElement
+    if (input.id === 'mkBy') st.up.by = input.value
     if (input.id !== 'mkQ') return
     st.q = input.value
     clearTimeout(searchTimer)
@@ -471,12 +695,30 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     if (input.id === 'mkSort') {
       st.sort = input.value as Sort
       void loadList()
-    } else if (input.dataset.dapp) {
-      const a = input.dataset.dapp as OfficeApp
-      if (input.checked) st.dApps.add(a)
-      else st.dApps.delete(a)
+    } else if (input.dataset.dapp || input.dataset.upapp) {
+      const set = input.dataset.dapp ? st.dApps : st.up.apps
+      const a = (input.dataset.dapp ?? input.dataset.upapp) as OfficeApp
+      if (input.checked) set.add(a)
+      else set.delete(a)
       render()
+    } else if (input.id === 'mkZip' && input.files?.[0]) {
+      void takeZip(input.files[0])
     }
+  })
+
+  // A .zip dropped on the Upload tab's pick area.
+  el.addEventListener('dragover', (e) => {
+    const drop = (e.target as HTMLElement).closest('#mkDrop')
+    if (!drop) return
+    e.preventDefault()
+    drop.classList.add('mk-over')
+  })
+  el.addEventListener('dragleave', (e) => (e.target as HTMLElement).closest('#mkDrop')?.classList.remove('mk-over'))
+  el.addEventListener('drop', (e) => {
+    if (!(e.target as HTMLElement).closest('#mkDrop')) return
+    e.preventDefault()
+    const file = e.dataTransfer?.files[0]
+    if (file) void takeZip(file)
   })
 
   return {
