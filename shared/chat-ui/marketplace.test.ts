@@ -1,0 +1,292 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountMarketplace, type InstalledSkillInfo, type MarketplaceHost } from './marketplace'
+import { ApiError, makeApi, TIMEOUT_MS, type MarketplaceApi, type SkillDetail, type SkillSummary } from './marketplace-api'
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+}
+
+const skill = (id: string, name: string, apps: SkillSummary['apps'] = ['Word'], extra: Partial<SkillSummary> = {}): SkillSummary => ({
+  id, name, description: name + ' does things', apps, categories: ['reports'], tags: ['weekly', 'status'], downloads: 1243,
+  createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), uploader: 'Dana', ...extra,
+})
+
+const detailOf = (s: SkillSummary): SkillDetail => ({ ...s, argumentHint: '[week]', body: '# Steps\nDo it.', files: [{ path: 'references/a.md', size: 2048 }], sha256: 'abc' })
+
+function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = []) {
+  const api = {
+    categories: vi.fn(async () => [{ id: 'reports', en: 'Reports', he: 'דוחות' }]),
+    list: vi.fn(async () => ({ total: items.length, items })),
+    get: vi.fn(async (id: string) => detailOf(items.find((s) => s.id === id)!)),
+    archive: vi.fn(async () => ({ zip: new Uint8Array([1, 2, 3]).buffer, sha256: 'abc' })),
+  } satisfies MarketplaceApi
+  const state = { installed }
+  const host = {
+    install: vi.fn<MarketplaceHost['install']>(async (s) => {
+      state.installed = [...state.installed.filter((i) => !(s.apps.includes(i.app) && i.name === s.name)), ...s.apps.map((app) => ({ name: s.name, app, source: 'marketplace' as const, id: s.id, server: s.server, publishedId: null }))]
+      return { ok: true, data: { apps: s.apps } }
+    }),
+    uninstall: vi.fn<MarketplaceHost['uninstall']>(async (name, apps) => {
+      state.installed = state.installed.filter((i) => !(i.name === name && apps.includes(i.app)))
+      return { ok: true, data: { apps } }
+    }),
+    listInstalled: vi.fn<MarketplaceHost['listInstalled']>(async () => ({ ok: true, data: { items: state.installed } })),
+  }
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  const onSkillsChanged = vi.fn()
+  const view = mountMarketplace(el, {
+    serverUrl: 'https://skills.example', app: 'Word', host, api, onSkillsChanged,
+    renderMarkdown: (src) => `<div class="md">${src}</div>`,
+    describe: (name) => (name === 'my-own' ? 'Mine, made by hand' : undefined),
+  })
+  const card = (name: string) => [...el.querySelectorAll<HTMLElement>('.mk-card')].find((c) => c.querySelector('.mk-name')!.textContent === name)!
+  const button = (name: string) => card(name).querySelector<HTMLButtonElement>('.mk-act')!
+  return { el, api, host, view, onSkillsChanged, card, button, state }
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+})
+
+describe('Browse', () => {
+  it('lists the skills for this app, and each button says what it can do here', async () => {
+    const own: InstalledSkillInfo = { name: 'clash', app: 'Word', source: 'own', id: null, server: null, publishedId: null }
+    const t = setup(
+      [skill('a1', 'fresh'), skill('a2', 'have-it'), skill('a3', 'published'), skill('a4', 'clash'), skill('a5', 'it-one'), skill('a6', 'excel-only', ['Excel'])],
+      [
+        { name: 'have-it', app: 'Word', source: 'marketplace', id: 'a2', server: 's', publishedId: null },
+        { name: 'published', app: 'Word', source: 'own', id: null, server: null, publishedId: 'a3' },
+        own,
+        { name: 'it-one', app: 'Word', source: 'it', id: null, server: null, publishedId: null },
+      ],
+    )
+    t.view.show()
+    await flush()
+    expect(t.api.list).toHaveBeenCalledWith(expect.objectContaining({ apps: ['Word'], categories: [], sort: 'downloads', offset: 0 }))
+    expect(['fresh', 'have-it', 'published', 'clash', 'it-one', 'excel-only'].map((n) => t.button(n).textContent!.trim()))
+      .toEqual(['Install', '✓ Installed', '✓ Yours', 'Replace…', 'Installed by IT', 'Not for Word'])
+    expect(t.el.querySelector('.mk-row')!.textContent).toContain('6 skills')
+    expect(t.card('fresh').querySelector('.mk-foot')!.textContent).toBe('by Dana · 1.2k downloads · 3 days ago')
+    expect(t.card('fresh').querySelector('.mk-cat')!.textContent).toBe('Reports')
+  })
+
+  it('searches 250 ms after typing stops, and #tag searches by tag', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    vi.useFakeTimers()
+    const type = (v: string) => {
+      const q = t.el.querySelector<HTMLInputElement>('#mkQ')!
+      q.value = v
+      q.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    type('rec')
+    type('recap')
+    vi.advanceTimersByTime(249)
+    expect(t.api.list).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1)
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'recap', tag: undefined }))
+    type('#Weekly')
+    vi.advanceTimersByTime(250)
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, tag: 'weekly' }))
+  })
+
+  it('a tag click searches that tag in every app', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    t.card('one').querySelector<HTMLElement>('.mk-tag')!.click()
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'weekly', apps: [] }))
+    expect(t.el.querySelector<HTMLInputElement>('#mkQ')!.value).toBe('#weekly')
+  })
+
+  it('an older search that answers late is dropped', async () => {
+    const t = setup([])
+    let first!: (v: { total: number; items: SkillSummary[] }) => void
+    t.api.list.mockImplementationOnce(() => new Promise((r) => { first = r }))
+    t.api.list.mockImplementationOnce(async () => ({ total: 1, items: [skill('b', 'newer')] }))
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-appf="all"]')!.click()
+    await flush()
+    first({ total: 1, items: [skill('a', 'older')] })
+    await flush()
+    expect([...t.el.querySelectorAll('.mk-name')].map((n) => n.textContent)).toEqual(['newer'])
+  })
+
+  it('pages by 20 with Show more', async () => {
+    const page = Array.from({ length: 20 }, (_, i) => skill('p' + i, 'skill-' + i))
+    const t = setup(page)
+    t.api.list.mockResolvedValueOnce({ total: 25, items: page })
+    t.view.show()
+    await flush()
+    t.api.list.mockResolvedValueOnce({ total: 25, items: [skill('q', 'last')] })
+    t.el.querySelector<HTMLButtonElement>('[data-more]')!.click()
+    await flush()
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20 }))
+    expect(t.el.querySelectorAll('.mk-card')).toHaveLength(21)
+  })
+
+  it('says when the server is unreachable, and Retry asks again', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.api.list.mockRejectedValueOnce(new ApiError('unreachable', 'down'))
+    t.view.show()
+    await flush()
+    expect(t.el.textContent).toContain("Can't reach the skill server")
+    expect(t.el.textContent).toContain('skills.example didn')
+    t.el.querySelector<HTMLButtonElement>('[data-retry]')!.click()
+    await flush()
+    expect(t.card('one')).toBeTruthy()
+  })
+
+  it('says when nothing matches', async () => {
+    const t = setup([])
+    t.view.show()
+    await flush()
+    expect(t.el.textContent).toContain('No skills match')
+  })
+})
+
+describe('installing', () => {
+  it('Install downloads the zip, has the host install it in this app, and shows the banner once', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    t.button('one').click()
+    expect(t.button('one').textContent).toContain('Installing')
+    await flush()
+    await flush()
+    expect(t.api.archive).toHaveBeenCalledWith('a1')
+    expect(t.host.install).toHaveBeenCalledWith({ id: 'a1', name: 'one', server: 'https://skills.example', sha256: 'abc', zipBase64: 'AQID', apps: ['Word'], replace: false })
+    expect(t.onSkillsChanged).toHaveBeenCalledTimes(1)
+    expect(t.button('one').textContent).toBe('✓ Installed')
+    expect(t.card('one').querySelector('.mk-note')!.textContent).toBe('Installed in Word. Start a new chat (+) to use it.')
+  })
+
+  it('a refused install shows the host\'s reason and changes nothing', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.host.install.mockResolvedValueOnce({ ok: false, code: 'sha_mismatch', error: 'The download does not match.' })
+    t.view.show()
+    await flush()
+    t.button('one').click()
+    await flush()
+    await flush()
+    expect(t.onSkillsChanged).not.toHaveBeenCalled()
+    expect(t.card('one').querySelector('.mk-note.mk-err')!.textContent).toBe('The download does not match.')
+    expect(t.button('one').textContent).toBe('Install')
+  })
+})
+
+describe('Detail', () => {
+  it('shows the skill, its instructions through the markdown renderer, and its files', async () => {
+    const t = setup([skill('a1', 'one', ['Word', 'Outlook'])])
+    t.view.show()
+    await flush()
+    t.card('one').click()
+    await flush()
+    expect(t.api.get).toHaveBeenCalledWith('a1')
+    expect(t.el.querySelector('.mk-d-id')!.textContent).toBe('id a1')
+    expect(t.el.querySelector('.mk-fm')!.textContent).toBe('---\nname: one\ndescription: one does things\nargument-hint: [week]\n---')
+    expect(t.el.querySelector('.mk-md .md')!.textContent).toBe('# Steps\nDo it.')
+    expect(t.el.querySelector('.mk-start code')!.textContent).toBe('/one [week]')
+    t.el.querySelector<HTMLElement>('[data-dtab="files"]')!.click()
+    expect([...t.el.querySelectorAll('.mk-li')].map((l) => l.textContent)).toEqual(['SKILL.md', 'references/a.md2.0 KB'])
+  })
+
+  it('installs in every ticked app, and replaces your own skill only after saying so', async () => {
+    const t = setup([skill('a1', 'one', ['Word', 'Outlook'])], [{ name: 'one', app: 'Outlook', source: 'own', id: null, server: null, publishedId: null }])
+    t.view.show()
+    await flush()
+    t.card('one').click()
+    await flush()
+    const box = (a: string) => t.el.querySelector<HTMLInputElement>(`[data-dapp="${a}"]`)!
+    expect([box('Word').checked, box('Outlook').checked]).toEqual([true, false])
+    box('Outlook').checked = true
+    box('Outlook').dispatchEvent(new Event('change', { bubbles: true }))
+    expect(t.el.querySelector('.mk-clash')!.textContent).toContain('Outlook already has your own skill called one')
+    const btn = t.el.querySelector<HTMLButtonElement>('[data-dinstall]')!
+    expect(btn.textContent).toBe('Replace in 2 apps')
+    btn.click()
+    await flush()
+    await flush()
+    expect(t.host.install).toHaveBeenCalledWith(expect.objectContaining({ apps: ['Word', 'Outlook'], replace: true }))
+    expect(t.el.querySelector('.mk-note')!.textContent).toBe('Installed in Word and Outlook. Start a new chat (+) to use it.')
+  })
+
+  it('Uninstall removes it from every app it was installed in', async () => {
+    const mk = (app: 'Word' | 'Excel'): InstalledSkillInfo => ({ name: 'one', app, source: 'marketplace', id: 'a1', server: 's', publishedId: null })
+    const t = setup([skill('a1', 'one', ['Word', 'Excel'])], [mk('Word'), mk('Excel')])
+    t.view.show()
+    await flush()
+    t.card('one').click()
+    await flush()
+    t.el.querySelector<HTMLButtonElement>('[data-duninstall]')!.click()
+    await flush()
+    await flush()
+    expect(t.host.uninstall).toHaveBeenCalledWith('one', ['Word', 'Excel'])
+    expect(t.onSkillsChanged).toHaveBeenCalledTimes(1)
+    expect(t.el.querySelector('[data-duninstall]')).toBeNull()
+  })
+
+  it('says when the skill is gone from the server', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.api.get.mockRejectedValueOnce(new ApiError('not_found', 'No skill with that id.', 404))
+    t.view.show()
+    await flush()
+    t.card('one').click()
+    await flush()
+    expect(t.el.textContent).toContain('This skill is no longer on the server.')
+  })
+})
+
+describe('Installed', () => {
+  it('groups this app\'s skills by where they came from', async () => {
+    const t = setup([], [
+      { name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null },
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: 'p9' },
+      { name: 'by-it', app: 'Word', source: 'it', id: null, server: null, publishedId: null },
+      { name: 'other-app', app: 'Excel', source: 'marketplace', id: 'a2', server: 's', publishedId: null },
+    ])
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    const lists = [...t.el.querySelectorAll('.mk-list')].map((l) => [...l.querySelectorAll('.mk-li-name')].map((n) => n.textContent))
+    expect(lists).toEqual([['from-market'], ['my-own'], ['by-it']])
+    expect(t.el.textContent).toContain('Mine, made by hand · published, id p9')
+    t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!.click()
+    await flush()
+    expect(t.host.uninstall).toHaveBeenCalledWith('from-market', ['Word'])
+    expect(t.el.textContent).toContain('Nothing yet. Install one from Browse.')
+  })
+})
+
+describe('makeApi', () => {
+  let calls: string[]
+  beforeEach(() => { calls = [] })
+  const fetchOk = (body: unknown) =>
+    vi.fn(async (url: string) => {
+      calls.push(url)
+      return new Response(JSON.stringify(body), { status: 200 })
+    }) as unknown as typeof fetch
+
+  it('builds the list query', async () => {
+    const api = makeApi('https://s.example/', fetchOk({ total: 0, items: [] }))
+    await api.list({ q: 'rec', apps: ['Word'], categories: ['a', 'b'], sort: 'newest', offset: 20 })
+    expect(calls[0]).toBe('https://s.example/api/v1/skills?q=rec&app=Word&category=a&category=b&sort=newest&limit=20&offset=20')
+  })
+
+  it("turns the server's error body into an ApiError", async () => {
+    const api = makeApi('https://s.example', (async () => new Response(JSON.stringify({ error: 'not_found', message: 'No skill with that id.' }), { status: 404 })) as typeof fetch)
+    await expect(api.get('x')).rejects.toMatchObject({ code: 'not_found', message: 'No skill with that id.', status: 404 })
+  })
+
+  it('gives up after 10 s', async () => {
+    vi.useFakeTimers()
+    const api = makeApi('https://s.example', ((_: string, init: RequestInit) =>
+      new Promise((_r, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted'))))) as typeof fetch)
+    const p = api.categories()
+    vi.advanceTimersByTime(TIMEOUT_MS)
+    await expect(p).rejects.toMatchObject({ code: 'timeout' })
+  })
+})

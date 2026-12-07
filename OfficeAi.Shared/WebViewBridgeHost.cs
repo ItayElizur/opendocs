@@ -73,6 +73,7 @@ namespace OfficeAi.Shared
                 "window.__opendocsSkills = " + SkillCatalog.ToPageJson(SkillCatalog.For(_appDataFolderName)) + ";" +
                 // The skill marketplace from policy.json, or null (no Marketplace screen).
                 "window.__opendocsSkillServer = " + ModePolicy.SkillServerJson(ModePolicy.SkillServer()) + ";" +
+                "window.__opendocsApp = " + JsonSerializer.Serialize(ModePolicy.AppOf(_appDataFolderName)) + ";" +
                 "window.__opendocsPaneKind = " + JsonSerializer.Serialize(_paneKind) + ";";
         }
 

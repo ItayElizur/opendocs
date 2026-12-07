@@ -1,6 +1,7 @@
 import './chat-ui.css'
 import { AI_PROVIDERS, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
 import { continueList } from './list-continue'
+export { mountMarketplace, type MarketplaceHost, type MarketplaceView, type InstalledSkillInfo, type OfficeApp, type HostReply } from './marketplace'
 import { closestName, filterSkills, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, findDirectToken, findSkillMentions, skillTokenAt, suggestTool, validateArgs, type PaletteSkill, type PaletteState, type SkillToken } from './tool-palette'
 
 export { findSkillMentions } from './tool-palette'
@@ -28,6 +29,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
   conversation:         { en: 'Conversation', he: 'שיחה' },
+  marketplace:          { en: 'Skill marketplace', he: 'חנות הכישורים' },
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
   closeBanner:          { en: 'Close', he: 'סגור' },
   settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
@@ -299,6 +301,8 @@ export interface ChatUIOptions {
   defaultMode?: EditingMode
   /** Tool names that send/create something externally with no review step (e.g. Outlook's send_email) - their completed step renders with a distinct marker instead of the routine .ai-applied-tag. */
   autoSendTools?: string[]
+  /** The Marketplace screen (marketplace.ts), mounted into its own view. Omit for no marketplace button. */
+  marketplace?: (el: HTMLElement) => { show(): void; setLang(lang: Lang): void }
 }
 
 export interface ToolStepHandle {
@@ -415,6 +419,7 @@ function modeMenuItemsHtml(modes: EditingMode[], selected: EditingMode, disabled
 
 // The header's "conversation" button: always shown, highlighted while the chat is on screen.
 const CHAT_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8" rx="1.8" fill="currentColor"/><polygon points="4,10.5 4,13.3 7.2,10.5" fill="currentColor"/></svg>'
+const MARKET_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M2.5 5.5h11l-1 8.5h-9z"/><path d="M5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5"/></svg>'
 
 function escapeHtml(s: string): string {
   const div = document.createElement('div')
@@ -429,7 +434,7 @@ function escapeHtml(s: string): string {
 // only real tags in the result are ones this function builds around markdown
 // syntax it recognizes, so a literal "<script>" (or any other HTML) in the
 // model's response renders as visible text instead of being parsed/executed.
-function renderMarkdown(src: string): string {
+export function renderMarkdown(src: string): string {
   const lines = src.replace(/\r\n?/g, '\n').split('\n')
 
   function inline(text: string): string {
@@ -671,6 +676,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         <div class="ai-header-actions">
           <button class="ai-header-btn" data-t-title="newChat">+</button>
           <button class="ai-header-btn" data-t-title="conversation" aria-current="page">${CHAT_ICON}</button>
+          ${options.marketplace ? `<button class="ai-header-btn" data-t-title="marketplace">${MARKET_ICON}</button>` : ''}
           <button class="ai-header-btn" data-t-title="settings">&#9881;</button>
           <button class="ai-header-btn" data-t-title="collapse">&#x276E;</button>
         </div>
@@ -762,6 +768,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <button class="ai-btn-primary" id="settingsViewSave" data-t="save">Save</button>
         </div>
       </div>
+      <div class="ai-market-view" id="marketView"></div>
       <div class="ai-composer">
         <div class="ai-palette" id="palette" hidden></div>
         <div class="ai-input-box">
@@ -800,6 +807,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const newChatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
   const settingsBtn = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
   const chatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
+  const marketBtn = root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')
+  const marketView = options.marketplace?.(root.querySelector<HTMLDivElement>('#marketView')!)
   // Closing it only hides the reminder: the next New chat still loads the changed skills (bootstrap.ts).
   const skillsBanner = root.querySelector<HTMLDivElement>('#skillsBanner')!
   skillsBanner.querySelector('.ai-banner-x')!.addEventListener('click', () => { skillsBanner.hidden = true })
@@ -1105,6 +1114,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     dockEl.setAttribute('dir', l === 'he' ? 'rtl' : 'ltr')
     currentLang = l
     applyStrings()
+    marketView?.setLang(l)
     refreshScopeHint()
     refreshModeLabel()
     // FT-1 Task 6 Step 6: tool labels/descriptions come from config, not
@@ -1900,7 +1910,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     connectionSlot.appendChild(settingsPanel)
     rememberSettingsView()
     inSettingsView = true
-    dockEl.querySelector('.ai-panel')!.classList.add('settings-open')
     showScreen('settings')
     dirty = false
     settingsSavedNote.classList.remove('visible')
@@ -1912,18 +1921,23 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     moreSettingsBtn.hidden = false
     panelInnerSaveBtn.hidden = false
     inSettingsView = false
-    dockEl.querySelector('.ai-panel')!.classList.remove('settings-open')
-    showScreen('chat')
+    showScreen(screenAfterSettings)
+    screenAfterSettings = 'chat'
   }
 
   // The header keeps the same buttons on every screen and highlights the current one; "+" only makes sense in chat.
-  function showScreen(screen: 'chat' | 'settings'): void {
-    const buttons: [HTMLButtonElement, string][] = [[chatBtn, 'chat'], [settingsBtn, 'settings']]
+  let screenAfterSettings: 'chat' | 'market' = 'chat'
+  function showScreen(screen: 'chat' | 'settings' | 'market'): void {
+    const buttons: [HTMLButtonElement | null, string][] = [[chatBtn, 'chat'], [settingsBtn, 'settings'], [marketBtn, 'market']]
     for (const [btn, s] of buttons) {
-      if (s === screen) btn.setAttribute('aria-current', 'page')
-      else btn.removeAttribute('aria-current')
+      if (s === screen) btn?.setAttribute('aria-current', 'page')
+      else btn?.removeAttribute('aria-current')
     }
     newChatBtn.hidden = screen !== 'chat'
+    const panel = dockEl.querySelector('.ai-panel')!
+    panel.classList.toggle('settings-open', screen === 'settings')
+    panel.classList.toggle('market-open', screen === 'market')
+    if (screen === 'market') marketView?.show()
   }
 
   moreSettingsBtn.addEventListener('click', () => openSettingsView())
@@ -1944,18 +1958,30 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     discardBar.scrollIntoView?.({ block: 'nearest' })
     discardKeepBtn.focus()
   }
-  discardKeepBtn.addEventListener('click', () => { discardBar.hidden = true })
-  root.querySelector<HTMLButtonElement>('#discardYes')!.addEventListener('click', discardAndClose)
-  chatBtn.addEventListener('click', () => {
-    if (inSettingsView) leaveSettingsView()
+  discardKeepBtn.addEventListener('click', () => {
+    discardBar.hidden = true
+    screenAfterSettings = 'chat'
   })
+  root.querySelector<HTMLButtonElement>('#discardYes')!.addEventListener('click', discardAndClose)
+  // From the settings view, chat and marketplace go through the unsaved-changes guard; from elsewhere they just switch.
+  function goTo(screen: 'chat' | 'market'): void {
+    settingsPanel.classList.remove('open')
+    if (inSettingsView) {
+      screenAfterSettings = screen
+      leaveSettingsView()
+    } else {
+      showScreen(screen)
+    }
+  }
+  chatBtn.addEventListener('click', () => goTo('chat'))
+  marketBtn?.addEventListener('click', () => goTo('market'))
   settingsBtn.addEventListener('click', () => {
     if (!inSettingsView) {
       settingsPanel.classList.toggle('open')
       setApiKeyVisible(false)
     }
   })
-  root.querySelector<HTMLButtonElement>('#settingsViewBack')!.addEventListener('click', leaveSettingsView)
+  root.querySelector<HTMLButtonElement>('#settingsViewBack')!.addEventListener('click', () => goTo('chat'))
 
   // A plain 'click' listener can't tell "clicked outside" from "dragged a
   // selection that started inside and released outside": when mousedown and

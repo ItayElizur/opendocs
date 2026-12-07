@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   approvals: {} as Record<string, string[]>,
   bridge: null as any,
   hostCalls: [] as string[],
+  skillServer: null as null | { url: string; allowUpload: boolean },
 }))
 
 vi.mock('../web-src/app-shell/bridge', () => ({
@@ -22,6 +23,11 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   postNewChatDivider: () => { h.hostCalls.push('new-chat-divider') },
   postTlsBypass: () => {},
   reloadWithNewSkills: () => { h.hostCalls.push('reload-with-new-skills') },
+  injectedSkillServer: () => h.skillServer,
+  injectedApp: () => 'Word',
+  installSkill: async (s: { apps: string[] }) => { h.hostCalls.push('skill-install'); return { ok: true, data: { apps: s.apps } } },
+  uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
+  listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   requestDocSettings: () => {},
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
@@ -92,7 +98,7 @@ const userTexts = () => h.streams.at(-1)!.req.messages.filter((m: any) => m.role
 const toolNames = () => h.streams.at(-1)!.req.tools.map((t: { name: string }) => t.name)
 
 describe('a skill change takes effect in a new chat', () => {
-  beforeEach(() => { h.skills = [REPORT]; h.approvals = {} })
+  beforeEach(() => { h.skills = [REPORT]; h.approvals = {}; h.skillServer = null })
   const newChat = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!.click()
   const banner = (root: HTMLElement) => root.querySelector<HTMLElement>('#skillsBanner')!
 
@@ -212,5 +218,38 @@ describe('skills in the app shell', () => {
     expect(toolNames()).toEqual(['read_doc', 'edit_doc'])
     expect(h.streams[0]!.req.system).not.toContain('Skills:')
     expect(userTexts()[0]).toBe('/report week 12')
+  })
+})
+
+describe('the Marketplace in the app shell', () => {
+  beforeEach(() => { h.skills = []; h.approvals = {} })
+
+  it('has no marketplace button without a skill server in the policy', () => {
+    h.skillServer = null
+    expect(boot().root.querySelector('[data-t-title="marketplace"]')).toBeNull()
+  })
+
+  it('installing from the marketplace shows the banner, and the next new chat reloads with it', async () => {
+    h.skillServer = { url: 'https://skills.example', allowUpload: false }
+    const item = { id: 'a1', name: 'recap', description: 'Recaps', apps: ['Word'], categories: [], tags: [], downloads: 0, createdAt: new Date().toISOString(), uploader: null }
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith('/archive')
+        ? new Response(new Uint8Array([1]), { headers: { 'X-Skill-Sha256': 'abc' } })
+        : new Response(JSON.stringify(url.includes('/categories') ? [] : { total: 1, items: [item] })))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const { root } = boot()
+      root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')!.click()
+      for (let i = 0; i < 5; i++) await flush()
+      root.querySelector<HTMLButtonElement>('[data-install="a1"]')!.click()
+      for (let i = 0; i < 5; i++) await flush()
+      expect(h.hostCalls).toEqual(['skill-install'])
+      root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
+      expect(root.querySelector<HTMLElement>('#skillsBanner')!.hidden).toBe(false)
+      root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!.click()
+      expect(h.hostCalls).toEqual(['skill-install', 'new-chat-divider', 'reload-with-new-skills'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

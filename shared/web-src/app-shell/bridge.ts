@@ -317,6 +317,12 @@ export function injectedSkillServer(): SkillServer | null {
   return s && typeof s.url === 'string' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
 }
 
+// The Office app this pane runs in (ModePolicy.AppOf), injected by the host; null on an unexpected value.
+export function injectedApp(): OfficeApp | null {
+  const a = (globalThis as { __opendocsApp?: unknown }).__opendocsApp
+  return a === 'Word' || a === 'Excel' || a === 'PowerPoint' || a === 'Outlook' ? a : null
+}
+
 // This app's skills (OfficeAi.Shared/SkillCatalog.cs), injected by the host; entries of the wrong shape are dropped.
 export function injectedSkills(): Skill[] {
   const injected = (globalThis as { __opendocsSkills?: unknown }).__opendocsSkills
