@@ -91,3 +91,30 @@ Model output can contain `[text](https://...)` links, rendered with `target="_bl
 inside the Office process. `NewWindowRequested` is now cancelled and an http/https link is opened with the system browser instead,
 and `NavigationStarting` cancels any navigation away from `http://appassets.local/` the same way, so the pane can only ever show its
 own page. The LLM endpoint is reached with `fetch`, which is not a navigation and is not affected. Not exercised in a live pane.
+
+## The startup script, and refreshing it (reload-with-new-skills)
+
+Everything the page must know before its own scripts run (API keys, the policy's modes and approvals, the skills,
+the skill server, the pane kind) is one script added with `AddScriptToExecuteOnDocumentCreatedAsync`. It runs on every
+load of the page, but its text is fixed when it is added.
+
+New skills apply in a new chat, never in the middle of one. After the Marketplace installs or removes a skill, the page
+shows a closable banner ("start a new chat (+) to use them") (`bootstrap.ts`, `AddInShell.skillsChanged`). Every New
+chat sends `new-chat-divider` and then `reload-with-new-skills`. The host handles them in that order: the divider is
+written, then `PaneHostBase` asks `SkillsChangedOnDisk`, which reads the skill folders again and compares them with the
+skills in the current script. Equal: nothing happens. Different (the Marketplace, or a folder added, removed or edited
+by hand): the host first posts `skills-reloading` so the page grays out the message box, Send and New chat (the
+reload takes a moment, and a click in between would be lost), then `RefreshStartupScriptAsync` builds the script again from disk, adds it and
+removes the old one (added first, so a failure leaves the old script in place), and reloads the page. Since the divider
+is already written, the reloaded page opens on the new, empty chat: nothing has to be restored. An unsent draft in the
+message box survives the reload in `sessionStorage` (`chat-ui.ts`).
+
+The whole script is rebuilt, and at New chat time rather than at install time: a reload replays it, so a script
+holding older keys would hand the page keys the user has since changed in settings.
+
+An earlier version reloaded the page by itself once the reply ended. It was dropped: a reload could cut into the
+conversation (a New chat or a queued message raced it), and the user had no say in when the conversation changed.
+
+Each pane compares with its own script, so another pane of the same app (another Word document's pane) also picks up
+the change at its next New chat, without a banner. Not verified against live Office: the script swap and `CoreWebView2.Reload` have only been reasoned
+about and built.

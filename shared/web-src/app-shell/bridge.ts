@@ -153,6 +153,8 @@ export interface BridgeHandlers {
   /** Extra system-prompt text from the host (Outlook: the mailbox's work week), sent once in response to
    * requestPromptContext(), when its lookup finishes; '' when the app has none. */
   onPromptContextLoaded(text: string): void
+  /** The host found changed skills after a New chat and is reloading the page (true), or the reload failed (false). */
+  onSkillsReloading?(active: boolean): void
 }
 
 const pendingToolCalls = new Map<string, (result: ToolExecution) => void>()
@@ -190,6 +192,12 @@ export function installSkill(skill: { id: string; name: string; server: string; 
 /** Removes a skill the pane installed; the user's own skills are refused ("not_marketplace"). */
 export function uninstallSkill(name: string, apps: OfficeApp[]): Promise<SkillReply<{ apps: OfficeApp[] }>> {
   return skillRequest('skill-uninstall', { name, apps })
+}
+
+/** Every New chat: the host re-reads the skill folders and, only if they changed, rebuilds the page's startup script
+ * and reloads the page, which opens on the new (empty) chat. Sent after the new-chat divider, which the host handles first. */
+export function reloadWithNewSkills(): void {
+  chrome.webview.postMessage({ kind: 'reload-with-new-skills' })
 }
 
 /** Every skill in the four apps' user folders, plus this app's IT-installed ones. */
@@ -247,6 +255,9 @@ export function initBridge(handlers: BridgeHandlers): void {
     if (data.kind === 'prompt-context') {
       const text = (data as unknown as { text: unknown }).text
       handlers.onPromptContextLoaded(typeof text === 'string' ? text : '')
+    }
+    if (data.kind === 'skills-reloading') {
+      handlers.onSkillsReloading?.((data as unknown as { active: unknown }).active === true)
     }
   })
 }

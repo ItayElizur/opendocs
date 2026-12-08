@@ -360,6 +360,30 @@ namespace OfficeAi.Shared
                         };
                     });
                     break;
+                // Every New chat: reloads only if the skill folders changed. The page sent new-chat-divider first (handled
+                // above, in order), so the reloaded page opens on the new, empty chat with the current skills. See WebViewBridgeHost.cs.md.
+                case "reload-with-new-skills":
+                    ReloadWithNewSkills();
+                    break;
+            }
+        }
+
+        // async void on Office's UI thread, so nothing may escape. On failure the page stays as it is: the user is in the
+        // new chat, with the skills from before, until Office restarts.
+        private async void ReloadWithNewSkills()
+        {
+            try
+            {
+                if (!_bridge.SkillsChangedOnDisk()) return;
+                PostMessage(new { kind = "skills-reloading", active = true });
+                await _bridge.RefreshStartupScriptAsync();
+                _bridge.WebView.CoreWebView2?.Reload();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("reload-with-new-skills", ex);
+                try { PostMessage(new { kind = "skills-reloading", active = false }); }
+                catch (Exception postEx) { DebugLog.WriteException("skills-reloading", postEx); } // the pane closed meanwhile
             }
         }
 
@@ -390,7 +414,8 @@ namespace OfficeAi.Shared
             catch (Exception ex)
             {
                 DebugLog.WriteException("skill request", ex);
-                PostMessage(new { kind = "skill-reply", requestId, ok = false, code = "failed", error = ex.Message });
+                try { PostMessage(new { kind = "skill-reply", requestId, ok = false, code = "failed", error = ex.Message }); }
+                catch (Exception postEx) { DebugLog.WriteException("skill reply", postEx); } // the pane closed meanwhile
             }
         }
     }

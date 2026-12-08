@@ -18,6 +18,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   injectedSkills: () => [],
   postNewChatDivider: () => {},
   postTlsBypass: () => {},
+  reloadWithNewSkills: () => {},
   requestDocSettings: () => {},
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
