@@ -375,10 +375,15 @@ namespace OfficeAi.Shared
             try
             {
                 if (!_bridge.SkillsChangedOnDisk()) return;
+                PostMessage(new { kind = "skills-reloading", active = true });
                 await _bridge.RefreshStartupScriptAsync();
                 _bridge.WebView.CoreWebView2?.Reload();
             }
-            catch (Exception ex) { DebugLog.WriteException("reload-with-new-skills", ex); }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("reload-with-new-skills", ex);
+                PostMessage(new { kind = "skills-reloading", active = false });
+            }
         }
 
         // The apps a skill message names: a non-empty list of Word/Excel/PowerPoint/Outlook, each mapped to its folder.

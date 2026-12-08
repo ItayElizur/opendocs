@@ -736,6 +736,8 @@
     min-height: 48px; max-height: 168px; overflow-y: auto; color: var(--color-text-primary);
   }
   textarea.ai-textarea::placeholder { color: var(--color-text-tertiary); }
+  /* Loading changed skills (setLoadingSkills): grayed out until the page reloads. */
+  textarea.ai-textarea:disabled, .ai-send-btn:disabled, .ai-header-btn:disabled { opacity: 0.5; cursor: progress; }
 
   .ai-input-footer { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 10px; }
   [dir='rtl'] .ai-input-footer { padding: 4px 10px 8px 8px; }
