@@ -32,5 +32,5 @@ argument-hint: [week number]
 - `user-invocable: false`: hidden from the `/` list; only the assistant loads it.
 
 `build-msi.ps1 -SkillsDir <folder>` builds a folder like this one into the MSI, and `install.ps1` copies the
-package's `skills` folder. Users can add their own skills in `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\`. A skill installed
+package's `skills` folder. Users can add their own skills in `%LOCALAPPDATA%\OpenDocs\<App>\Skills\`. A skill installed
 here wins over a user's skill with the same name. Office reads skills when an app starts.

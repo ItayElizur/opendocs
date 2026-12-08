@@ -43,9 +43,7 @@ namespace OfficeAi.Shared
             Task<CoreWebView2Environment> existing;
             if (_environments.TryGetValue(appDataFolderName, out existing)) return existing;
 
-            string userDataFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                appDataFolderName, "WebView2");
+            string userDataFolder = Path.Combine(DataPaths.For(appDataFolderName), "WebView2");
             Task<CoreWebView2Environment> created = CoreWebView2Environment.CreateAsync(null, userDataFolder);
             _environments[appDataFolderName] = created;
             return created;

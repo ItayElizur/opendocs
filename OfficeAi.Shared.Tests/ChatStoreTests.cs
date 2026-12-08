@@ -9,7 +9,7 @@ public class ChatStoreTests : IDisposable
 
     public void Dispose()
     {
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _testFolder);
+        string root = DataPaths.For(_testFolder);
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 

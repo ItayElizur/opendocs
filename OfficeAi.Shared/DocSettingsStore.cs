@@ -22,9 +22,7 @@ namespace OfficeAi.Shared
 
         private static string StoreDir(string appDataFolderName)
         {
-            string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                appDataFolderName, "DocSettings");
+            string dir = Path.Combine(DataPaths.For(appDataFolderName), "DocSettings");
             Directory.CreateDirectory(dir);
             return dir;
         }
