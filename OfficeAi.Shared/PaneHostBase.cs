@@ -410,7 +410,8 @@ namespace OfficeAi.Shared
             catch (Exception ex)
             {
                 DebugLog.WriteException("reload-with-new-skills", ex);
-                PostMessage(new { kind = "skills-reloading", active = false });
+                try { PostMessage(new { kind = "skills-reloading", active = false }); }
+                catch (Exception postEx) { DebugLog.WriteException("skills-reloading", postEx); } // the pane closed meanwhile
             }
         }
 
