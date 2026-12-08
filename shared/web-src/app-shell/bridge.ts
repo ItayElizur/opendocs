@@ -349,7 +349,7 @@ export interface SkillServer {
 // The organization's skill marketplace from policy.json (ModePolicy.SkillServerJson), or null: no Marketplace screen.
 export function injectedSkillServer(): SkillServer | null {
   const s = (globalThis as { __opendocsSkillServer?: unknown }).__opendocsSkillServer as Record<string, unknown> | null | undefined
-  return s && typeof s.url === 'string' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
+  return s && typeof s.url === 'string' && s.url.trim() !== '' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
 }
 
 // The Office app this pane runs in (ModePolicy.AppOf), injected by the host; null on an unexpected value.

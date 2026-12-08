@@ -11,8 +11,8 @@ describe('injectedSkillServer', () => {
     expect(injectedSkillServer()).toEqual({ url: 'https://skills.contoso.local', allowUpload: false })
   })
 
-  it('is null without a server, or for the wrong shape', () => {
-    for (const v of [undefined, null, 'https://x', { url: 5, allowUpload: true }, { url: 'https://x' }, { url: 'https://x', allowUpload: 'true' }]) {
+  it('is null without a server, with an empty url, or for the wrong shape (no Marketplace button)', () => {
+    for (const v of [undefined, null, '', { url: '', allowUpload: true }, { url: '  ', allowUpload: true }, { url: null, allowUpload: true }, 'https://x',{ url: 5, allowUpload: true }, { url: 'https://x' }, { url: 'https://x', allowUpload: 'true' }]) {
       g.__opendocsSkillServer = v
       expect(injectedSkillServer(), JSON.stringify(v)).toBeNull()
     }

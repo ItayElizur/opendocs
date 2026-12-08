@@ -2,7 +2,8 @@
 
 The Marketplace screen (issue #137): Browse, a skill's Detail page, and Installed. It is mounted by `bootstrap.ts` only
 when the administrator's `policy.json` names a `skillServer` (and the host says which app the pane runs in). Without
-one, the header has no marketplace button and nothing here runs.
+one (`"skillServer": null`, or a missing or empty `url`), the header has no marketplace button, so the Marketplace
+can't be reached, and nothing here runs.
 
 ## Who talks to whom
 

@@ -26,7 +26,8 @@
   },
 
   // Your organization's skill marketplace (github.com/ItayElizur/opendocs-skill-server), for every app. Without it
-  // there is no Marketplace screen. The url must be https. "allowUpload": false lets users install but not publish.
+  // there is no Marketplace: null, a missing or empty url ("") hides the Marketplace button, so users cannot reach it.
+  // The url must be https (http only for localhost). "allowUpload": false lets users install but not publish.
   // A bad value here only removes the Marketplace; it never switches modes off.
   // "skillServer": { "url": "https://skills.example.local", "allowUpload": true }
   "skillServer": null
