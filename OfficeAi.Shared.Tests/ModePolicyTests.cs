@@ -87,6 +87,38 @@ public class ModePolicyTests
         Assert.Equal(new[] { "trackChanges" }, p.Approvals["Outlook"]["*"]);
         Assert.Equal(new[] { "commentOnly", "trackChanges" }, p.Approvals["Outlook"]["delete_email"]);
         Assert.Null(p.SkillServer); // shipped without a marketplace: no Marketplace screen until IT sets one
+        Assert.Null(p.AiDefaults); // shipped without AI defaults: users start with the add-in's own
+    }
+
+    [Fact]
+    public void AiDefaults_ReadsTheConnection_TrimsTheSlash_EmptyCountsAsLeftOut()
+    {
+        var d = ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"Custom\", \"baseUrl\": \" https://llm.contoso.local/v1/ \", \"model\": \"qwen3\", \"apiKey\": \"\" } }").AiDefaults;
+        Assert.Equal("custom", d.Provider);
+        Assert.Equal("https://llm.contoso.local/v1", d.BaseUrl);
+        Assert.Equal("qwen3", d.Model);
+        Assert.Null(d.ApiKey);
+        var only = ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"anthropic\" } }").AiDefaults;
+        Assert.Equal("anthropic", only.Provider);
+        Assert.Null(only.BaseUrl);
+        Assert.Equal("{\"provider\":\"custom\",\"baseUrl\":\"https://llm.contoso.local/v1\",\"model\":\"qwen3\",\"apiKey\":null}", ModePolicy.AiDefaultsJson(d));
+        Assert.Equal("null", ModePolicy.AiDefaultsJson(null));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"custom\"")]
+    [InlineData("{ }")]
+    [InlineData("{ \"provider\": \"mistral\" }")]
+    [InlineData("{ \"provider\": \"\" }")]
+    [InlineData("{ \"provider\": \"custom\", \"baseUrl\": \"llm.local/v1\" }")]
+    [InlineData("{ \"provider\": \"custom\", \"baseUrl\": \"file:///C:/x\" }")]
+    public void AiDefaults_ABadValueOnlyDropsTheDefaults(string value)
+    {
+        var p = ModePolicy.Parse("{ \"disabledModes\": { \"Word\": [\"fullAutonomy\"] }, \"aiDefaults\": " + value + " }");
+        Assert.Null(p.AiDefaults);
+        Assert.Equal(new[] { "fullAutonomy" }, p.Disabled["Word"]);
+        Assert.Empty(p.Disabled["Excel"]);
     }
 
     [Fact]

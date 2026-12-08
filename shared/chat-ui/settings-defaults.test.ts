@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// settings.ts reads the injected globals once, when it is first imported, so each case imports a fresh copy.
+const g = globalThis as { __opendocsAiDefaults?: unknown }
+async function freshSettings() {
+  vi.resetModules()
+  return (await import('../web-src/app-shell/settings')).getSettings()
+}
+
+describe('starting AI settings (issue #151)', () => {
+  afterEach(() => {
+    delete g.__opendocsAiDefaults
+    localStorage.clear()
+  })
+
+  it('without policy aiDefaults: the custom slot with the repo test values', async () => {
+    const s = await freshSettings()
+    expect(s.ai.provider).toBe('custom')
+    expect(s.ai.providers.custom).toEqual({ baseUrl: 'http://127.0.0.1:9000/v1', apiKey: 'test', model: 'test-model' })
+  })
+
+  it("with policy aiDefaults: that provider, its url, model and key, and none of the repo's test values", async () => {
+    g.__opendocsAiDefaults = { provider: 'custom', baseUrl: 'https://llm.contoso.local/v1', model: 'qwen3', apiKey: null }
+    const s = await freshSettings()
+    expect(s.ai.provider).toBe('custom')
+    expect(s.ai.providers.custom).toEqual({ baseUrl: 'https://llm.contoso.local/v1', apiKey: '', model: 'qwen3' })
+
+    g.__opendocsAiDefaults = { provider: 'anthropic', apiKey: 'sk-ant-shared' }
+    const a = await freshSettings()
+    expect(a.ai.provider).toBe('anthropic')
+    expect(a.ai.providers.anthropic.apiKey).toBe('sk-ant-shared')
+    expect(a.ai.providers.anthropic.model).toBe('claude-opus-4-7') // the provider's own default model
+  })
+
+  it('an unknown provider is ignored', async () => {
+    g.__opendocsAiDefaults = { provider: 'mistral', model: 'x' }
+    expect((await freshSettings()).ai.providers.custom.model).toBe('test-model')
+  })
+
+  it('what the user saved wins over the policy', async () => {
+    localStorage.setItem('airchat-settings', JSON.stringify({ ai: { provider: 'openai', providers: { openai: { apiKey: '', model: 'gpt-4o' } } } }))
+    g.__opendocsAiDefaults = { provider: 'custom', baseUrl: 'https://llm.contoso.local/v1', model: 'qwen3' }
+    const s = await freshSettings()
+    expect(s.ai.provider).toBe('openai')
+    expect(s.ai.providers.openai.model).toBe('gpt-4o')
+  })
+})

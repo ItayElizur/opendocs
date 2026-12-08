@@ -11,14 +11,20 @@ through chat-ui.ts's Save payload but never actually persisted here - a
 pre-existing gap now closed alongside adding the 'default' option.
 ```
 
-## `defaultsForThisRepo`
+## `startingSettings`
 
-```
-OpenDocs is an air-gapped/on-prem-oriented deployment. defaultAiSettings()
-already defaults to the `custom` provider, but with empty base URL/key/model;
-override just the custom slot's starting values (the test/mock-server
-endpoint), so a fresh profile behaves exactly as it did before PP-6.
-```
+What a user has before they ever save Settings.
+
+**With `aiDefaults` in the administrator's `policy.json` (issue #151):** that provider is selected, and its slot gets
+the policy's `baseUrl`, `model` and `apiKey` where given. `ModePolicy` validates the section and the host injects it as
+`window.__opendocsAiDefaults`. These are starting values, not locks: once the user saves Settings, every provider slot
+is stored in `localStorage`, so later policy changes don't reach them. A policy `apiKey` is also copied into the user's
+own encrypted store (`secrets.bin`) on that save. A key the administrator rotates later therefore reaches only users
+who never saved Settings. Others enter the new key themselves.
+
+**Without it:** the old behaviour. OpenDocs is an air-gapped/on-prem-oriented deployment. `defaultAiSettings()`
+already defaults to the `custom` provider, but with an empty base URL, key and model, so only the custom slot's
+starting values are overridden (the test/mock-server endpoint). A fresh profile behaves exactly as it did before PP-6.
 
 ## `MAX_TOKENS`
 

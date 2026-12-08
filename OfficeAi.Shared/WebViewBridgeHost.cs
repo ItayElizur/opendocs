@@ -81,6 +81,8 @@ namespace OfficeAi.Shared
                 "window.__opendocsSkills = " + skillsJson + ";" +
                 // The skill marketplace from policy.json, or null (no Marketplace screen).
                 "window.__opendocsSkillServer = " + ModePolicy.SkillServerJson(ModePolicy.SkillServer()) + ";" +
+                // The AI connection a new user starts with, from policy.json, or null (settings.ts).
+                "window.__opendocsAiDefaults = " + ModePolicy.AiDefaultsJson(ModePolicy.AiDefaults()) + ";" +
                 "window.__opendocsPaneKind = " + JsonSerializer.Serialize(_paneKind) + ";";
         }
 

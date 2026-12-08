@@ -316,6 +316,22 @@ export interface SkillServer {
   allowUpload: boolean
 }
 
+export interface AiDefaults {
+  /** An AiProviderId; settings.ts ignores the whole section for an id it doesn't know. */
+  provider: string
+  baseUrl?: string
+  model?: string
+  apiKey?: string
+}
+
+// The AI connection a new user starts with, from policy.json (ModePolicy.AiDefaultsJson), or null.
+export function injectedAiDefaults(): AiDefaults | null {
+  const d = (globalThis as { __opendocsAiDefaults?: unknown }).__opendocsAiDefaults as Record<string, unknown> | null | undefined
+  if (!d || typeof d.provider !== 'string') return null
+  const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  return { provider: d.provider, baseUrl: text(d.baseUrl), model: text(d.model), apiKey: text(d.apiKey) }
+}
+
 // The organization's skill marketplace from policy.json (ModePolicy.SkillServerJson), or null: no Marketplace screen.
 export function injectedSkillServer(): SkillServer | null {
   const s = (globalThis as { __opendocsSkillServer?: unknown }).__opendocsSkillServer as Record<string, unknown> | null | undefined

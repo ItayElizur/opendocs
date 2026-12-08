@@ -237,6 +237,26 @@ the action does not run, and the assistant is told not to retry it.
 
 `build-msi.ps1` checks the file before building the MSI and stops if it would switch every mode off.
 
+### The AI connection users start with (`aiDefaults`)
+
+Without it, every user picks the provider, URL, model and key in Settings the first time. With it, the panel starts
+already connected:
+
+```jsonc
+"aiDefaults": { "provider": "custom", "baseUrl": "https://llm.example.local/v1", "model": "qwen3-32b", "apiKey": "..." }
+```
+
+- `provider` is required: `anthropic`, `gemini`, `deepseek`, `openai`, or `custom` (any OpenAI-compatible server,
+  which needs a `baseUrl`). `baseUrl`, `model` and `apiKey` are optional.
+- These are **starting values, not locks.** A user can change them in Settings, and once they save Settings, a later
+  change to `aiDefaults` no longer reaches them. That includes a rotated key: users who saved keep the old one until
+  they enter the new one.
+- **An `apiKey` here is readable by every user of the computer**, because `policy.json` sits in Program Files. Use it
+  only for a key everyone would share anyway (an internal gateway). Otherwise leave it out and each user enters their
+  own, which is stored encrypted for them.
+- An unknown provider or a `baseUrl` that isn't http(s) drops only this section: users start with the add-in's own
+  defaults, and no mode is switched off. `build-msi.ps1` prints the AI defaults it builds in, but never the key.
+
 ### Changing the policy
 
 The add-ins read `policy.json` when an Office app starts, so a change takes effect when users restart Office.
