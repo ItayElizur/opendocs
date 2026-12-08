@@ -391,10 +391,10 @@ It then registers the add-ins (the signing certificate is only trusted if you pa
 | Command | Scope | Needs admin |
 |---|---|---|
 | `.\install.ps1` | **Every user of the computer** (default): files in `C:\Program Files\OpenDocs`, registered under `HKLM` | Yes - an elevated PowerShell |
-| `.\install.ps1 -CurrentUser` | The current user only: files in `%LOCALAPPDATA%\OpenDocs`, registered under `HKCU` | No |
+| `.\install.ps1 -CurrentUser` | The current user only: files in `%LOCALAPPDATA%\Programs\OpenDocs` (the same place as the MSI), registered under `HKCU` | No |
 | `.\install.ps1 -WhatIf` | Prints everything it would change and changes nothing (works without elevation) | No |
 
-`-App Word` (or `Excel`, `PowerPoint`, `Outlook`) installs a single application. `uninstall.ps1` takes the same switches (`-CurrentUser`, `-App`, `-WhatIf`) plus `-RemoveTrustedCert`.
+`-App Word` (or `Excel`, `PowerPoint`, `Outlook`) installs a single application. `uninstall.ps1` takes the same switches (`-CurrentUser`, `-App`, `-WhatIf`) plus `-RemoveTrustedCert`. Uninstalling keeps each user's data in `%LOCALAPPDATA%\OpenDocs\<App>\` (chats, settings, API keys, skills); `-RemoveUserData` deletes it for the account running the script.
 
 Things worth knowing:
 
@@ -435,7 +435,7 @@ to list them, pick one with the arrow keys and Tab, add any arguments, and press
 typed; the assistant gets the skill's instructions. The assistant can also load a skill by itself when your request
 matches its description. A skill mentioned after other text runs without arguments, and its instructions
 go before your message. IT installs skills for everyone (see [`docs/it-deployment.md`](docs/it-deployment.md));
-your own go in `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\<name>\SKILL.md` and appear after Office restarts.
+your own go in `%LOCALAPPDATA%\OpenDocs\<App>\Skills\<name>\SKILL.md` (for example `OpenDocs\Word\Skills\`) and appear after Office restarts.
 
 ### Running a tool without the model
 

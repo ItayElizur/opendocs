@@ -15,9 +15,7 @@ namespace OfficeAi.Shared
     {
         private static string PathFor(string appDataFolderName)
         {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                appDataFolderName, "secrets.bin");
+            return Path.Combine(DataPaths.For(appDataFolderName), "secrets.bin");
         }
 
         // provider id -> API key. Empty when nothing is stored or the file cannot be read.

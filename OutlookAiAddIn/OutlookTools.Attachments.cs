@@ -37,7 +37,7 @@ namespace OutlookAiAddIn
 
             string saveDir = Str(input, "save_dir", null);
             if (string.IsNullOrEmpty(saveDir))
-                saveDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OutlookAiAddIn", "Attachments");
+                saveDir = Path.Combine(DataPaths.For("OutlookAiAddIn"), "Attachments");
             Directory.CreateDirectory(saveDir);
 
             string fileName = att.FileName;
