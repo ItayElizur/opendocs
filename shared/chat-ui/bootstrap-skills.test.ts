@@ -106,10 +106,10 @@ describe('a skill change takes effect in a new chat', () => {
   const newChat = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!.click()
   const banner = (root: HTMLElement) => root.querySelector<HTMLElement>('#skillsBanner')!
 
-  it('a new chat with no skill change does not reload', () => {
+  it('every new chat asks the host to reload, which it does only if the skill folders changed (hand edits too)', () => {
     const { root } = boot()
     newChat(root)
-    expect(h.hostCalls).toEqual(['new-chat-divider'])
+    expect(h.hostCalls).toEqual(['new-chat-divider', 'reload-with-new-skills'])
   })
 
   it('shows the banner, and the next new chat reloads after the divider', () => {
@@ -121,6 +121,8 @@ describe('a skill change takes effect in a new chat', () => {
     newChat(root)
     // The host handles messages in order, so the reloaded page opens on the new, empty chat.
     expect(h.hostCalls).toEqual(['new-chat-divider', 'reload-with-new-skills'])
+    // If the host finds nothing changed (installed, then removed), it doesn't reload, so the banner must go by itself.
+    expect(banner(root).hidden).toBe(true)
   })
 
   it('closing the banner only hides it: the next new chat still loads the change, and a later change shows it again', () => {
