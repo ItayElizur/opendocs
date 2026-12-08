@@ -54,8 +54,8 @@ namespace OfficeAi.Shared
             }
         }
 
-        /// <summary>Drops the add-in's cached skills, so the next For reads the folders again (after a marketplace
-        /// install or uninstall).</summary>
+        /// <summary>Drops the add-in's cached skills, so the next For reads the folders again (every New chat, to
+        /// see whether they changed).</summary>
         public static void Invalidate(string addIn)
         {
             lock (CacheLock) Cache.Remove(addIn);

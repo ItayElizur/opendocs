@@ -194,8 +194,8 @@ export function uninstallSkill(name: string, apps: OfficeApp[]): Promise<SkillRe
   return skillRequest('skill-uninstall', { name, apps })
 }
 
-/** After a New chat once skills have changed: the host re-reads the skills, rebuilds the page's startup script and
- * reloads the page, which opens on the new (empty) chat. Sent after the new-chat divider, which the host handles first. */
+/** Every New chat: the host re-reads the skill folders and, only if they changed, rebuilds the page's startup script
+ * and reloads the page, which opens on the new (empty) chat. Sent after the new-chat divider, which the host handles first. */
 export function reloadWithNewSkills(): void {
   chrome.webview.postMessage({ kind: 'reload-with-new-skills' })
 }

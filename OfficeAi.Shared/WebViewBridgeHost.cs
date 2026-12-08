@@ -88,7 +88,7 @@ namespace OfficeAi.Shared
         }
 
         /// <summary>Replaces the startup script with a freshly built one, so the page's next load sees the current
-        /// skills and keys. The page reloads itself afterwards (skills-reload). See WebViewBridgeHost.cs.md.</summary>
+        /// skills and keys. PaneHostBase then reloads the page. See WebViewBridgeHost.cs.md.</summary>
         public async Task RefreshStartupScriptAsync()
         {
             CoreWebView2 core = _webView.CoreWebView2;
