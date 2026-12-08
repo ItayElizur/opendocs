@@ -103,7 +103,8 @@ shows a closable banner ("start a new chat (+) to use them") (`bootstrap.ts`, `A
 chat sends `new-chat-divider` and then `reload-with-new-skills`. The host handles them in that order: the divider is
 written, then `PaneHostBase` asks `SkillsChangedOnDisk`, which reads the skill folders again and compares them with the
 skills in the current script. Equal: nothing happens. Different (the Marketplace, or a folder added, removed or edited
-by hand): `RefreshStartupScriptAsync` builds the script again from disk, adds it and
+by hand): the host first posts `skills-reloading` so the page grays out the message box, Send and New chat (the
+reload takes a moment, and a click in between would be lost), then `RefreshStartupScriptAsync` builds the script again from disk, adds it and
 removes the old one (added first, so a failure leaves the old script in place), and reloads the page. Since the divider
 is already written, the reloaded page opens on the new, empty chat: nothing has to be restored. An unsent draft in the
 message box survives the reload in `sessionStorage` (`chat-ui.ts`).

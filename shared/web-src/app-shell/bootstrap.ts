@@ -1172,6 +1172,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
     onPromptContextLoaded: (text) => {
       promptContext = text
     },
+    // Grayed out until the reloaded page replaces this one; the draft survives in sessionStorage (chat-ui.ts).
+    onSkillsReloading: (active) => ui.setLoadingSkills(active),
   })
 
   // Task 4: push the initial (scope-default, no override) tool registration

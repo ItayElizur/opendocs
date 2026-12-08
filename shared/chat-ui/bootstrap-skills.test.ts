@@ -115,6 +115,19 @@ describe('a skill change takes effect in a new chat', () => {
     expect(banner(root).hidden).toBe(true)
   })
 
+  it('grays out the message box, Send and New chat while the host reloads with changed skills, and frees them if it fails', () => {
+    const { root } = boot()
+    const box = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    const sendBtn = root.querySelector<HTMLButtonElement>('.ai-send-btn')!
+    const plus = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
+    h.bridge.onSkillsReloading(true)
+    expect([box.disabled, sendBtn.disabled, plus.disabled]).toEqual([true, true, true])
+    expect(box.placeholder).toBe('Loading your skills…')
+    h.bridge.onSkillsReloading(false)
+    expect([box.disabled, sendBtn.disabled, plus.disabled]).toEqual([false, false, false])
+    expect(box.placeholder).toBe('Ask OpenDocs to edit this document...')
+  })
+
   it('closing the banner only hides it: the next new chat still loads the change, and a later change shows it again', () => {
     const { root, shell } = boot()
     shell.skillsChanged()
