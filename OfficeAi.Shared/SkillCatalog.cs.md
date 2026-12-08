@@ -6,7 +6,7 @@ Each Office app has its own skills, in two folders:
 
 - `InstallRoot\skills\<App>\` (for example `C:\Program Files\OpenDocs\skills\Word\`), installed by IT next to
   `policy.json`. Found the same way `ModePolicy` finds the policy: one level up from the add-in's own folder.
-- `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\`, the user's own, in a folder of its own apart from their settings.
+- `%LOCALAPPDATA%\OpenDocs\<App>\Skills\`, the user's own (`DataPaths`), next to their chats and settings.
 
 A machine skill wins over a user skill with the same name, so users cannot replace one IT installed.
 

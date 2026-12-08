@@ -7,6 +7,10 @@
 #   .\uninstall.ps1 -RemoveTrustedCert     # also untrusts the signing certificate
 #   .\uninstall.ps1 -CurrentUser           # removes an install made with install.ps1 -CurrentUser (no admin needed)
 #   .\uninstall.ps1 -WhatIf                # list what it would remove and remove nothing
+#   .\uninstall.ps1 -CurrentUser -RemoveUserData   # also deletes this account's chats, settings, keys and skills
+#
+# The user's data (%LOCALAPPDATA%\OpenDocs\<App>\: chats, settings, API keys, own and Marketplace skills) is kept unless
+# -RemoveUserData is given, and then only the account running this script loses it.
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -14,7 +18,8 @@ param(
     [string]$App = 'All',
     [string]$InstallRoot,
     [switch]$RemoveTrustedCert,
-    [switch]$CurrentUser
+    [switch]$CurrentUser,
+    [switch]$RemoveUserData
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,9 +42,12 @@ if (-not $InstallRoot) {
         $InstallRoot = Join-Path $programFiles 'OpenDocs'
     }
     else {
-        $InstallRoot = "$env:LOCALAPPDATA\OpenDocs"
+        $InstallRoot = "$env:LOCALAPPDATA\Programs\OpenDocs"
     }
 }
+# An older -CurrentUser install put the program in %LOCALAPPDATA%\OpenDocs (now the data folder): remove its program files too.
+$installRoots = @($InstallRoot)
+if (-not $AllUsers -and -not $PSBoundParameters.ContainsKey('InstallRoot')) { $installRoots += "$env:LOCALAPPDATA\OpenDocs" }
 $registryRoots = if ($AllUsers) { @('HKLM:\SOFTWARE\Microsoft\Office', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Office') } else { @('HKCU:\Software\Microsoft\Office') }
 $removed = if ($WhatIfPreference) { 'Would remove' } else { 'Removed' }
 
@@ -52,10 +60,19 @@ foreach ($appName in $Apps) {
             Write-Host "$removed registration for $projName ($regKey)."
         }
     }
-    $destDir = Join-Path $InstallRoot $projName
-    if (Test-Path $destDir) {
-        Remove-Item $destDir -Recurse -Force
-        Write-Host "$removed installed files at $destDir."
+    foreach ($root in $installRoots) {
+        $destDir = Join-Path $root $projName
+        if (Test-Path $destDir) {
+            Remove-Item $destDir -Recurse -Force
+            Write-Host "$removed installed files at $destDir."
+        }
+    }
+    if ($RemoveUserData) {
+        $dataDir = "$env:LOCALAPPDATA\OpenDocs\$appName"
+        if (Test-Path $dataDir) {
+            Remove-Item $dataDir -Recurse -Force
+            Write-Host "$removed this account's data at $dataDir."
+        }
     }
 
     if ($appName -eq 'Outlook' -and -not $AllUsers) {
@@ -66,15 +83,17 @@ foreach ($appName in $Apps) {
     }
 }
 
-$policyPath = Join-Path $InstallRoot 'policy.json'
-if ($App -eq 'All' -and (Test-Path $policyPath)) {
-    Remove-Item $policyPath -Force
-    Write-Host "$removed the editing-mode policy at $policyPath."
-}
-$skillsPath = Join-Path $InstallRoot 'skills'
-if ($App -eq 'All' -and (Test-Path $skillsPath)) {
-    Remove-Item $skillsPath -Recurse -Force
-    Write-Host "$removed the installed skills at $skillsPath."
+foreach ($root in $installRoots) {
+    $policyPath = Join-Path $root 'policy.json'
+    if ($App -eq 'All' -and (Test-Path $policyPath)) {
+        Remove-Item $policyPath -Force
+        Write-Host "$removed the editing-mode policy at $policyPath."
+    }
+    $skillsPath = Join-Path $root 'skills'
+    if ($App -eq 'All' -and (Test-Path $skillsPath)) {
+        Remove-Item $skillsPath -Recurse -Force
+        Write-Host "$removed the installed skills at $skillsPath."
+    }
 }
 
 if ($RemoveTrustedCert) {
