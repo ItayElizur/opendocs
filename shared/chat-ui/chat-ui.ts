@@ -2272,8 +2272,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         signal?.addEventListener('abort', onAbort)
         appendToChat(card)
         scrollToBottom()
-        // Deny is the default focus, so a stray Enter or Space does not approve.
-        deny.focus()
+        // Approve is the default (Enter or Space); Escape declines. See chat-ui.ts.md.
+        approve.focus()
       })
     },
     setBusy(busy, stoppable = true) {

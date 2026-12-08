@@ -216,8 +216,10 @@ list are let through.
 ## The Approve/Deny card (`confirmAction`)
 
 `confirmAction(spec, signal)` appends an `.ai-confirm` card to the chat and resolves a promise: true on Approve, false on Deny,
-Escape, or when `signal` aborts (an already-aborted signal resolves false without drawing the card). Focus starts on Deny so a
-stray Enter or Space cannot approve. After the answer the buttons are replaced by an Approved/Declined label and the card stays in
+Escape, or when `signal` aborts (an already-aborted signal resolves false without drawing the card). Focus starts on Approve, so
+Enter or Space approves and Escape declines (issue #149). It used to start on Deny so that a stray Enter could not
+approve; the trade-off is that the card takes focus when it appears, so an Enter pressed while typing at that moment
+now approves. After the answer the buttons are replaced by an Approved/Declined label and the card stays in
 the transcript. `danger` only changes the colours. The card is a title and a list of label/value rows (`spec.rows`, each value `dir="auto"`); the title comes from the caller (the
 app's `ConfirmRule`) and so is not in `STRINGS`, while the row labels (`confirmField_*`), the item types (`confirmType_*`), the buttons,
 and the verdicts are. The card is labelled by its title (`aria-label`) for screen readers. When it is asked for is not

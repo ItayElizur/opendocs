@@ -1785,7 +1785,7 @@ describe('"!" direct-call palette', () => {
 })
 
 describe('confirmAction card', () => {
-  it('renders title, details and Approve/Deny in the panel language, focusing Deny', () => {
+  it('renders title, details and Approve/Deny in the panel language, focusing Approve', () => {
     const { root, handle } = setup()
     handle.setLang('he')
     void handle.confirmAction({ title: 'למחוק?', rows: [{ label: 'נושא', value: 'דוח רבעוני' }], danger: true })
@@ -1796,7 +1796,7 @@ describe('confirmAction card', () => {
     expect(card.querySelector<HTMLElement>('.ai-confirm-rows dd')!.dir).toBe('auto')
     expect(card.querySelector('.ai-confirm-approve')!.textContent).toBe('אשר')
     expect(card.querySelector('.ai-confirm-deny')!.textContent).toBe('דחה')
-    expect(document.activeElement).toBe(card.querySelector('.ai-confirm-deny'))
+    expect(document.activeElement).toBe(card.querySelector('.ai-confirm-approve'))
   })
 
   it('resolves true on Approve, false on Deny, and records the verdict', async () => {
