@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url'
 // these imports fail to resolve when chat-ui.test.ts runs standalone (see
 // `vitest.config.ts.md`).
 export default defineConfig({
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: ['./vitest.setup.ts'] },
   resolve: {
     alias: [
       { find: '@officeai/ai-provider', replacement: fileURLToPath(new URL('../web-src/ai-provider/index.ts', import.meta.url)) },

@@ -12,6 +12,7 @@ import {
   injectedSkills,
   postNewChatDivider,
   postTlsBypass,
+  reloadWithNewSkills,
   requestDocSettings,
   requestHistory,
   requestOfficeLanguage,
@@ -524,7 +525,12 @@ function todayContextLine(): string {
 /** Boots one add-in's chat panel: WebView2 bridge, settings, transport, chat-UI
  * mount, and AgentLoop event plumbing (see `bootstrap.ts.md`); each app supplies
  * only what is genuinely app-specific through `config`. */
-export function startAddIn(config: AddInConfig): void {
+export interface AddInShell {
+  /** A skill was installed or removed: show the "start a new chat" banner, and make the next New chat load the change. */
+  skillsChanged(): void
+}
+
+export function startAddIn(config: AddInConfig): AddInShell {
   // Editing-mode control: client-side filtering only (first line of defense);
   // the real enforcement is server-side in each app's *Tools.Execute. Must
   // resolve identically to mountChatUI's own `defaultMode` computation below
@@ -841,6 +847,10 @@ export function startAddIn(config: AddInConfig): void {
       beginConversation()
       ui.resetToEmpty()
       showPolicyNotices()
+      // The skill list is fixed when the page starts. The host reloads the page only if the skill folders changed (by
+      // the Marketplace or by hand). Posted after the divider above, which the host handles first: the reloaded page
+      // opens on this empty chat.
+      reloadWithNewSkills()
     },
     onModeChange: (mode: EditingMode) => {
       editingMode = mode
@@ -1162,6 +1172,8 @@ export function startAddIn(config: AddInConfig): void {
     onPromptContextLoaded: (text) => {
       promptContext = text
     },
+    // Grayed out until the reloaded page replaces this one; the draft survives in sessionStorage (chat-ui.ts).
+    onSkillsReloading: (active) => ui.setLoadingSkills(active),
   })
 
   // Task 4: push the initial (scope-default, no override) tool registration
@@ -1173,4 +1185,10 @@ export function startAddIn(config: AddInConfig): void {
   requestOfficeTheme()
   requestOfficeLanguage()
   requestPromptContext()
+
+  return {
+    skillsChanged() {
+      ui.showSkillsChanged()
+    },
+  }
 }

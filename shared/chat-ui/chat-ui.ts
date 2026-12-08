@@ -28,6 +28,9 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
   conversation:         { en: 'Conversation', he: 'שיחה' },
+  skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
+  closeBanner:          { en: 'Close', he: 'סגור' },
+  loadingSkills:        { en: 'Loading your skills…', he: 'טוען את הכישורים שלך…' },
   settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
   settingsBaseUrl:      { en: 'API Base URL', he: 'כתובת בסיס API' },
   settingsApiKey:       { en: 'API Key', he: 'מפתח API' },
@@ -343,6 +346,10 @@ export interface ChatUIHandle {
    * button that fires once and then removes itself.
    */
   showNotice(kind: 'truncated' | 'turnLimit', onContinue?: () => void): void
+  /** Shows the "skills changed, start a new chat" banner above the chat (again, if the user had closed it). */
+  showSkillsChanged(): void
+  /** While the host reloads the page with changed skills: the message box, Send and New chat are grayed out. */
+  setLoadingSkills(on: boolean): void
   /** Looks up a STRINGS entry in the panel's current language - exposed so a
    * host app's shell (bootstrap.ts) can localize its own strings (e.g. the
    * "(no reply)" fallback) without duplicating this table. */
@@ -691,6 +698,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           </div>
         </div>
       </div>
+      <div class="ai-banner" id="skillsBanner" role="status" hidden><span class="ai-banner-text" data-t="skillsChanged"></span><button type="button" class="ai-banner-x" data-t-title="closeBanner">&times;</button></div>
       <div class="ai-chat"></div>
       <div class="ai-chip-dock" id="chipDock" hidden></div>
       <div class="ai-settings-view" id="settingsView">
@@ -795,6 +803,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const newChatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
   const settingsBtn = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
   const chatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
+  // Closing it only hides the reminder: the next New chat still loads the changed skills (the host checks the folders).
+  const skillsBanner = root.querySelector<HTMLDivElement>('#skillsBanner')!
+  skillsBanner.querySelector('.ai-banner-x')!.addEventListener('click', () => { skillsBanner.hidden = true })
   const settingsPanel = root.querySelector<HTMLDivElement>('#settingsPanel')!
   const modeBtn = root.querySelector<HTMLButtonElement>('.ai-mode-btn')!
   const modeMenu = root.querySelector<HTMLDivElement>('#modeMenu')!
@@ -1440,6 +1451,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     const parsed = parseDirectCall(text)
     if (!parsed.ok || !options.onDirectCall?.(parsed.name, parsed.args, text)) return true
     textarea.value = ''
+    saveDraft()
     updateTextareaDir()
     pushSentHistory(text)
     chipDockEl.hidden = true
@@ -1462,6 +1474,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // The raw box text, so a leading space means an ordinary message, as it does for the palette.
     if (trySendDirect(textarea.value.trimEnd())) return
     textarea.value = ''
+    saveDraft()
     updateTextareaDir()
     pushSentHistory(text)
     // Continuing a reopened conversation with a real message means the user
@@ -1471,7 +1484,22 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     options.onSend(text)
   }
 
+  // The unsent message survives a page reload (the pane reloads itself after a skill is installed): sessionStorage
+  // lives as long as this pane's WebView, not across Office restarts.
+  const DRAFT_KEY = 'opendocs:draft'
+  function saveDraft(): void {
+    try {
+      if (textarea.value) sessionStorage.setItem(DRAFT_KEY, textarea.value)
+      else sessionStorage.removeItem(DRAFT_KEY)
+    } catch { /* storage blocked: the draft is only a convenience */ }
+  }
+  try {
+    const draft = sessionStorage.getItem(DRAFT_KEY)
+    if (draft) { textarea.value = draft; updateTextareaDir() }
+  } catch { /* as above */ }
+
   textarea.addEventListener('input', () => {
+    saveDraft()
     updateTextareaDir()
     paletteDismissed = false
     paletteShowErrors = false
@@ -2270,6 +2298,15 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       appendToChat(div)
       scrollToBottom()
     },
+    showSkillsChanged() {
+      skillsBanner.hidden = false
+    },
+    setLoadingSkills(on) {
+      textarea.disabled = on
+      sendBtn.disabled = on
+      newChatBtn.disabled = on
+      textarea.placeholder = t(on ? 'loadingSkills' : 'inputPlaceholder')
+    },
     showNotice(kind, onContinue) {
       const div = document.createElement('div')
       div.className = 'ai-msg-notice'
@@ -2298,6 +2335,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       return t(key)
     },
     resetToEmpty() {
+      // The new chat has the current skills (the host reloads the page when they changed).
+      skillsBanner.hidden = true
       chatEl.innerHTML = emptyStateHtml(options, currentLang)
       // chatEl.innerHTML wiped endBufferEl along with everything else - it's
       // the same element (never recreated), just detached; re-attach it and

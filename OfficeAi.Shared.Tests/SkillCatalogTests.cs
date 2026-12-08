@@ -193,6 +193,17 @@ public class SkillCatalogTests : IDisposable
         Assert.True(Read(skills, "big", "huge.md").IsError);
     }
 
+    // After a marketplace install the pane rebuilds its startup script from a fresh read, not the per-process cache.
+    [Fact]
+    public void Invalidate_MakesTheNextForReadAgain()
+    {
+        string addIn = "InvalidateTest" + Guid.NewGuid().ToString("N"); // no such folders: both reads are empty
+        List<Skill> first = SkillCatalog.For(addIn);
+        Assert.Same(first, SkillCatalog.For(addIn));
+        SkillCatalog.Invalidate(addIn);
+        Assert.NotSame(first, SkillCatalog.For(addIn));
+    }
+
     // A half-written marketplace install (SkillPackage's .tmp-*/.old-*) sorts before the real folder; it must not load.
     [Fact]
     public void DotFolders_AreNeverLoaded()
