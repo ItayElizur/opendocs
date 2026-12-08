@@ -30,8 +30,8 @@ add-in or the policy. In an install for one user, that user can change both (see
 user's own settings (which AI provider and model to use, the API key, theme, language) are created the first time
 they open the panel, in their own profile: `%LOCALAPPDATA%\OpenDocs\<App>\` (chats, settings, API keys, the user's own
 and Marketplace skills, the panel's browser cache), kept on uninstall and upgrade. API keys are stored encrypted for
-that Windows user. Earlier versions kept this in `%LOCALAPPDATA%\<App>AiAddIn\` and `%LOCALAPPDATA%\.opendocs\`; the
-add-in moves it the first time it starts.
+that Windows user. Data from versions before this folder is not carried over: users set up the panel again (provider,
+API key), and earlier chats are not shown.
 
 OpenDocs does not need internet access to install or run. It talks only to the AI provider each user configures,
 which can be a server on your own network.
