@@ -809,7 +809,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const chatBtn = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
   const marketBtn = root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')
   const marketView = options.marketplace?.(root.querySelector<HTMLDivElement>('#marketView')!)
-  // Closing it only hides the reminder: the next New chat still loads the changed skills (bootstrap.ts).
+  // Closing it only hides the reminder: the next New chat still loads the changed skills (the host checks the folders).
   const skillsBanner = root.querySelector<HTMLDivElement>('#skillsBanner')!
   skillsBanner.querySelector('.ai-banner-x')!.addEventListener('click', () => { skillsBanner.hidden = true })
   const settingsPanel = root.querySelector<HTMLDivElement>('#settingsPanel')!
@@ -2352,6 +2352,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       return t(key)
     },
     resetToEmpty() {
+      // The new chat has the current skills (the host reloads the page when they changed).
+      skillsBanner.hidden = true
       chatEl.innerHTML = emptyStateHtml(options, currentLang)
       // chatEl.innerHTML wiped endBufferEl along with everything else - it's
       // the same element (never recreated), just detached; re-attach it and

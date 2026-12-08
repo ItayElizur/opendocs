@@ -867,9 +867,10 @@ export function startAddIn(config: AddInConfig): AddInShell {
       beginConversation()
       ui.resetToEmpty()
       showPolicyNotices()
-      // The skill list is fixed when the page starts, so a new chat after a change reloads the page with the current
-      // skills. Posted after the divider above, which the host handles first: the reloaded page opens on this empty chat.
-      if (skillsChanged) reloadWithNewSkills()
+      // The skill list is fixed when the page starts. The host reloads the page only if the skill folders changed (by
+      // the Marketplace or by hand). Posted after the divider above, which the host handles first: the reloaded page
+      // opens on this empty chat.
+      reloadWithNewSkills()
     },
     onModeChange: (mode: EditingMode) => {
       editingMode = mode
@@ -1034,8 +1035,6 @@ export function startAddIn(config: AddInConfig): AddInShell {
   }
 
   let directCallRunning = false
-  // Set once a skill is installed or removed; the next New chat then reloads the page with the change.
-  let skillsChanged = false
   // Bumped by New chat so a call that finishes afterwards is dropped, as AgentLoop does for model runs.
   let directCallGeneration = 0
   function runDirectCall(name: string, args: Record<string, unknown>, text: string): void {
@@ -1206,7 +1205,6 @@ export function startAddIn(config: AddInConfig): AddInShell {
   requestPromptContext()
 
   function markSkillsChanged(): void {
-    skillsChanged = true
     ui.showSkillsChanged()
   }
 

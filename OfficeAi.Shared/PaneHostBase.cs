@@ -360,8 +360,8 @@ namespace OfficeAi.Shared
                         };
                     });
                     break;
-                // A New chat after skills changed: the page sent new-chat-divider first (handled above, in order), so the
-                // reloaded page opens on the new, empty chat with the current skills. See WebViewBridgeHost.cs.md.
+                // Every New chat: reloads only if the skill folders changed. The page sent new-chat-divider first (handled
+                // above, in order), so the reloaded page opens on the new, empty chat with the current skills. See WebViewBridgeHost.cs.md.
                 case "reload-with-new-skills":
                     ReloadWithNewSkills();
                     break;
@@ -374,7 +374,7 @@ namespace OfficeAi.Shared
         {
             try
             {
-                SkillCatalog.Invalidate(_appDataFolderName);
+                if (!_bridge.SkillsChangedOnDisk()) return;
                 await _bridge.RefreshStartupScriptAsync();
                 _bridge.WebView.CoreWebView2?.Reload();
             }
