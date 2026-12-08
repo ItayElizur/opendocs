@@ -403,10 +403,15 @@ namespace OfficeAi.Shared
             try
             {
                 if (!_bridge.SkillsChangedOnDisk()) return;
+                PostMessage(new { kind = "skills-reloading", active = true });
                 await _bridge.RefreshStartupScriptAsync();
                 _bridge.WebView.CoreWebView2?.Reload();
             }
-            catch (Exception ex) { DebugLog.WriteException("reload-with-new-skills", ex); }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("reload-with-new-skills", ex);
+                PostMessage(new { kind = "skills-reloading", active = false });
+            }
         }
 
         // Folders packed for upload, by skill name: skill-mark-published writes only into one of these.

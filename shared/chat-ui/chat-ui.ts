@@ -32,6 +32,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   marketplace:          { en: 'Skill marketplace', he: 'חנות הכישורים' },
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
   closeBanner:          { en: 'Close', he: 'סגור' },
+  loadingSkills:        { en: 'Loading your skills…', he: 'טוען את הכישורים שלך…' },
   settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
   settingsBaseUrl:      { en: 'API Base URL', he: 'כתובת בסיס API' },
   settingsApiKey:       { en: 'API Key', he: 'מפתח API' },
@@ -351,6 +352,8 @@ export interface ChatUIHandle {
   showNotice(kind: 'truncated' | 'turnLimit', onContinue?: () => void): void
   /** Shows the "skills changed, start a new chat" banner above the chat (again, if the user had closed it). */
   showSkillsChanged(): void
+  /** While the host reloads the page with changed skills: the message box, Send and New chat are grayed out. */
+  setLoadingSkills(on: boolean): void
   /** Looks up a STRINGS entry in the panel's current language - exposed so a
    * host app's shell (bootstrap.ts) can localize its own strings (e.g. the
    * "(no reply)" fallback) without duplicating this table. */
@@ -2323,6 +2326,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     },
     showSkillsChanged() {
       skillsBanner.hidden = false
+    },
+    setLoadingSkills(on) {
+      textarea.disabled = on
+      sendBtn.disabled = on
+      newChatBtn.disabled = on
+      textarea.placeholder = t(on ? 'loadingSkills' : 'inputPlaceholder')
     },
     showNotice(kind, onContinue) {
       const div = document.createElement('div')

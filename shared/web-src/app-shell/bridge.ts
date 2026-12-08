@@ -153,6 +153,8 @@ export interface BridgeHandlers {
   /** Extra system-prompt text from the host (Outlook: the mailbox's work week), sent once in response to
    * requestPromptContext(), when its lookup finishes; '' when the app has none. */
   onPromptContextLoaded(text: string): void
+  /** The host found changed skills after a New chat and is reloading the page (true), or the reload failed (false). */
+  onSkillsReloading?(active: boolean): void
 }
 
 const pendingToolCalls = new Map<string, (result: ToolExecution) => void>()
@@ -283,6 +285,9 @@ export function initBridge(handlers: BridgeHandlers): void {
     if (data.kind === 'prompt-context') {
       const text = (data as unknown as { text: unknown }).text
       handlers.onPromptContextLoaded(typeof text === 'string' ? text : '')
+    }
+    if (data.kind === 'skills-reloading') {
+      handlers.onSkillsReloading?.((data as unknown as { active: unknown }).active === true)
     }
   })
 }
