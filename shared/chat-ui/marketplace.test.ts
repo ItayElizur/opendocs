@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mountMarketplace, type InstalledSkillInfo, type MarketplaceHost } from './marketplace'
+import { mountMarketplace, type InstalledSkillInfo, type MarketplaceHost, type PackedSkillInfo, type UploadHost } from './marketplace'
 import { ApiError, makeApi, TIMEOUT_MS, type MarketplaceApi, type SkillDetail, type SkillSummary } from './marketplace-api'
 
 const flush = async () => {
@@ -13,12 +13,13 @@ const skill = (id: string, name: string, apps: SkillSummary['apps'] = ['Word'], 
 
 const detailOf = (s: SkillSummary): SkillDetail => ({ ...s, argumentHint: '[week]', body: '# Steps\nDo it.', files: [{ path: 'references/a.md', size: 2048 }], sha256: 'abc' })
 
-function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = []) {
+function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = [], upload?: UploadHost) {
   const api = {
     categories: vi.fn(async () => [{ id: 'reports', en: 'Reports', he: 'דוחות' }]),
     list: vi.fn(async () => ({ total: items.length, items })),
     get: vi.fn(async (id: string) => detailOf(items.find((s) => s.id === id)!)),
     archive: vi.fn(async () => ({ zip: new Uint8Array([1, 2, 3]).buffer, sha256: 'abc' })),
+    publish: vi.fn<MarketplaceApi['publish']>(async () => ({ id: 'new1', name: 'mine' })),
   } satisfies MarketplaceApi
   const state = { installed }
   const host = {
@@ -36,7 +37,7 @@ function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = []) {
   document.body.appendChild(el)
   const onSkillsChanged = vi.fn()
   const view = mountMarketplace(el, {
-    serverUrl: 'https://skills.example', app: 'Word', host, api, onSkillsChanged,
+    serverUrl: 'https://skills.example', app: 'Word', host, api, onSkillsChanged, upload,
     renderMarkdown: (src) => `<div class="md">${src}</div>`,
     describe: (name) => (name === 'my-own' ? 'Mine, made by hand' : undefined),
   })
@@ -291,6 +292,154 @@ describe('Categories', () => {
     await flush()
     expect(t.api.categories).toHaveBeenCalledTimes(2)
     expect(t.el.querySelector('[data-cat="reports"]')).not.toBeNull()
+  })
+})
+
+const PACKED: PackedSkillInfo = { name: 'mine', description: 'My skill', files: [{ path: 'refs/a.md', size: 10 }], zipBase64: 'AQID', publishedId: null }
+
+function uploadHost(packed: PackedSkillInfo | null = PACKED) {
+  return {
+    pickFolder: vi.fn<UploadHost['pickFolder']>(async () => ({ ok: true, data: packed })),
+    pack: vi.fn<UploadHost['pack']>(async () => ({ ok: true, data: PACKED })),
+    checkZip: vi.fn<UploadHost['checkZip']>(async () => ({ ok: true, data: PACKED })),
+    markPublished: vi.fn<UploadHost['markPublished']>(async (name) => ({ ok: true, data: { name } })),
+  }
+}
+
+describe('Upload', () => {
+  const open = async (t: ReturnType<typeof setup>) => {
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+  }
+  const publishBtn = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[data-publish]')!
+  const typeTag = (el: HTMLElement, text: string) => {
+    const box = el.querySelector<HTMLInputElement>('#mkTag')!
+    box.value = text
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+
+  it('has no Upload tab when the policy does not allow it', async () => {
+    const t = setup([])
+    t.view.show()
+    await flush()
+    expect(t.el.querySelector('[data-tab="upload"]')).toBeNull()
+  })
+
+  it('publishes a folder: checks the name, sends the form, and marks the folder as published', async () => {
+    const up = uploadHost()
+    const t = setup([], [], up)
+    await open(t)
+    expect(t.el.textContent).toContain("A published skill can't be changed")
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    await flush()
+    expect(t.api.list).toHaveBeenLastCalledWith({ name: 'mine', limit: 1 })
+    expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
+    expect([...t.el.querySelectorAll('.mk-files li')].map((l) => l.textContent)).toEqual(['SKILL.md', 'refs/a.md'])
+    // A category is required.
+    expect([publishBtn(t.el).disabled, publishBtn(t.el).title]).toEqual([true, 'Choose at least one category'])
+    t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
+    typeTag(t.el, 'Weekly')
+    typeTag(t.el, 'x')
+    expect(t.el.querySelector('.mk-field .mk-err')!.textContent).toBe('Tags are 2 to 32 lowercase letters, digits or hyphens.')
+    expect(t.el.querySelector<HTMLInputElement>('#mkTag')!.value).toBe('x')
+    t.el.querySelector<HTMLInputElement>('#mkTag')!.value = 'okr'
+    const by = t.el.querySelector<HTMLInputElement>('#mkBy')!
+    by.value = 'Dana'
+    by.dispatchEvent(new Event('input', { bubbles: true }))
+    publishBtn(t.el).click()
+    await flush()
+    await flush()
+    const form = t.api.publish.mock.calls[0]![0]
+    expect({ ...form, zip: form.zip.size }).toEqual({ zip: 3, apps: ['Word'], categories: ['reports'], tags: ['weekly', 'okr'], uploader: 'Dana' })
+    expect(up.markPublished).toHaveBeenCalledWith('mine', 'new1', 'https://skills.example')
+    expect(t.el.querySelector('.mk-success')!.textContent).toContain('Published mine')
+    t.el.querySelector<HTMLElement>('[data-upagain]')!.click()
+    expect(t.el.querySelector<HTMLInputElement>('#mkBy')!.value).toBe('Dana')
+  })
+
+  it('refuses a name already on the server, and a skill published before', async () => {
+    const t = setup([], [], uploadHost())
+    t.api.list.mockResolvedValue({ total: 1, items: [skill('x', 'mine', ['Word'], { uploader: 'Noa' })] })
+    await open(t)
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    await flush()
+    expect(t.el.querySelector('.mk-prev .mk-err')!.textContent).toContain('A skill called mine is already on the server (by Noa)')
+    expect(publishBtn(t.el).disabled).toBe(true)
+
+    const again = setup([], [], uploadHost({ ...PACKED, publishedId: 'p1' }))
+    await open(again)
+    again.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    expect(again.el.querySelector('.mk-prev .mk-err')!.textContent).toBe("You already published this skill (id p1). A published skill can't be changed.")
+  })
+
+  it('a cancelled folder dialog changes nothing; a refused folder says why', async () => {
+    const up = uploadHost(null)
+    const t = setup([], [], up)
+    await open(t)
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    expect(t.el.querySelector('[data-pickfolder]')).not.toBeNull()
+    up.pickFolder.mockResolvedValueOnce({ ok: false, code: 'no_skill_md', error: 'There is no SKILL.md here.' })
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    expect(t.el.querySelector('.mk-prev.mk-bad .mk-err')!.textContent).toBe('There is no SKILL.md here.')
+  })
+
+  it('takes a .zip, and does not mark anything after publishing it', async () => {
+    const up = uploadHost()
+    const t = setup([], [], up)
+    await open(t)
+    const input = t.el.querySelector<HTMLInputElement>('#mkZip')!
+    Object.defineProperty(input, 'files', { value: [new File(['notes'], 'notes.txt')] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
+    expect(t.el.querySelector('.mk-prev .mk-err')!.textContent).toBe('That is not a .zip file.')
+    t.el.querySelector<HTMLElement>('[data-upchange]')!.click()
+    const zipInput = t.el.querySelector<HTMLInputElement>('#mkZip')!
+    // jsdom's File has no arrayBuffer(); WebView2's does.
+    const zip = Object.assign(new File([], 'mine.zip'), { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer })
+    Object.defineProperty(zipInput, 'files', { value: [zip] })
+    zipInput.dispatchEvent(new Event('change', { bubbles: true }))
+    for (let i = 0; i < 4; i++) await flush()
+    expect(up.checkZip).toHaveBeenCalledWith('AQID')
+    expect(t.el.querySelector('.mk-prev-src span')!.textContent).toBe('mine.zip')
+    t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
+    publishBtn(t.el).click()
+    await flush()
+    await flush()
+    expect(t.api.publish).toHaveBeenCalledTimes(1)
+    expect(up.markPublished).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's refusal", async () => {
+    const t = setup([], [], uploadHost())
+    t.api.publish.mockRejectedValueOnce(new ApiError('name_taken', 'A skill called mine is already on the server.', 409))
+    await open(t)
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
+    publishBtn(t.el).click()
+    await flush()
+    expect(t.el.querySelector('[role="alert"]')!.textContent).toBe('A skill called mine is already on the server.')
+  })
+
+  it("the Installed tab's Upload packs your own skill into the form", async () => {
+    const up = uploadHost()
+    const t = setup([], [{ name: 'mine', app: 'Word', source: 'own', id: null, server: null, publishedId: null }], up)
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-upown="mine"]')!.click()
+    await flush()
+    await flush()
+    expect(up.pack).toHaveBeenCalledWith('mine')
+    expect(t.el.querySelector('[data-tab="upload"]')!.getAttribute('aria-selected')).toBe('true')
+    expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
   })
 })
 

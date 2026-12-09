@@ -48,3 +48,21 @@ is checked with `SkillCatalog.IsValidName` first, so `..\x` never reaches `Path.
 
 `SafeDelete` walks the tree itself and removes a junction or symlink as a link, never descending into it: a junction
 the user put inside a skill folder (pointing at their Documents) loses only the link.
+
+## Upload: packing the user's own skill
+
+`PackFolder` reads a folder the way `SkillCatalog` would load it (dot-entries and links skipped, the same per-file,
+file-count and total limits) and zips it with `SKILL.md` at the root. It refuses a folder with the marketplace
+marker: only skills the user made can be published. A folder published before keeps working, and `PublishedId` tells
+the page to say "you already published this" instead of offering Publish again.
+
+`CheckUploadZip` runs a zip the user chose through the same entry checks as an install, then re-packs it. It also
+accepts a zip whose only top-level entry is a folder holding `SKILL.md`, because that is what Explorer's "Send to >
+Compressed folder" makes.
+
+Because the zip has no folder around `SKILL.md`, the name can't fall back to the folder name (which `SkillCatalog`
+allows). `Pack` parses with an empty folder name, so a `SKILL.md` without `name:` is refused here with the same
+message the skill server gives, before anything is sent.
+
+`MarkPublished` writes `.opendocs-published.json`. `PaneHostBase` calls it only for a folder it packed itself in
+this pane (it keeps the name-to-folder map), so the page never names a path to write into.

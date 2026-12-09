@@ -221,4 +221,84 @@ public class SkillPackageTests : IDisposable
         Assert.Equal(("own", null), (items["mine"].Source, items["mine"].PublishedId));
         Assert.Equal(("own", "pub1"), (items["published"].Source, items["published"].PublishedId));
     }
+
+    // ---- Upload ----
+
+    private string OwnSkill(string folder, string md, params (string Path, string Text)[] more)
+    {
+        string dir = Path.Combine(Word, folder);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "SKILL.md"), md);
+        foreach (var (path, text) in more)
+        {
+            string full = Path.Combine(dir, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            File.WriteAllText(full, text);
+        }
+        return dir;
+    }
+
+    private static string[] Entries(byte[] zip)
+    {
+        using (var a = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read)) return a.Entries.Select(e => e.FullName).ToArray();
+    }
+
+    [Fact]
+    public void PackFolder_PacksWhatSkillCatalogWouldLoad_SkillMdFirst()
+    {
+        string dir = OwnSkill("weekly", Md("weekly"), ("refs/b.md", "B"), ("a.md", "A"), (".git/config", "x"));
+        PackedSkill p = SkillPackage.PackFolder(dir);
+        Assert.Equal(("weekly", "Writes the report."), (p.Name, p.Description));
+        Assert.Equal(new[] { "SKILL.md", "a.md", "refs/b.md" }, Entries(p.Zip));
+        Assert.Equal(new[] { "a.md", "refs/b.md" }, p.Files.Select(f => f.Path));
+        Assert.Null(p.PublishedId);
+        // What the pane uploads installs again.
+        Install(p.Zip, "weekly", "k7f2m9qx4d", false, Outlook);
+    }
+
+    [Fact]
+    public void PackFolder_RefusesNoSkillMd_NoNameLine_AndMarketplaceInstalls()
+    {
+        string empty = Path.Combine(Word, "empty");
+        Directory.CreateDirectory(empty);
+        Assert.Equal("no_skill_md", Code(() => SkillPackage.PackFolder(empty)));
+        // The folder name would do for SkillCatalog, but the zip has no folder: the server needs name: in SKILL.md.
+        string unnamed = OwnSkill("unnamed", "---\ndescription: d\n---\n");
+        var ex = Assert.Throws<SkillPackageException>(() => SkillPackage.PackFolder(unnamed));
+        Assert.Equal(("bad_skill_md", "SKILL.md needs a name: line."), (ex.Code, ex.Message));
+        Install(Skill("from-server"), "from-server", "id1");
+        Assert.Equal("from_marketplace", Code(() => SkillPackage.PackFolder(Path.Combine(Word, "from-server"))));
+    }
+
+    [Fact]
+    public void PackFolder_NeverFollowsALink()
+    {
+        string outside = Path.Combine(_root, "outside");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "secret.txt"), "s");
+        string dir = OwnSkill("weekly", Md("weekly"));
+        Junction(Path.Combine(dir, "linked"), outside);
+        Assert.Equal(new[] { "SKILL.md" }, Entries(SkillPackage.PackFolder(dir).Zip));
+    }
+
+    [Fact]
+    public void MarkPublished_ShowsTheFolderAsPublished_AndPackFolderReportsIt()
+    {
+        string dir = OwnSkill("weekly", Md("weekly"));
+        SkillPackage.MarkPublished(dir, "pub1", "https://s.local");
+        Assert.Equal("pub1", SkillPackage.PackFolder(dir).PublishedId);
+        Assert.Equal("pub1", SkillPackage.ScanUserRoot("Word", Word).Single().PublishedId);
+    }
+
+    [Fact]
+    public void CheckUploadZip_AcceptsSkillMdAtTheTopOrInOneFolder()
+    {
+        Assert.Equal(new[] { "SKILL.md", "refs/a.md" }, Entries(SkillPackage.CheckUploadZip(Skill("weekly", ("refs/a.md", "A", 0))).Zip));
+        byte[] foldered = Zip(("weekly/SKILL.md", Md("weekly"), 0), ("weekly/refs/a.md", "A", 0));
+        PackedSkill p = SkillPackage.CheckUploadZip(foldered);
+        Assert.Equal("weekly", p.Name);
+        Assert.Equal(new[] { "SKILL.md", "refs/a.md" }, Entries(p.Zip));
+        Assert.Equal("no_skill_md", Code(() => SkillPackage.CheckUploadZip(Zip(("a/SKILL.md", Md("a"), 0), ("b/x.md", "x", 0)))));
+        Assert.Equal("unsafe_path", Code(() => SkillPackage.CheckUploadZip(Zip(("SKILL.md", Md("a"), 0), ("../x.md", "x", 0)))));
+    }
 }

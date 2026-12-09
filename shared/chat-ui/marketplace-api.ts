@@ -53,6 +53,7 @@ export interface MarketplaceApi {
   get(id: string): Promise<SkillDetail>
   /** The skill's zip and its sha256 (the X-Skill-Sha256 header). Counts a download. */
   archive(id: string): Promise<{ zip: ArrayBuffer; sha256: string }>
+  publish(form: { zip: Blob; apps: OfficeApp[]; categories: string[]; tags: string[]; uploader: string }): Promise<{ id: string; name: string }>
 }
 
 export function makeApi(baseUrl: string, fetchFn: typeof fetch = (...a) => fetch(...a)): MarketplaceApi {
@@ -97,6 +98,15 @@ export function makeApi(baseUrl: string, fetchFn: typeof fetch = (...a) => fetch
       const res = await call('/skills/' + encodeURIComponent(id) + '/archive')
       return { zip: await res.arrayBuffer(), sha256: res.headers.get('X-Skill-Sha256') ?? '' }
     },
+    publish(form) {
+      const body = new FormData()
+      body.append('apps', form.apps.join(','))
+      body.append('categories', form.categories.join(','))
+      body.append('tags', form.tags.join(','))
+      body.append('uploader', form.uploader)
+      body.append('archive', form.zip, 'skill.zip')
+      return json('/skills', { method: 'POST', body })
+    },
   }
 }
 
@@ -106,4 +116,11 @@ export function toBase64(buf: ArrayBuffer): string {
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(bin)
+}
+
+export function fromBase64(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes
 }
