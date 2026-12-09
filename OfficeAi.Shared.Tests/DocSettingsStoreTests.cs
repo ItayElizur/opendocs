@@ -9,7 +9,7 @@ public class DocSettingsStoreTests : IDisposable
 
     public void Dispose()
     {
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _testFolder);
+        string root = DataPaths.For(_testFolder);
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
@@ -52,7 +52,7 @@ public class DocSettingsStoreTests : IDisposable
         // Write garbage directly, bypassing Save(), to simulate a truncated/
         // corrupt file (e.g. from a crash mid-write, the exact case atomic
         // write via a temp file + move is meant to prevent going forward).
-        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _testFolder, "DocSettings");
+        string dir = Path.Combine(DataPaths.For(_testFolder), "DocSettings");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "chat4.json"), "{ not valid json ");
 

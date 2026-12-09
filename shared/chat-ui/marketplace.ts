@@ -242,15 +242,24 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     render()
   }
 
+  // One at a time per skill: a double click must not send a second uninstall that then fails with "not installed".
   async function uninstall(name: string, apps: OfficeApp[], noteId: string | null): Promise<void> {
-    const reply = await opts.host.uninstall(name, apps)
-    if (reply.ok) {
-      if (noteId) st.note.set(noteId, { ok: true, text: t('uninstalledDone', appList(reply.data.apps)) })
-      opts.onSkillsChanged()
-      await refreshInstalled()
-    } else {
-      if (noteId) st.note.set(noteId, { ok: false, text: reply.error })
-      else st.installedError = reply.error
+    const key = 'uninstall:' + name
+    if (st.busy.has(key)) return
+    st.busy.add(key)
+    render()
+    try {
+      const reply = await opts.host.uninstall(name, apps)
+      if (reply.ok) {
+        if (noteId) st.note.set(noteId, { ok: true, text: t('uninstalledDone', appList(reply.data.apps)) })
+        opts.onSkillsChanged()
+        await refreshInstalled()
+      } else {
+        if (noteId) st.note.set(noteId, { ok: false, text: reply.error })
+        else st.installedError = reply.error
+      }
+    } finally {
+      st.busy.delete(key)
       render()
     }
   }
@@ -490,7 +499,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     const list = (rows: string[], empty: string) => (rows.length ? `<div class="mk-list">${rows.join('')}</div>` : `<div class="mk-hint">${esc(empty)}</div>`)
     const fromMarket = mine
       .filter((i) => i.source === 'marketplace')
-      .map((i) => row(i.name, esc(t('idLabel', i.id ?? '')), `<button class="mk-act mk-ghost" data-open="${esc(i.id ?? '')}">${esc(t('open'))}</button><button class="mk-act mk-danger" data-uninstall="${esc(i.name)}">${esc(t('uninstall'))}</button>`))
+      .map((i) => row(i.name, esc(t('idLabel', i.id ?? '')), `<button class="mk-act mk-ghost" data-open="${esc(i.id ?? '')}">${esc(t('open'))}</button><button class="mk-act mk-danger" data-uninstall="${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
     const own = mine
       .filter((i) => i.source === 'own')
       .map((i) => {
@@ -728,6 +737,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         render()
         void loadCategories()
         void loadList()
+      } else if (st.categories.length === 0) {
+        // The first load failed (or the server was down): try again each time the screen opens.
+        void loadCategories()
       }
       void refreshInstalled()
     },

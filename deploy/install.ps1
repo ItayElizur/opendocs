@@ -10,7 +10,8 @@
 #
 # All users (default): files in Program Files\OpenDocs (everyone can run them, only administrators can change them),
 #   registered under HKLM.
-# -CurrentUser: files in %LOCALAPPDATA%\OpenDocs, registered under HKCU.
+# -CurrentUser: files in %LOCALAPPDATA%\Programs\OpenDocs (as the MSI), registered under HKCU. An older -CurrentUser
+#   install's program files in %LOCALAPPDATA%\OpenDocs are removed; that folder now holds only the user's data (OpenDocs\<App>).
 # -TrustCertificate: also trust OpenDocsDevCert.cer in Trusted Publishers (computer, or current user with -CurrentUser). Not needed in
 #   the configurations tested - the add-ins load without it - so it is off by default; use it only if a policy blocks the add-ins.
 # Run uninstall.ps1 with the same switch to remove it.
@@ -87,7 +88,7 @@ if (-not $InstallRoot) {
         $InstallRoot = Join-Path $programFiles 'OpenDocs'
     }
     else {
-        $InstallRoot = "$env:LOCALAPPDATA\OpenDocs"
+        $InstallRoot = "$env:LOCALAPPDATA\Programs\OpenDocs"
     }
 }
 
@@ -281,6 +282,21 @@ foreach ($appName in $Apps) {
     }
 
     Write-Host "$projName installed and registered."
+}
+
+# Older -CurrentUser installs put the program in %LOCALAPPDATA%\OpenDocs, which is now the user's data folder
+# (OpenDocs\<App>\). Remove only the program files there; the data folders (Word, Excel, ...) are kept.
+$legacyRoot = "$env:LOCALAPPDATA\OpenDocs"
+if (-not $AllUsers -and $InstallRoot -ne $legacyRoot) {
+    $legacy = @($Apps | ForEach-Object { "${_}AiAddIn" })
+    if ($App -eq 'All') { $legacy += @('policy.json', 'skills') }
+    foreach ($name in $legacy) {
+        $path = Join-Path $legacyRoot $name
+        if (Test-Path $path) {
+            Remove-Item $path -Recurse -Force
+            Write-Host "Removed the older install's $path."
+        }
+    }
 }
 
 Write-Host ""

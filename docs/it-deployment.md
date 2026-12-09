@@ -28,7 +28,10 @@ It installs:
 In an install for every user, only administrators can change files under Program Files, so users cannot change the
 add-in or the policy. In an install for one user, that user can change both (see "Security notes"). Each
 user's own settings (which AI provider and model to use, the API key, theme, language) are created the first time
-they open the panel, in their own profile. API keys are stored encrypted for that Windows user.
+they open the panel, in their own profile: `%LOCALAPPDATA%\OpenDocs\<App>\` (chats, settings, API keys, the user's own
+and Marketplace skills, the panel's browser cache), kept on uninstall and upgrade. API keys are stored encrypted for
+that Windows user. Data from versions before this folder is not carried over: users set up the panel again (provider,
+API key), and earlier chats are not shown.
 
 OpenDocs does not need internet access to install or run. It talks only to the AI provider each user configures,
 which can be a server on your own network.
@@ -131,7 +134,7 @@ Claude Code uses); `deploy\skills\README.md` shows the layout and the `SKILL.md`
 - **Skills for everyone:** put them in a folder with one subfolder per app (`Word`, `Excel`, `PowerPoint`,
   `Outlook`) and build the MSI with `-SkillsDir` (see below). For an all-users install they sit under Program Files, where users
   cannot change them (in a per-user install the user can, as with `policy.json`: see "Security notes"), and every upgrade replaces them with the package's copy.
-- **A user's own skills:** `%LOCALAPPDATA%\.opendocs\<App>AiAddIn\Skills\` (for example `.opendocs\WordAiAddIn\Skills\`). A skill IT
+- **A user's own skills:** `%LOCALAPPDATA%\OpenDocs\<App>\Skills\` (for example `OpenDocs\Word\Skills\`). A skill IT
   installed wins over a user's skill of the same name.
 - Office reads skills when an app starts: restart it after adding or changing one.
 - **What a skill can do:** only what the user's editing mode, the policy and the Approve card already allow. A skill
@@ -233,6 +236,29 @@ the action does not run, and the assistant is told not to retry it.
 | The file is missing | No restrictions: every mode, no approvals. |
 
 `build-msi.ps1` checks the file before building the MSI and stops if it would switch every mode off.
+
+### The AI connection users start with (`aiDefaults`)
+
+Without it, every user picks the provider, URL, model and key in Settings the first time. With it, the panel starts
+already connected:
+
+```jsonc
+"aiDefaults": { "provider": "custom", "baseUrl": "https://llm.example.local/v1", "model": "qwen3-32b", "apiKey": "..." }
+```
+
+- `provider` is required: `anthropic`, `gemini`, `deepseek`, `openai`, or `custom` (any OpenAI-compatible server,
+  which needs a `baseUrl`). `model` and `apiKey` are optional.
+- **`baseUrl` is only for `custom`.** The other providers always use their own public service. For an internal
+  gateway, even one that speaks the OpenAI API, use `custom`; a `baseUrl` with any other provider drops the section,
+  so documents are never sent to the public service by mistake.
+- These are **starting values, not locks.** A user can change them in Settings, and once they save Settings, a later
+  change to `aiDefaults` no longer reaches them. That includes a rotated key: users who saved keep the old one until
+  they enter the new one.
+- **An `apiKey` here is readable by every user of the computer**, because `policy.json` sits in Program Files. Use it
+  only for a key everyone would share anyway (an internal gateway). Otherwise leave it out and each user enters their
+  own, which is stored encrypted for them.
+- An unknown provider, or a `baseUrl` that isn't http(s) or isn't with `custom`, drops only this section: users start with the add-in's own
+  defaults, and no mode is switched off. `build-msi.ps1` prints the AI defaults it builds in, but never the key.
 
 ### Changing the policy
 

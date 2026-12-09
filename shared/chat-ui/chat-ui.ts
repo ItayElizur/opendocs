@@ -427,7 +427,8 @@ const MARKET_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
 function escapeHtml(s: string): string {
   const div = document.createElement('div')
   div.textContent = s
-  return div.innerHTML
+  // innerHTML escapes & < > but not quotes; a quote in a link URL must not close the href attribute.
+  return div.innerHTML.replace(/"/g, '&quot;')
 }
 
 // Renders a practical subset of markdown (headings, bold/italic/code spans,
@@ -879,6 +880,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
     if (meta.models.length > 0) {
       modelSelect.innerHTML = meta.models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')
+      // A model not in the list (from policy.json's aiDefaults, or dropped from the list since) stays selectable, so a
+      // Save does not silently replace it.
+      if (slot.model && !meta.models.includes(slot.model)) modelSelect.add(new Option(slot.model, slot.model))
       modelSelect.value = slot.model || meta.defaultModel
       modelSelect.hidden = false
       modelSelect.setAttribute('data-field', 'model')
@@ -2298,8 +2302,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         signal?.addEventListener('abort', onAbort)
         appendToChat(card)
         scrollToBottom()
-        // Deny is the default focus, so a stray Enter or Space does not approve.
-        deny.focus()
+        // Approve is the default (Enter or Space); Escape declines. See chat-ui.ts.md.
+        approve.focus()
       })
     },
     setBusy(busy, stoppable = true) {

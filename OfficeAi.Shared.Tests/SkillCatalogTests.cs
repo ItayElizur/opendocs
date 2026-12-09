@@ -165,13 +165,6 @@ public class SkillCatalogTests : IDisposable
     }
 
     [Fact]
-    public void UserRoot_IsUnderDotOpendocsInLocalAppData()
-    {
-        string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ".opendocs", "WordAiAddIn", "Skills");
-        Assert.Equal(expected, SkillCatalog.UserRoot("WordAiAddIn"));
-    }
-
-    [Fact]
     public void ReadSkillFile_Utf16Text_IsDecodedNotBinary()
     {
         Write(@"user\brand\SKILL.md", "---\nname: brand\ndescription: b\n---\nb");

@@ -131,6 +131,8 @@ describe('Approve/Deny card', () => {
     expect(text).not.toContain('delete_email(')
     expect(text).not.toContain('M1')
     expect(bridgeNames()).toEqual(['preview_action'])
+    // Approve is the default: Enter or Space on the focused button approves.
+    expect(document.activeElement).toBe(card(root)!.querySelector('.ai-confirm-approve'))
 
     press(root, 'ai-confirm-approve')
     await flush()

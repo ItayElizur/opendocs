@@ -260,6 +260,39 @@ describe('Installed', () => {
     expect(t.host.uninstall).toHaveBeenCalledWith('from-market', ['Word'])
     expect(t.el.textContent).toContain('Nothing yet. Install one from Browse.')
   })
+
+  it('a double click on Uninstall sends one request, with the button disabled while it runs', async () => {
+    const t = setup([], [{ name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null }])
+    let done!: () => void
+    t.host.uninstall.mockImplementationOnce(() => new Promise((r) => { done = () => r({ ok: true, data: { apps: ['Word'] } }) }))
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    const btn = () => t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
+    btn().click()
+    expect(btn().disabled).toBe(true)
+    btn().click()
+    // A disabled button gets no click; the guard also covers a click that lands before the re-render.
+    t.el.querySelector<HTMLElement>('[data-uninstall="from-market"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    done()
+    await flush()
+    expect(t.host.uninstall).toHaveBeenCalledTimes(1)
+    expect(t.el.querySelector('.mk-err')).toBeNull()
+  })
+})
+
+describe('Categories', () => {
+  it('a failed first load is tried again the next time the screen opens', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.api.categories.mockRejectedValueOnce(new ApiError('timeout', 'timed out'))
+    t.view.show()
+    await flush()
+    expect(t.el.querySelector('[data-cat]')).toBeNull()
+    t.view.show()
+    await flush()
+    expect(t.api.categories).toHaveBeenCalledTimes(2)
+    expect(t.el.querySelector('[data-cat="reports"]')).not.toBeNull()
+  })
 })
 
 const PACKED: PackedSkillInfo = { name: 'mine', description: 'My skill', files: [{ path: 'refs/a.md', size: 10 }], zipBase64: 'AQID', publishedId: null }
