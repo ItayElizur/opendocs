@@ -145,6 +145,17 @@ describe('mountChatUI', () => {
     expect(root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked).toBe(true)
   })
 
+  it("a saved model that is not in the provider's list stays selected, so Save does not replace it", () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    mountChatUI(root, {
+      onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
+      starters: [], onCollapseChange: vi.fn(),
+      initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } },
+    })
+    expect(root.querySelector<HTMLSelectElement>('select[data-field="model"]')!.value).toBe('claude-opus-4-1')
+  })
+
   it('a tool group renders a step per addStep call and reflects completion, collapsed by default', () => {
     const { root, handle } = setup()
     const group = handle.beginToolGroup()
@@ -1822,7 +1833,7 @@ describe('"!" direct-call palette', () => {
 })
 
 describe('confirmAction card', () => {
-  it('renders title, details and Approve/Deny in the panel language, focusing Deny', () => {
+  it('renders title, details and Approve/Deny in the panel language, focusing Approve', () => {
     const { root, handle } = setup()
     handle.setLang('he')
     void handle.confirmAction({ title: 'למחוק?', rows: [{ label: 'נושא', value: 'דוח רבעוני' }], danger: true })
@@ -1833,7 +1844,7 @@ describe('confirmAction card', () => {
     expect(card.querySelector<HTMLElement>('.ai-confirm-rows dd')!.dir).toBe('auto')
     expect(card.querySelector('.ai-confirm-approve')!.textContent).toBe('אשר')
     expect(card.querySelector('.ai-confirm-deny')!.textContent).toBe('דחה')
-    expect(document.activeElement).toBe(card.querySelector('.ai-confirm-deny'))
+    expect(document.activeElement).toBe(card.querySelector('.ai-confirm-approve'))
   })
 
   it('resolves true on Approve, false on Deny, and records the verdict', async () => {

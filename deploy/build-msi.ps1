@@ -84,6 +84,13 @@ foreach ($app in $Apps) {
     $ask = @($rules.Approvals[$app].GetEnumerator() | ForEach-Object { "$($_.Key) in [" + (@($_.Value) -join ', ') + "]" }) -join '; '
     Write-Host ("  {0,-10} modes off: {1,-40} asks: {2}" -f $app, $(if ($off) { $off } else { '-' }), $(if ($ask) { $ask } else { '-' }))
 }
+# The AI connection users start with; the key itself is never printed.
+$ai = $rules.AiDefaults
+if ($ai) {
+    Write-Host ("  AI defaults: {0}, url {1}, model {2}, key {3}" -f $ai.Provider, $(if ($ai.BaseUrl) { $ai.BaseUrl } else { "the provider's own" }),
+        $(if ($ai.Model) { $ai.Model } else { "the provider's default" }), $(if ($ai.ApiKey) { 'set (readable by every user of the computer)' } else { 'none (each user enters their own)' }))
+}
+else { Write-Host "  AI defaults: none (users set up the connection in Settings)" }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 Write-Host ""

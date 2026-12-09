@@ -38,9 +38,7 @@ namespace OfficeAi.Shared
 
         private static string ChatPath(string appDataFolderName, string chatId)
         {
-            string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                appDataFolderName, "ChatHistory");
+            string dir = Path.Combine(DataPaths.For(appDataFolderName), "ChatHistory");
             Directory.CreateDirectory(dir);
             return Path.Combine(dir, chatId + ".jsonl");
         }

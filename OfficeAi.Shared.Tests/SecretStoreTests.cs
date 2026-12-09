@@ -12,7 +12,7 @@ namespace OfficeAi.Shared.Tests
 
         public void Dispose()
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _app);
+            string dir = DataPaths.For(_app);
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
 
@@ -35,7 +35,7 @@ namespace OfficeAi.Shared.Tests
         public void TheFileDoesNotContainThePlainKey()
         {
             SecretStore.Save(_app, new Dictionary<string, string> { { "openai", "sk-plain-marker-987" } });
-            string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _app, "secrets.bin");
+            string file = Path.Combine(DataPaths.For(_app), "secrets.bin");
             Assert.DoesNotContain("sk-plain-marker-987", System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)));
         }
 
@@ -43,7 +43,7 @@ namespace OfficeAi.Shared.Tests
         public void ACorruptFileLoadsAsEmptyInsteadOfThrowing()
         {
             SecretStore.Save(_app, new Dictionary<string, string> { { "a", "b" } });
-            string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _app, "secrets.bin");
+            string file = Path.Combine(DataPaths.For(_app), "secrets.bin");
             File.WriteAllBytes(file, new byte[] { 1, 2, 3 });
             Assert.Empty(SecretStore.Load(_app));
         }

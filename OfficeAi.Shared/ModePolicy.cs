@@ -10,7 +10,8 @@ namespace OfficeAi.Shared
     //   disabledModes   - editing modes switched off (enforced here, in PaneHostBase, and hidden in the page);
     //   requireApproval - tool -> modes in which the user must Approve the call first ("*" = every tool that is not
     //                     read-only; Full autonomy never asks). Enforced by the page only; see ModePolicy.cs.md.
-    // And for all apps: skillServer - the organization's skill marketplace ({ url, allowUpload }).
+    // And for all apps: skillServer - the organization's skill marketplace ({ url, allowUpload });
+    //   aiDefaults - the AI connection a user starts with ({ provider, baseUrl, model, apiKey }).
     // A wrong app or mode name, or a broken file, switches every mode off in every app rather than silently leaving
     // one open. Tool names are not checked: a name the app does not have is ignored (the administrator's to get right).
     public static class ModePolicy
@@ -29,6 +30,21 @@ namespace OfficeAi.Shared
             public Dictionary<string, Dictionary<string, HashSet<string>>> Approvals = new Dictionary<string, Dictionary<string, HashSet<string>>>();
             /// <summary>The organization's skill marketplace, or null: no Marketplace screen.</summary>
             public SkillServerPolicy SkillServer;
+            /// <summary>The AI connection a new user starts with, or null: the add-in's own defaults.</summary>
+            public AiDefaultsPolicy AiDefaults;
+        }
+
+        // Must match AiProviderId in shared/web-src/ai-provider/types.ts.
+        public static readonly string[] AiProviders = {"anthropic", "gemini", "deepseek", "openai", "custom" };
+
+        public sealed class AiDefaultsPolicy
+        {
+            /// <summary>One of AiProviders.</summary>
+            public string Provider;
+            /// <summary>Absolute http(s) URL, only for the custom provider; otherwise null.</summary>
+            public string BaseUrl;
+            public string Model;
+            public string ApiKey;
         }
 
         public sealed class SkillServerPolicy
@@ -67,6 +83,18 @@ namespace OfficeAi.Shared
         {
             // An explicit object: System.Text.Json skips public fields, so SkillServerPolicy itself would serialize as {}.
             return server == null ? "null" : JsonSerializer.Serialize(new { url = server.Url, allowUpload = server.AllowUpload });
+        }
+
+        /// <summary>The AI connection a new user starts with (the same for every app), or null.</summary>
+        public static AiDefaultsPolicy AiDefaults()
+        {
+            return Policy.Value.AiDefaults;
+        }
+
+        /// <summary>The page's window.__opendocsAiDefaults: {"provider":...,"baseUrl":...,"model":...,"apiKey":...} or null.</summary>
+        public static string AiDefaultsJson(AiDefaultsPolicy d)
+        {
+            return d == null ? "null" : JsonSerializer.Serialize(new { provider = d.Provider, baseUrl = d.BaseUrl, model = d.Model, apiKey = d.ApiKey });
         }
 
         internal static string AppOf(string addIn)
@@ -142,6 +170,8 @@ namespace OfficeAi.Shared
 
                     // Not a safety rule, so a mistake here only drops the Marketplace; it never switches modes off.
                     if (root.TryGetProperty("skillServer", out var server)) result.SkillServer = ReadSkillServer(server);
+                    // Not a safety rule either: a mistake here only drops the defaults.
+                    if (root.TryGetProperty("aiDefaults", out var ai)) result.AiDefaults = ReadAiDefaults(ai);
                 }
                 return result;
             }
@@ -175,6 +205,34 @@ namespace OfficeAi.Shared
                     DebugLog.Write("ModePolicy: skillServer.allowUpload is not true or false, so upload is off");
             }
             return new SkillServerPolicy { Url = e.GetProperty("url").GetString().Trim().TrimEnd('/'), AllowUpload = allow };
+        }
+
+        // { "provider": "custom", "baseUrl": "https://...", "model": "...", "apiKey": "..." }: provider is required, the rest
+        // optional ("" counts as left out). An unknown provider or a baseUrl that is not http(s) drops the whole section,
+        // and so does a baseUrl with any provider but custom: the others always use their own public endpoint
+        // (ai-provider/stream.ts), so an ignored gateway URL would send documents to the public service.
+        private static AiDefaultsPolicy ReadAiDefaults(JsonElement e)
+        {
+            if (e.ValueKind == JsonValueKind.Null) return null;
+            string provider = e.ValueKind == JsonValueKind.Object ? Match(AiProviders, Text(e, "provider") ?? "") : null;
+            string baseUrl = e.ValueKind == JsonValueKind.Object ? Text(e, "baseUrl") : null;
+            Uri uri;
+            if (provider == null || (baseUrl != null && (provider != "custom" || !(Uri.TryCreate(baseUrl, UriKind.Absolute, out uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)))))
+            {
+                DebugLog.Write("ModePolicy: aiDefaults ignored, it needs a known \"provider\", and a \"baseUrl\" only with \"custom\" and only http(s)");
+                return null;
+            }
+            return new AiDefaultsPolicy { Provider = provider, BaseUrl = baseUrl?.TrimEnd('/'), Model = Text(e, "model"), ApiKey = Text(e, "apiKey") };
+        }
+
+        // A trimmed, non-empty string property, or null.
+        private static string Text(JsonElement obj, string name)
+        {
+            JsonElement v;
+            if (!obj.TryGetProperty(name, out v) || v.ValueKind != JsonValueKind.String) return null;
+            string s = v.GetString().Trim();
+            return s.Length == 0 ? null : s;
         }
 
         // Adds an array of mode names to `into`; false on anything that is not an array of known mode names.
