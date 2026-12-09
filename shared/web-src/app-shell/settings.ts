@@ -1,6 +1,7 @@
 import type { AgentStreamHandle, AgentTransport } from '@officeai/agent-core'
-import { injectedSecrets, saveSecrets } from './bridge'
+import { injectedAiDefaults, injectedSecrets, saveSecrets } from './bridge'
 import {
+  AI_PROVIDERS,
   defaultAiSettings,
   resolveAiSettings,
   streamForProvider,
@@ -44,11 +45,21 @@ interface LegacyStoredSettings {
   skipTlsVerify?: boolean
 }
 
-// Fills in the custom provider slot (the default) with this repo's own
-// test/mock-server starting values (see `settings.ts.md`).
-function defaultsForThisRepo(): AiSettings {
+// What a user starts with until they save Settings: the administrator's policy.json aiDefaults when it has them
+// (issue #151), otherwise the custom provider slot with this repo's own test/mock-server values (see `settings.ts.md`).
+function startingSettings(): AiSettings {
   const defaults = defaultAiSettings()
-  defaults.providers.custom = { baseUrl: 'http://127.0.0.1:9000/v1', apiKey: 'test', model: 'test-model' }
+  const policy = injectedAiDefaults()
+  const id = AI_PROVIDERS.find((p) => p.id === policy?.provider)?.id
+  if (!policy || !id) {
+    defaults.providers.custom = { baseUrl: 'http://127.0.0.1:9000/v1', apiKey: 'test', model: 'test-model' }
+    return defaults
+  }
+  defaults.provider = id
+  const slot = defaults.providers[id]
+  if (policy.baseUrl) slot.baseUrl = policy.baseUrl
+  if (policy.model) slot.model = policy.model
+  if (policy.apiKey) slot.apiKey = policy.apiKey
   return defaults
 }
 
@@ -69,7 +80,7 @@ function normalizeReasoningEffort(value: unknown): ReasoningEffort {
 }
 
 function loadSettings(): PanelSettings {
-  const defaults = defaultsForThisRepo()
+  const defaults = startingSettings()
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY)
     if (!raw) return { ai: defaults, skipTlsVerify: false, theme: 'default', lang: 'default', reasoningEffort: 'default', developerTools: false }

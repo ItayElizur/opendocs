@@ -870,6 +870,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
     if (meta.models.length > 0) {
       modelSelect.innerHTML = meta.models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')
+      // A model not in the list (from policy.json's aiDefaults, or dropped from the list since) stays selectable, so a
+      // Save does not silently replace it.
+      if (slot.model && !meta.models.includes(slot.model)) modelSelect.add(new Option(slot.model, slot.model))
       modelSelect.value = slot.model || meta.defaultModel
       modelSelect.hidden = false
       modelSelect.setAttribute('data-field', 'model')

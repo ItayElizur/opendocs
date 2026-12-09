@@ -29,5 +29,15 @@
   // there is no Marketplace screen. The url must be https. "allowUpload": false lets users install but not publish.
   // A bad value here only removes the Marketplace; it never switches modes off.
   // "skillServer": { "url": "https://skills.example.local", "allowUpload": true }
-  "skillServer": null
+  "skillServer": null,
+
+  // The AI connection each user starts with, until they change it in Settings (it does not lock anything).
+  // "provider": "anthropic", "gemini", "deepseek", "openai" or "custom" (an OpenAI-compatible server; give "baseUrl").
+  // "baseUrl" is only for "custom": the others always use their own public service, so for an internal gateway, even
+  // one that speaks the OpenAI API, use "custom". "model" and "apiKey" are optional. An apiKey here is readable by every
+  // user of this computer, so use one only for a key you would share anyway (an internal gateway); otherwise leave it out.
+  // An unknown provider, or a baseUrl that is not http(s) or not with "custom", only drops this section; it never
+  // switches modes off.
+  // "aiDefaults": { "provider": "custom", "baseUrl": "https://llm.example.local/v1", "model": "qwen3-32b" }
+  "aiDefaults": null
 }
