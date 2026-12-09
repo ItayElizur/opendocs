@@ -145,6 +145,17 @@ describe('mountChatUI', () => {
     expect(root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked).toBe(true)
   })
 
+  it("a saved model that is not in the provider's list stays selected, so Save does not replace it", () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    mountChatUI(root, {
+      onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
+      starters: [], onCollapseChange: vi.fn(),
+      initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } },
+    })
+    expect(root.querySelector<HTMLSelectElement>('select[data-field="model"]')!.value).toBe('claude-opus-4-1')
+  })
+
   it('a tool group renders a step per addStep call and reflects completion, collapsed by default', () => {
     const { root, handle } = setup()
     const group = handle.beginToolGroup()

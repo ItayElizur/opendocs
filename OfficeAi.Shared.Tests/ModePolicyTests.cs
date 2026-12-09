@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Xunit;
 using OfficeAi.Shared;
 
@@ -105,6 +106,17 @@ public class ModePolicyTests
         Assert.Equal("null", ModePolicy.AiDefaultsJson(null));
     }
 
+    // The provider ids exist in C# (what policy.json may name) and in TypeScript (what the page knows); they must agree.
+    [Fact]
+    public void AiProviders_MatchTheTypeScriptAiProviderId()
+    {
+        string types = File.ReadAllText(Path.Combine(OfficeAi.Shared.Tests.TierListsAgreeTests.Repo(), "shared", "web-src", "ai-provider", "types.ts"));
+        var m = System.Text.RegularExpressions.Regex.Match(types, @"export type AiProviderId\s*=([^\r\n]*)");
+        Assert.True(m.Success, "AiProviderId not found in types.ts");
+        var ts = System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, "'([^']+)'").Cast<System.Text.RegularExpressions.Match>().Select(x => x.Groups[1].Value);
+        Assert.Equal(ts.OrderBy(x => x), ModePolicy.AiProviders.OrderBy(x => x));
+    }
+
     [Theory]
     [InlineData("null")]
     [InlineData("\"custom\"")]
@@ -113,6 +125,9 @@ public class ModePolicyTests
     [InlineData("{ \"provider\": \"\" }")]
     [InlineData("{ \"provider\": \"custom\", \"baseUrl\": \"llm.local/v1\" }")]
     [InlineData("{ \"provider\": \"custom\", \"baseUrl\": \"file:///C:/x\" }")]
+    // Only custom uses a baseUrl; openai would silently go to api.openai.com instead of the gateway.
+    [InlineData("{ \"provider\": \"openai\", \"baseUrl\": \"https://gateway.internal/v1\" }")]
+    [InlineData("{ \"provider\": \"anthropic\", \"baseUrl\": \"https://gateway.internal\" }")]
     public void AiDefaults_ABadValueOnlyDropsTheDefaults(string value)
     {
         var p = ModePolicy.Parse("{ \"disabledModes\": { \"Word\": [\"fullAutonomy\"] }, \"aiDefaults\": " + value + " }");

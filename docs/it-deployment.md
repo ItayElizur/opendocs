@@ -247,14 +247,17 @@ already connected:
 ```
 
 - `provider` is required: `anthropic`, `gemini`, `deepseek`, `openai`, or `custom` (any OpenAI-compatible server,
-  which needs a `baseUrl`). `baseUrl`, `model` and `apiKey` are optional.
+  which needs a `baseUrl`). `model` and `apiKey` are optional.
+- **`baseUrl` is only for `custom`.** The other providers always use their own public service. For an internal
+  gateway, even one that speaks the OpenAI API, use `custom`; a `baseUrl` with any other provider drops the section,
+  so documents are never sent to the public service by mistake.
 - These are **starting values, not locks.** A user can change them in Settings, and once they save Settings, a later
   change to `aiDefaults` no longer reaches them. That includes a rotated key: users who saved keep the old one until
   they enter the new one.
 - **An `apiKey` here is readable by every user of the computer**, because `policy.json` sits in Program Files. Use it
   only for a key everyone would share anyway (an internal gateway). Otherwise leave it out and each user enters their
   own, which is stored encrypted for them.
-- An unknown provider or a `baseUrl` that isn't http(s) drops only this section: users start with the add-in's own
+- An unknown provider, or a `baseUrl` that isn't http(s) or isn't with `custom`, drops only this section: users start with the add-in's own
   defaults, and no mode is switched off. `build-msi.ps1` prints the AI defaults it builds in, but never the key.
 
 ### Changing the policy

@@ -35,13 +35,13 @@ namespace OfficeAi.Shared
         }
 
         // Must match AiProviderId in shared/web-src/ai-provider/types.ts.
-        private static readonly string[] AiProviders = { "anthropic", "gemini", "deepseek", "openai", "custom" };
+        public static readonly string[] AiProviders = {"anthropic", "gemini", "deepseek", "openai", "custom" };
 
         public sealed class AiDefaultsPolicy
         {
             /// <summary>One of AiProviders.</summary>
             public string Provider;
-            /// <summary>Absolute http(s) URL, or null for the provider's own.</summary>
+            /// <summary>Absolute http(s) URL, only for the custom provider; otherwise null.</summary>
             public string BaseUrl;
             public string Model;
             public string ApiKey;
@@ -208,17 +208,19 @@ namespace OfficeAi.Shared
         }
 
         // { "provider": "custom", "baseUrl": "https://...", "model": "...", "apiKey": "..." }: provider is required, the rest
-        // optional ("" counts as left out). An unknown provider or a baseUrl that is not http(s) drops the whole section.
+        // optional ("" counts as left out). An unknown provider or a baseUrl that is not http(s) drops the whole section,
+        // and so does a baseUrl with any provider but custom: the others always use their own public endpoint
+        // (ai-provider/stream.ts), so an ignored gateway URL would send documents to the public service.
         private static AiDefaultsPolicy ReadAiDefaults(JsonElement e)
         {
             if (e.ValueKind == JsonValueKind.Null) return null;
             string provider = e.ValueKind == JsonValueKind.Object ? Match(AiProviders, Text(e, "provider") ?? "") : null;
             string baseUrl = e.ValueKind == JsonValueKind.Object ? Text(e, "baseUrl") : null;
             Uri uri;
-            if (provider == null || (baseUrl != null && !(Uri.TryCreate(baseUrl, UriKind.Absolute, out uri) &&
-                (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))))
+            if (provider == null || (baseUrl != null && (provider != "custom" || !(Uri.TryCreate(baseUrl, UriKind.Absolute, out uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)))))
             {
-                DebugLog.Write("ModePolicy: aiDefaults ignored, it needs a known \"provider\" and an http(s) \"baseUrl\" if any");
+                DebugLog.Write("ModePolicy: aiDefaults ignored, it needs a known \"provider\", and a \"baseUrl\" only with \"custom\" and only http(s)");
                 return null;
             }
             return new AiDefaultsPolicy { Provider = provider, BaseUrl = baseUrl?.TrimEnd('/'), Model = Text(e, "model"), ApiKey = Text(e, "apiKey") };
