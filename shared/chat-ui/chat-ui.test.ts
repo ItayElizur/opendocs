@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { caretLineMeasurement, defaultModeFor, mountChatUI, type ToolDisplayEntry } from './chat-ui'
+import { caretLineMeasurement, defaultModeFor, mountChatUI, renderMarkdown, type ToolDisplayEntry } from './chat-ui'
+
+// A skill's instructions (anyone who uploads to the skill server) go through renderMarkdown in the Marketplace.
+describe('renderMarkdown with a hostile link', () => {
+  it('a quote in a link URL cannot close href and add an event handler', () => {
+    const div = document.createElement('div')
+    div.innerHTML = renderMarkdown('[x](https://a"onmouseover="alert(1))')
+    const a = div.querySelector('a')!
+    expect(a.getAttribute('onmouseover')).toBeNull()
+    for (const at of a.attributes) expect(['href', 'target', 'rel']).toContain(at.name)
+  })
+})
 
 const TEST_TOOLS: ToolDisplayEntry[] = [
   { name: 'get_document_context', label: { en: 'Read document', he: 'קרא מסמך' }, description: { en: 'Reads a summary of the document.', he: 'קורא תקציר של המסמך.' } },

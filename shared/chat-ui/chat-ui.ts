@@ -427,7 +427,8 @@ const MARKET_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
 function escapeHtml(s: string): string {
   const div = document.createElement('div')
   div.textContent = s
-  return div.innerHTML
+  // innerHTML escapes & < > but not quotes; a quote in a link URL must not close the href attribute.
+  return div.innerHTML.replace(/"/g, '&quot;')
 }
 
 // Renders a practical subset of markdown (headings, bold/italic/code spans,
