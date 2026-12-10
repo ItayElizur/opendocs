@@ -1,0 +1,46 @@
+name: PR review
+
+# Runs the ponytail review on every PR and posts it. Same-repo PRs only: fork PRs get no secrets/OIDC.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write # Workload Identity Federation to GCP
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - uses: anthropics/claude-code-action@v1
+        env:
+          ANTHROPIC_VERTEX_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          CLOUD_ML_REGION: ${{ vars.VERTEX_REGION }}
+        with:
+          use_vertex: "true"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          plugin_marketplaces: ${{ vars.PONYTAIL_MARKETPLACE }}
+          plugins: ponytail@ponytail
+          prompt: |
+            /ponytail:ponytail-review
+            Review PR #${{ github.event.pull_request.number }} in ${{ github.repository }} (diff: origin/${{ github.base_ref }}...HEAD).
+            Post the result as one PR comment (gh pr comment); on re-runs, edit your previous comment instead of adding a new one.
+            Do not modify any files. CLAUDE.md applies: COM code cannot be tested here, so flag unverified COM changes.
+          claude_args: |
+            --model ${{ vars.VERTEX_MODEL }}
+            --max-turns 20
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
