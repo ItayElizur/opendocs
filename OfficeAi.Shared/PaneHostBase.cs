@@ -346,6 +346,14 @@ namespace OfficeAi.Shared
                         return new { apps };
                     });
                     break;
+                case "skill-remove":
+                    ReplySkill(root, () =>
+                    {
+                        List<string> apps = SkillApps(root);
+                        foreach (string a in apps) SkillPackage.RemoveOwn(SkillCatalog.UserRoot(a + "AiAddIn"), root.GetProperty("name").GetString());
+                        return new { apps };
+                    });
+                    break;
                 case "skills-installed":
                     ReplySkill(root, () =>
                     {

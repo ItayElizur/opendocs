@@ -174,6 +174,25 @@ public class SkillPackageTests : IDisposable
     }
 
     [Fact]
+    public void RemoveOwn_RecyclesOnlyTheUsersOwnFolder()
+    {
+        Install(Skill("x"), "x", "id1");
+        Directory.CreateDirectory(Path.Combine(Word, "mine"));
+        File.WriteAllText(Path.Combine(Word, "mine", "SKILL.md"), Md("mine"));
+        var recycled = new List<string>();
+
+        Assert.Equal("not_own", Code(() => SkillPackage.RemoveOwn(Word, "x", recycled.Add)));
+        Assert.Equal("not_installed", Code(() => SkillPackage.RemoveOwn(Word, "gone", recycled.Add)));
+        Assert.Equal("bad_name", Code(() => SkillPackage.RemoveOwn(Word, "..\\x", recycled.Add)));
+        Junction(Path.Combine(Word, "linked"), Path.Combine(Word, "mine"));
+        Assert.Equal("not_installed", Code(() => SkillPackage.RemoveOwn(Word, "linked", recycled.Add)));
+        Assert.Empty(recycled);
+
+        SkillPackage.RemoveOwn(Word, "mine", recycled.Add);
+        Assert.Equal(new[] { Path.Combine(Word, "mine") }, recycled);
+    }
+
+    [Fact]
     public void Uninstall_IsAllOrNothingAcrossApps()
     {
         Install(Skill("x"), "x", "id1");

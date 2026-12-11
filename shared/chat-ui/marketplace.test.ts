@@ -30,6 +30,10 @@ function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = []) {
       state.installed = state.installed.filter((i) => !(i.name === name && apps.includes(i.app)))
       return { ok: true, data: { apps } }
     }),
+    remove: vi.fn<MarketplaceHost['remove']>(async (name, apps) => {
+      state.installed = state.installed.filter((i) => !(i.name === name && apps.includes(i.app)))
+      return { ok: true, data: { apps } }
+    }),
     listInstalled: vi.fn<MarketplaceHost['listInstalled']>(async () => ({ ok: true, data: { items: state.installed } })),
   }
   const el = document.createElement('div')
@@ -72,7 +76,7 @@ describe('Browse', () => {
     expect(t.card('fresh').querySelector('.mk-cat')!.textContent).toBe('Reports')
   })
 
-  it('searches 250 ms after typing stops, and #tag searches by tag', async () => {
+  it('searches 250 ms after typing stops; #tag searches by tag, and commas separate alternatives', async () => {
     const t = setup([skill('a1', 'one')])
     t.view.show()
     await flush()
@@ -87,10 +91,13 @@ describe('Browse', () => {
     vi.advanceTimersByTime(249)
     expect(t.api.list).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(1)
-    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'recap', tag: undefined }))
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'recap', tags: [] }))
     type('#Weekly')
     vi.advanceTimersByTime(250)
-    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, tag: 'weekly' }))
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, tags: ['weekly'] }))
+    type('pivot , #Weekly, recap, ,#status')
+    vi.advanceTimersByTime(250)
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'pivot, recap', tags: ['weekly', 'status'] }))
   })
 
   it("a tag click searches that tag in this app's skills", async () => {
@@ -98,7 +105,7 @@ describe('Browse', () => {
     t.view.show()
     await flush()
     t.card('one').querySelector<HTMLElement>('.mk-tag')!.click()
-    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'weekly', apps: ['Word'] }))
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['weekly'], apps: ['Word'] }))
     expect(t.el.querySelector<HTMLInputElement>('#mkQ')!.value).toBe('#weekly')
   })
 
@@ -106,9 +113,13 @@ describe('Browse', () => {
     const t = setup([skill('a1', 'one')])
     t.view.show()
     await flush()
+    expect(t.el.querySelector('[data-appf]')).toBeNull() // app and category chips start folded under "More filters"
+    t.el.querySelector<HTMLElement>('[data-filters]')!.click()
     t.el.querySelector<HTMLElement>('[data-appf="all"]')!.click()
     await flush()
     t.el.querySelector<HTMLElement>('[data-cat="reports"]')!.click()
+    await flush()
+    expect(t.el.querySelector('[data-filters] .mk-count')!.textContent).toBe('2')
     await flush()
     t.el.querySelector<HTMLElement>('[data-clear]')!.click()
     expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, apps: ['Word'], categories: [] }))
@@ -152,6 +163,7 @@ describe('Browse', () => {
     t.api.list.mockImplementationOnce(() => new Promise((r) => { first = r }))
     t.api.list.mockImplementationOnce(async () => ({ total: 1, items: [skill('b', 'newer')] }))
     t.view.show()
+    t.el.querySelector<HTMLElement>('[data-filters]')!.click()
     t.el.querySelector<HTMLElement>('[data-appf="all"]')!.click()
     await flush()
     first({ total: 1, items: [skill('a', 'older')] })
@@ -385,12 +397,44 @@ describe('Installed', () => {
   })
 })
 
+describe('Installed: your own skills', () => {
+  it('Remove asks once more, then sends the folder to the Recycle Bin', async () => {
+    const t = setup([], [{ name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null }])
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-askremove="my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-cancelremove]')!.click()
+    expect(t.el.querySelector('[data-remove]')).toBeNull()
+    t.el.querySelector<HTMLElement>('[data-askremove="my-own"]')!.click()
+    expect(t.el.querySelector('[data-remove="my-own"]')!.textContent).toBe('Move to Recycle Bin')
+    expect(t.host.remove).not.toHaveBeenCalled()
+    t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
+    await flush()
+    expect(t.host.remove).toHaveBeenCalledWith('my-own', ['Word'])
+    expect(t.host.uninstall).not.toHaveBeenCalled()
+    expect(t.el.textContent).toContain('No skills of your own in Word.')
+  })
+
+  it('the Installed tab has its own Refresh, which reads the installed list again', async () => {
+    const t = setup([])
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    const before = t.host.listInstalled.mock.calls.length
+    t.el.querySelector<HTMLElement>('[data-refresh]')!.click()
+    await flush()
+    expect(t.host.listInstalled).toHaveBeenCalledTimes(before + 1)
+  })
+})
+
 describe('Categories', () => {
   it('a failed first load is tried again the next time the screen opens', async () => {
     const t = setup([skill('a1', 'one')])
     t.api.categories.mockRejectedValueOnce(new ApiError('timeout', 'timed out'))
     t.view.show()
     await flush()
+    t.el.querySelector<HTMLElement>('[data-filters]')!.click()
     expect(t.el.querySelector('[data-cat]')).toBeNull()
     t.view.show()
     await flush()
@@ -410,8 +454,8 @@ describe('makeApi', () => {
 
   it('builds the list query', async () => {
     const api = makeApi('https://s.example/', fetchOk({ total: 0, items: [] }))
-    await api.list({ q: 'rec', apps: ['Word'], categories: ['a', 'b'], sort: 'newest', offset: 20 })
-    expect(calls[0]).toBe('https://s.example/api/v1/skills?q=rec&app=Word&category=a&category=b&sort=newest&limit=20&offset=20')
+    await api.list({ q: 'rec', tags: ['x', 'y'], apps: ['Word'], categories: ['a', 'b'], sort: 'newest', offset: 20 })
+    expect(calls[0]).toBe('https://s.example/api/v1/skills?q=rec&tag=x&tag=y&app=Word&category=a&category=b&sort=newest&limit=20&offset=20')
   })
 
   it("turns the server's error body into an ApiError", async () => {

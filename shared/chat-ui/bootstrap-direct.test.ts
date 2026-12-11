@@ -26,6 +26,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   injectedApp: () => null,
   installSkill: async () => ({ ok: true, data: { apps: [] } }),
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
+  removeSkill: async () => ({ ok: true, data: { apps: [] } }),
   listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   requestDocSettings: () => {},
   requestHistory: () => {},

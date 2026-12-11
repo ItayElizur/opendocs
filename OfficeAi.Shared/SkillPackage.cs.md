@@ -2,7 +2,7 @@
 
 Installs skills from the organization's skill server (ItayElizur/opendocs-skill-server) into the user's own skills
 folders (`SkillCatalog.UserRoot`, one per app) and removes them again. `PaneHostBase` calls it for the page's
-`skill-install`, `skill-uninstall` and `skills-installed` messages and answers each with one `skill-reply`
+`skill-install`, `skill-uninstall`, `skill-remove` and `skills-installed` messages and answers each with one `skill-reply`
 (`{ requestId, ok, data }` or `{ requestId, ok: false, code, error }`).
 
 ## Why the zip is checked again here
@@ -45,6 +45,10 @@ Only folders with `.opendocs-source.json`. A folder the user made (no marker) is
 `Install` refuses to overwrite one (`exists`) unless the page passes `replace: true` after asking the user. The name
 is checked with `SkillCatalog.IsValidName` first, so `..\x` never reaches `Path.Combine`. Like `Install`,
 `Uninstall` is all apps or none: every folder is checked before the first is deleted.
+
+`RemoveOwn` is the other way round: it takes only a folder without the marketplace marker (the user's own) and sends it
+to the Recycle Bin (`Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory` with `SendToRecycleBin`), so a mistaken
+Remove can be undone. A linked folder is refused; the installed list never shows one.
 
 `SafeDelete` walks the tree itself and removes a junction or symlink as a link, never descending into it: a junction
 the user put inside a skill folder (pointing at their Documents) loses only the link.

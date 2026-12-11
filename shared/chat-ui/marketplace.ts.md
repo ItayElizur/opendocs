@@ -60,16 +60,21 @@ screen and appears when the user goes back to the chat.
 
 The screen opens on this app's skills (the app chip of the pane's app). "Clear filters" goes back to exactly that,
 and a tag click searches the tag within it; choosing "All apps" or another app is the user's own step. So "filtered"
-means anything different from that start view. Sort is three joined pills (Popular, New, A–Z), not a drop-down.
+means anything different from that start view. The app and category chips are folded under "More filters" (closed
+at first); the button shows how many of them differ from the start view. Sort is three joined pills (Popular, New,
+A–Z), not a drop-down.
 
-Typing waits 250 ms after the last key. `#word` searches by tag. Each list request has a number; an answer that
+Typing waits 250 ms after the last key. `#word` searches by tag. Commas separate alternatives: `pivot, recap` finds
+either (the server ORs the comma parts; spaces inside one part still mean all of those words). `#tags` in the list
+go to the server's tag filter, which ORs them too, but a search that mixes words and tags needs both to match,
+because the server ANDs its `q` and `tag` filters. Each list request has a number; an answer that
 arrives after a newer request started is dropped, so a slow first search can't overwrite a later one. Paging is 20 at a
 time ("Show more").
 
 ## Fresh data
 
 The list on screen is from the last request. It is asked for again on Back from a skill, each time the screen is
-opened again, and with the ↻ button (which also retries the categories and the installed list); the old list stays
+opened again, and with the ↻ button beside the search box (which also retries the categories and the installed list); the old list stays
 until the answer, and the ↻ spins meanwhile. A server that has gone away then shows "Can't reach the skill server".
 A skill's Detail page that can't load for that reason shows the same message, with Retry for that skill.
 
@@ -77,7 +82,12 @@ A skill's Detail page that can't load for that reason shows the same message, wi
 
 One card per skill in this app, grouped as from the marketplace, your own, and IT's, each with where it came from.
 A card with something on the server (a marketplace install, or one of yours you published) opens its Detail page
-from anywhere on the card; your unpublished own skills and IT's have nothing to open.
+from anywhere on the card; your unpublished own skills and IT's have nothing to open. The tab has its own ↻, which
+reads the installed list again.
+
+Your own skills have Remove instead of Uninstall. It asks once more ("Move to Recycle Bin") and the host
+(`skill-remove`, `SkillPackage.RemoveOwn`) moves the folder to the Recycle Bin rather than deleting it, because a
+hand-made skill may exist nowhere else.
 
 ## Not verified against live Office
 

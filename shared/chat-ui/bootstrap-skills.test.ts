@@ -27,6 +27,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   injectedApp: () => 'Word',
   installSkill: async (s: { apps: string[] }) => { h.hostCalls.push('skill-install'); return { ok: true, data: { apps: s.apps } } },
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
+  removeSkill: async () => ({ ok: true, data: { apps: [] } }),
   listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   requestDocSettings: () => {},
   requestHistory: () => {},

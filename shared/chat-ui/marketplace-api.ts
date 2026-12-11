@@ -28,7 +28,8 @@ export type Sort = 'downloads' | 'newest' | 'name'
 
 export interface SkillQuery {
   q?: string
-  tag?: string
+  /** Any of these tags (the server ORs them). */
+  tags?: string[]
   apps?: OfficeApp[]
   categories?: string[]
   name?: string
@@ -83,7 +84,7 @@ export function makeApi(baseUrl: string, fetchFn: typeof fetch = (...a) => fetch
     list(q) {
       const p = new URLSearchParams()
       if (q.q) p.set('q', q.q)
-      if (q.tag) p.set('tag', q.tag)
+      for (const t of q.tags ?? []) p.append('tag', t)
       if (q.name) p.set('name', q.name)
       for (const a of q.apps ?? []) p.append('app', a)
       for (const c of q.categories ?? []) p.append('category', c)

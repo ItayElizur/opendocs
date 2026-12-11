@@ -20,6 +20,8 @@ export interface InstalledSkillInfo {
 export interface MarketplaceHost {
   install(skill: { id: string; name: string; server: string; sha256: string; zipBase64: string; apps: OfficeApp[]; replace?: boolean }): Promise<HostReply<{ apps: OfficeApp[] }>>
   uninstall(name: string, apps: OfficeApp[]): Promise<HostReply<{ apps: OfficeApp[] }>>
+  /** One of the user's own skill folders, to the Recycle Bin. */
+  remove(name: string, apps: OfficeApp[]): Promise<HostReply<{ apps: OfficeApp[] }>>
   listInstalled(): Promise<HostReply<{ items: InstalledSkillInfo[] }>>
 }
 
@@ -71,6 +73,10 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     categories: [] as Category[],
     installed: [] as InstalledSkillInfo[],
     installedError: '',
+    installedLoading: false,
+    filtersOpen: false,
+    /** The own skill whose Remove was clicked once: its button now asks to confirm. */
+    confirmRemove: null as string | null,
     detailId: null as string | null,
     detail: null as SkillDetail | null,
     /** Why the Detail page could not load: the server is unreachable (shows Retry), the skill is gone, or a message. */
@@ -96,12 +102,14 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     st.loading = true
     if (!more) st.error = null
     render()
-    const raw = st.q.trim()
-    const tag = raw.startsWith('#') ? raw.slice(1).trim().toLowerCase() : ''
+    // Commas separate alternatives ("pivot, #weekly"): words go to the server's search, #tags to its tag filter.
+    const parts = st.q.split(',').map((p) => p.trim()).filter(Boolean)
+    const words = parts.filter((p) => !p.startsWith('#'))
+    const tags = parts.filter((p) => p.startsWith('#')).map((p) => p.slice(1).trim().toLowerCase()).filter(Boolean)
     try {
       const page = await api.list({
-        q: tag || raw.startsWith('#') ? undefined : raw || undefined,
-        tag: tag || undefined,
+        q: words.length ? words.join(', ') : undefined,
+        tags,
         apps: st.appF === 'all' ? [] : [st.appF],
         categories: [...st.cats],
         sort: st.sort,
@@ -129,7 +137,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   }
 
   async function refreshInstalled(): Promise<void> {
-    const reply = await opts.host.listInstalled()
+    st.installedLoading = true
+    const reply = await opts.host.listInstalled().finally(() => (st.installedLoading = false))
     if (reply.ok) {
       st.installed = reply.data.items
       st.installedError = ''
@@ -208,13 +217,15 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   }
 
   // One at a time per skill: a double click must not send a second uninstall that then fails with "not installed".
-  async function uninstall(name: string, apps: OfficeApp[], noteId: string | null): Promise<void> {
+  // `own`: the user's own folder, which the host sends to the Recycle Bin instead.
+  async function uninstall(name: string, apps: OfficeApp[], noteId: string | null, own = false): Promise<void> {
     const key = 'uninstall:' + name
     if (st.busy.has(key)) return
     st.busy.add(key)
+    st.confirmRemove = null
     render()
     try {
-      const reply = await opts.host.uninstall(name, apps)
+      const reply = await (own ? opts.host.remove(name, apps) : opts.host.uninstall(name, apps))
       if (reply.ok) {
         if (noteId) st.note.set(noteId, { ok: true, key: 'uninstalledDone', apps: reply.data.apps })
         opts.onSkillsChanged()
@@ -246,6 +257,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     if (days < 365) return t('monthsAgo', Math.max(1, Math.round(days / 30)))
     return t('yearsAgo', Math.floor(days / 365))
   }
+  const refreshBtn = (spinning: boolean) =>
+    `<button type="button" class="mk-refresh${spinning ? ' mk-spinning' : ''}" data-refresh title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">&#8635;</button>`
   const spinner = (label: string) => `<button class="mk-act" disabled><span class="mk-spin"></span>${esc(label)}</button>`
 
   function cardButton(s: SkillSummary): string {
@@ -286,16 +299,19 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     const sortPills = (['downloads', 'newest', 'name'] as const)
       .map((s) => `<button type="button" class="mk-seg" data-sort="${s}" aria-pressed="${st.sort === s}">${esc(t('sort' + s[0]!.toUpperCase() + s.slice(1)))}</button>`)
       .join('')
+    // How many filters differ from how the screen opens, shown on the "More filters" button while they are hidden.
+    const changed = (st.appF !== app ? 1 : 0) + st.cats.size
     const head =
-      `<div class="mk-search"><input id="mkQ" type="search" autocomplete="off" placeholder="${esc(t('searchPlaceholder'))}" aria-label="${esc(t('searchPlaceholder'))}" value="${esc(st.q)}"></div>` +
-      `<div class="mk-chips">${appChips}</div>` +
-      (catChips ? `<div class="mk-chips">${catChips}</div>` : '')
+      `<div class="mk-search"><input id="mkQ" type="search" autocomplete="off" placeholder="${esc(t('searchPlaceholder'))}" aria-label="${esc(t('searchPlaceholder'))}" value="${esc(st.q)}">${refreshBtn(st.loading)}</div>` +
+      `<div class="mk-chips"><button type="button" class="mk-chip" data-filters aria-expanded="${st.filtersOpen}">${esc(t('moreFilters'))}` +
+      `${changed ? ` <span class="mk-count">${changed}</span>` : ''} <span class="mk-caret" aria-hidden="true">${st.filtersOpen ? '&#9652;' : '&#9662;'}</span></button>` +
+      (filtered ? `<button type="button" class="mk-chip mk-clear" data-clear>&#10005; ${esc(t('clearFilters'))}</button>` : '') + `</div>` +
+      (st.filtersOpen ? `<div class="mk-filters"><div class="mk-chips">${appChips}</div>${catChips ? `<div class="mk-chips">${catChips}</div>` : ''}</div>` : '')
     if (st.error) return head + offlineHtml()
     const countText = st.loading && st.items.length === 0 ? t('loading') : st.total === 1 ? t('count1') : t('countN', st.total)
     const row =
-      `<div class="mk-row"><span>${esc(countText)}${filtered ? ` · <button type="button" class="mk-link" data-clear>${esc(t('clearFilters'))}</button>` : ''}</span>` +
-      `<span class="mk-row-end"><button type="button" class="mk-refresh${st.loading ? ' mk-spinning' : ''}" data-refresh title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">&#8635;</button>` +
-      `<span class="mk-segs" role="group" aria-label="${esc(t('sortLabel'))}">${sortPills}</span></span></div>`
+      `<div class="mk-row"><span>${esc(countText)}</span>` +
+      `<span class="mk-segs" role="group" aria-label="${esc(t('sortLabel'))}">${sortPills}</span></div>`
     const cards = st.items
       .map(
         (s) =>
@@ -398,11 +414,18 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       .filter((i) => i.source === 'marketplace')
       .map((i) => card(i, i.id, esc(t('idLabel', i.id ?? '')),
         `<button class="mk-act mk-danger" data-uninstall="${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
+    const removeBtns = (name: string) =>
+      st.busy.has('uninstall:' + name)
+        ? spinner(t('removing'))
+        : st.confirmRemove === name
+          ? `<button class="mk-act mk-danger" data-remove="${esc(name)}">${esc(t('removeConfirm'))}</button><button class="mk-act mk-ghost" data-cancelremove>${esc(t('cancel'))}</button>`
+          : `<button class="mk-act mk-danger" data-askremove="${esc(name)}">${esc(t('remove'))}</button>`
     const own = mine
       .filter((i) => i.source === 'own')
-      .map((i) => card(i, i.publishedId, i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '', ''))
+      .map((i) => card(i, i.publishedId, i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '', removeBtns(i.name)))
     const it = mine.filter((i) => i.source === 'it').map((i) => card(i, null, esc(t('itNote')), ''))
     return (
+      `<div class="mk-top">${refreshBtn(st.installedLoading)}</div>` +
       (st.installedError ? `<div class="mk-note mk-err" role="alert">${esc(t('hostError', st.installedError))}</div>` : '') +
       `<div class="mk-group">${esc(t('groupMarketplace'))}</div>${list(fromMarket, t('emptyMarketplace'))}` +
       `<div class="mk-group">${esc(t('groupOwn'))} <span class="mk-hint">${esc(t('groupOwnNote'))}</span></div>${list(own, t('emptyOwn', app))}` +
@@ -437,7 +460,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-open]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-askremove],[data-remove],[data-cancelremove],[data-open]')
     if (!btn || !el.contains(btn)) return
     const d = btn.dataset
     if (d.tab) {
@@ -469,7 +492,21 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     } else if (d.more !== undefined) {
       void loadList(true)
     } else if (d.retry !== undefined || d.refresh !== undefined) {
-      refreshAll()
+      if (st.tab === 'installed') {
+        void refreshInstalled()
+        render()
+      } else refreshAll()
+    } else if (d.filters !== undefined) {
+      st.filtersOpen = !st.filtersOpen
+      render()
+    } else if (d.askremove) {
+      st.confirmRemove = d.askremove
+      render()
+    } else if (d.cancelremove !== undefined) {
+      st.confirmRemove = null
+      render()
+    } else if (d.remove) {
+      void uninstall(d.remove, [app], null, true)
     } else if (d.retrydetail !== undefined && st.detailId) {
       void openDetail(st.detailId)
     } else if (d.sort) {
