@@ -73,12 +73,14 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     installedError: '',
     detailId: null as string | null,
     detail: null as SkillDetail | null,
-    detailError: '',
+    /** Why the Detail page could not load: the server is unreachable (shows Retry), the skill is gone, or a message. */
+    detailError: null as { kind: 'offline' | 'gone' | 'other'; text: string } | null,
     dApps: new Set<OfficeApp>(),
     dtab: 'instructions' as 'instructions' | 'files',
     busy: new Set<string>(),
-    /** per skill id: the line under its install button after the last install/uninstall (ok or not) */
-    note: new Map<string, { ok: boolean; text: string }>(),
+    /** per skill id: the line under its install button after the last install/uninstall. A string key with its apps,
+     * translated when drawn (so a language change updates it), or the host's own error text. */
+    note: new Map<string, { ok: true; key: string; apps: OfficeApp[] } | { ok: false; text: string }>(),
   }
   let started = false
   let listSeq = 0
@@ -142,7 +144,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     st.tab = 'browse'
     st.detailId = id
     st.detail = null
-    st.detailError = ''
+    st.detailError = null
     st.dtab = 'instructions'
     render()
     el.scrollTop = 0
@@ -154,9 +156,20 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       st.dApps = new Set(first && status(d, first) !== 'it' ? [first] : [])
     } catch (e) {
       if (seq !== detailSeq) return
-      st.detailError = e instanceof ApiError && e.status === 404 ? t('notFound') : e instanceof ApiError ? e.message : String(e)
+      const err = e instanceof ApiError ? e : new ApiError('unreachable', String(e))
+      st.detailError = {
+        kind: err.status === 404 ? 'gone' : err.code === 'timeout' || err.code === 'unreachable' ? 'offline' : 'other',
+        text: err.message,
+      }
     }
     render()
+  }
+
+  // Everything from the server again: the list (kept on screen until the answer), the categories, the installed list.
+  function refreshAll(): void {
+    void loadList()
+    if (st.categories.length === 0) void loadCategories()
+    void refreshInstalled()
   }
 
   // ---- what a skill's button says in one app ----
@@ -181,7 +194,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       const { zip, sha256 } = await api.archive(s.id)
       const reply = await opts.host.install({ id: s.id, name: s.name, server: opts.serverUrl, sha256, zipBase64: toBase64(zip), apps, replace })
       if (reply.ok) {
-        st.note.set(s.id, { ok: true, text: t('installedDone', appList(reply.data.apps)) })
+        st.note.set(s.id, { ok: true, key: 'installedDone', apps: reply.data.apps })
         opts.onSkillsChanged()
         await refreshInstalled()
       } else {
@@ -203,7 +216,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     try {
       const reply = await opts.host.uninstall(name, apps)
       if (reply.ok) {
-        if (noteId) st.note.set(noteId, { ok: true, text: t('uninstalledDone', appList(reply.data.apps)) })
+        if (noteId) st.note.set(noteId, { ok: true, key: 'uninstalledDone', apps: reply.data.apps })
         opts.onSkillsChanged()
         await refreshInstalled()
       } else {
@@ -250,12 +263,15 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   const tagsHtml = (tags: string[]) => tags.map((tg) => `<button type="button" class="mk-tag" data-tag="${esc(tg)}">#${esc(tg)}</button>`).join('')
   const noteHtml = (id: string) => {
     const n = st.note.get(id)
-    return n ? `<div class="mk-note${n.ok ? ' mk-ok' : ' mk-err'}" role="status">${esc(n.text)}</div>` : ''
+    if (!n) return ''
+    return `<div class="mk-note${n.ok ? ' mk-ok' : ' mk-err'}" role="status">${esc(n.ok ? t(n.key, appList(n.apps)) : n.text)}</div>`
   }
+  // "Back" points the way the page reads: left in English, right in Hebrew.
+  const backArrow = () => (st.lang === 'he' ? '&rarr;' : '&larr;')
 
-  function offlineHtml(): string {
+  function offlineHtml(retryAttr = 'data-retry'): string {
     return `<div class="mk-empty"><b>${esc(t('offlineTitle'))}</b>${esc(t('offlineBody', opts.serverUrl.replace(/^https?:\/\//, '')))}` +
-      `<br><br><button class="mk-act mk-ghost" data-retry>${esc(t('retry'))}</button></div>`
+      `<br><br><button class="mk-act mk-ghost" ${retryAttr}>${esc(t('retry'))}</button></div>`
   }
 
   function browseHtml(): string {
@@ -265,9 +281,10 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     const catChips = st.categories
       .map((c) => `<button type="button" class="mk-chip" data-cat="${esc(c.id)}" aria-pressed="${st.cats.has(c.id)}">${esc(c[st.lang])}</button>`)
       .join('')
-    const filtered = st.q.trim() !== '' || st.cats.size > 0 || st.appF !== 'all'
-    const sortOpts = (['downloads', 'newest', 'name'] as const)
-      .map((s) => `<option value="${s}"${st.sort === s ? ' selected' : ''}>${esc(t('sort' + s[0]!.toUpperCase() + s.slice(1)))}</option>`)
+    // The screen starts on this app; "Clear filters" goes back there, so only a change from that counts as filtered.
+    const filtered = st.q.trim() !== '' || st.cats.size > 0 || st.appF !== app
+    const sortPills = (['downloads', 'newest', 'name'] as const)
+      .map((s) => `<button type="button" class="mk-seg" data-sort="${s}" aria-pressed="${st.sort === s}">${esc(t('sort' + s[0]!.toUpperCase() + s.slice(1)))}</button>`)
       .join('')
     const head =
       `<div class="mk-search"><input id="mkQ" type="search" autocomplete="off" placeholder="${esc(t('searchPlaceholder'))}" aria-label="${esc(t('searchPlaceholder'))}" value="${esc(st.q)}"></div>` +
@@ -277,7 +294,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     const countText = st.loading && st.items.length === 0 ? t('loading') : st.total === 1 ? t('count1') : t('countN', st.total)
     const row =
       `<div class="mk-row"><span>${esc(countText)}${filtered ? ` · <button type="button" class="mk-link" data-clear>${esc(t('clearFilters'))}</button>` : ''}</span>` +
-      `<select id="mkSort" aria-label="${esc(t('sortLabel'))}">${sortOpts}</select></div>`
+      `<span class="mk-row-end"><button type="button" class="mk-refresh${st.loading ? ' mk-spinning' : ''}" data-refresh title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">&#8635;</button>` +
+      `<span class="mk-segs" role="group" aria-label="${esc(t('sortLabel'))}">${sortPills}</span></span></div>`
     const cards = st.items
       .map(
         (s) =>
@@ -300,8 +318,12 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   }
 
   function detailHtml(): string {
-    const back = `<button type="button" class="mk-link mk-back" data-back>&larr; ${esc(t('back'))}</button>`
-    if (st.detailError) return back + `<div class="mk-empty">${esc(st.detailError)}</div>`
+    const back = `<button type="button" class="mk-link mk-back" data-back>${backArrow()} ${esc(t('back'))}</button>`
+    if (st.detailError) {
+      const e = st.detailError
+      if (e.kind === 'offline') return back + offlineHtml('data-retrydetail')
+      return back + `<div class="mk-empty">${esc(e.kind === 'gone' ? t('notFound') : e.text)}</div>`
+    }
     const s = st.detail
     if (!s) return back + `<div class="mk-empty">${esc(t('loading'))}</div>`
     const rows = s.apps
@@ -324,7 +346,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         : [...st.dApps].some((a) => ['installed', 'yours'].includes(status(s, a)))
           ? `<button class="mk-act mk-done" disabled>&#10003; ${esc(t('installed'))}</button>`
           : `<button class="mk-act mk-off" disabled>${esc(t('tickAnApp'))}</button>`
-    const removable = s.apps.filter((a) => status(s, a) === 'installed')
+    // Uninstall follows the ticks, like Install: only the ticked apps that have this skill from the marketplace.
+    const removable = [...st.dApps].filter((a) => status(s, a) === 'installed')
+    const uninstallLabel = removable.length === 1 ? t('uninstallFromOne', removable[0]!) : t('uninstallFromN', removable.length)
     const clash = repl
       .map((a) => {
         const cur = st.installed.find((i) => i.source !== 'it' && i.app === a && i.name === s.name)
@@ -344,7 +368,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       `<div class="mk-stats"><span>${esc(t('by', s.uploader ?? t('anonymous')))}</span><span>${esc(t('downloads', compact(s.downloads)))}</span><span>${esc(t('uploaded', ago(s.createdAt)))}</span></div>` +
       `<div class="mk-meta mk-d-meta"><span class="mk-cat">${esc(s.categories.map(catLabel).join(', '))}</span>${tagsHtml(s.tags)}</div>` +
       `<div class="mk-box"><div class="mk-box-label">${esc(t('installIn'))}</div><div class="mk-checks">${rows}</div>${clash}` +
-      `<div class="mk-box-actions">${installBtn}${removable.length && !st.busy.has(s.id) ? `<button class="mk-act mk-danger" data-duninstall>${esc(t('uninstall'))}</button>` : ''}</div>` +
+      `<div class="mk-box-actions">${installBtn}${removable.length && !st.busy.has(s.id) ? `<button class="mk-act mk-danger" data-duninstall>${esc(uninstallLabel)}</button>` : ''}</div>` +
       `<div class="mk-hint mk-start">${esc(t('startWith'))} <code dir="ltr">/${esc(s.name)}${s.argumentHint ? ' ' + esc(s.argumentHint) : ''}</code></div>` +
       noteHtml(s.id) +
       `</div>` +
@@ -355,22 +379,29 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     )
   }
 
+  // The Installed tab: one card per skill in this app, like Browse. A card with a server id (from the marketplace, or
+  // one of yours you published) opens its Detail page anywhere you click; the others have nothing to open.
   function installedHtml(): string {
     const mine = st.installed.filter((i) => i.app === app)
-    const row = (name: string, sub: string, right: string) =>
-      `<div class="mk-li"><div><div class="mk-li-name" dir="ltr">${esc(name)}</div><div class="mk-sub">${sub}</div></div><div class="mk-li-btns">${right}</div></div>`
-    const list = (rows: string[], empty: string) => (rows.length ? `<div class="mk-list">${rows.join('')}</div>` : `<div class="mk-hint">${esc(empty)}</div>`)
+    const card = (i: InstalledSkillInfo, openId: string | null, foot: string, button: string) => {
+      const desc = opts.describe?.(i.name) ?? ''
+      const src = { marketplace: 'sourceMarketplace', own: 'sourceOwn', it: 'sourceIt' }[i.source]
+      return `<div class="mk-card${openId ? '' : ' mk-static'}"${openId ? ` tabindex="0" data-open="${esc(openId)}"` : ''}>` +
+        `<div class="mk-card-top"><div class="mk-name" dir="ltr">${esc(i.name)}</div>` +
+        `<span class="mk-card-end"><span class="mk-src">${esc(t(src))}</span>${button}</span></div>` +
+        (desc ? `<div class="mk-desc" dir="auto">${esc(desc)}</div>` : '') +
+        (foot ? `<div class="mk-foot">${foot}</div>` : '') +
+        `</div>`
+    }
+    const list = (cards: string[], empty: string) => (cards.length ? cards.join('') : `<div class="mk-hint mk-empty-group">${esc(empty)}</div>`)
     const fromMarket = mine
       .filter((i) => i.source === 'marketplace')
-      .map((i) => row(i.name, esc(t('idLabel', i.id ?? '')), `<button class="mk-act mk-ghost" data-open="${esc(i.id ?? '')}">${esc(t('open'))}</button><button class="mk-act mk-danger" data-uninstall="${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
+      .map((i) => card(i, i.id, esc(t('idLabel', i.id ?? '')),
+        `<button class="mk-act mk-danger" data-uninstall="${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
     const own = mine
       .filter((i) => i.source === 'own')
-      .map((i) => {
-        const desc = esc(opts.describe?.(i.name) ?? '')
-        const pub = i.publishedId ? `${desc ? ' · ' : ''}<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : ''
-        return row(i.name, desc + pub, i.publishedId ? `<button class="mk-act mk-ghost" data-open="${esc(i.publishedId)}">${esc(t('open'))}</button>` : '')
-      })
-    const it = mine.filter((i) => i.source === 'it').map((i) => row(i.name, esc(t('itNote')), `<span class="mk-src">IT</span>`))
+      .map((i) => card(i, i.publishedId, i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '', ''))
+    const it = mine.filter((i) => i.source === 'it').map((i) => card(i, null, esc(t('itNote')), ''))
     return (
       (st.installedError ? `<div class="mk-note mk-err" role="alert">${esc(t('hostError', st.installedError))}</div>` : '') +
       `<div class="mk-group">${esc(t('groupMarketplace'))}</div>${list(fromMarket, t('emptyMarketplace'))}` +
@@ -406,7 +437,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-open]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-open]')
     if (!btn || !el.contains(btn)) return
     const d = btn.dataset
     if (d.tab) {
@@ -417,7 +448,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     } else if (d.tag !== undefined) {
       st.tab = 'browse'
       st.q = '#' + d.tag
-      st.appF = 'all'
+      st.appF = app
       st.cats.clear()
       resetSearch()
     } else if (d.install) {
@@ -430,18 +461,24 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       if (!st.cats.delete(d.cat)) st.cats.add(d.cat)
       resetSearch()
     } else if (d.clear !== undefined) {
+      // Back to how the screen opens: this app's skills, no search, no category.
       st.q = ''
-      st.appF = 'all'
+      st.appF = app
       st.cats.clear()
       resetSearch()
     } else if (d.more !== undefined) {
       void loadList(true)
-    } else if (d.retry !== undefined) {
-      if (st.categories.length === 0) void loadCategories()
+    } else if (d.retry !== undefined || d.refresh !== undefined) {
+      refreshAll()
+    } else if (d.retrydetail !== undefined && st.detailId) {
+      void openDetail(st.detailId)
+    } else if (d.sort) {
+      st.sort = d.sort as Sort
       void loadList()
     } else if (d.back !== undefined) {
+      // The list on screen is from before; ask the server again (it shows "can't reach" if it went away meanwhile).
       st.detailId = null
-      render()
+      void loadList()
     } else if (d.dtab) {
       st.dtab = d.dtab as 'instructions' | 'files'
       render()
@@ -451,7 +488,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       void install(s, todo, todo.some((a) => status(s, a) === 'replace'))
     } else if (d.duninstall !== undefined && st.detail) {
       const s = st.detail
-      void uninstall(s.name, s.apps.filter((a) => status(s, a) === 'installed'), s.id)
+      void uninstall(s.name, [...st.dApps].filter((a) => status(s, a) === 'installed'), s.id)
     } else if (d.uninstall) {
       void uninstall(d.uninstall, [app], null)
     } else if (d.open) {
@@ -461,7 +498,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('keydown', (e) => {
     const card = (e.target as HTMLElement).closest<HTMLElement>('.mk-card')
-    if (card && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+    if (card && card.dataset.open && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
       void openDetail(card.dataset.open!)
     }
@@ -477,10 +514,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement
-    if (input.id === 'mkSort') {
-      st.sort = input.value as Sort
-      void loadList()
-    } else if (input.dataset.dapp) {
+    if (input.dataset.dapp) {
       const a = input.dataset.dapp as OfficeApp
       if (input.checked) st.dApps.add(a)
       else st.dApps.delete(a)
@@ -495,9 +529,11 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         render()
         void loadCategories()
         void loadList()
-      } else if (st.categories.length === 0) {
-        // The first load failed (or the server was down): try again each time the screen opens.
-        void loadCategories()
+      } else {
+        // Coming back to the screen: what is on the server may have changed, or it may have gone away. The list on
+        // screen stays until the answer; a failed category load is tried again.
+        void loadList()
+        if (st.categories.length === 0) void loadCategories()
       }
       void refreshInstalled()
     },

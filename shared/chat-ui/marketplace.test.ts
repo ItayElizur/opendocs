@@ -93,13 +93,57 @@ describe('Browse', () => {
     expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, tag: 'weekly' }))
   })
 
-  it('a tag click searches that tag in every app', async () => {
+  it("a tag click searches that tag in this app's skills", async () => {
     const t = setup([skill('a1', 'one')])
     t.view.show()
     await flush()
     t.card('one').querySelector<HTMLElement>('.mk-tag')!.click()
-    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'weekly', apps: [] }))
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'weekly', apps: ['Word'] }))
     expect(t.el.querySelector<HTMLInputElement>('#mkQ')!.value).toBe('#weekly')
+  })
+
+  it('Clear filters goes back to how the screen opens: this app, no search, no category', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-appf="all"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-cat="reports"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-clear]')!.click()
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, apps: ['Word'], categories: [] }))
+    await flush()
+    expect(t.el.querySelector('[data-clear]')).toBeNull() // the start view is not "filtered"
+  })
+
+  it('sorts with the pills, and the pressed pill shows the sort', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    const pill = (s: string) => t.el.querySelector<HTMLButtonElement>(`[data-sort="${s}"]`)!
+    expect(pill('downloads').getAttribute('aria-pressed')).toBe('true')
+    pill('newest').click()
+    expect(t.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'newest' }))
+    await flush()
+    expect(pill('newest').getAttribute('aria-pressed')).toBe('true')
+    expect(pill('downloads').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('Refresh, Back, and opening the screen again all ask the server for the list again', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-refresh]')!.click()
+    await flush()
+    expect(t.api.list).toHaveBeenCalledTimes(2)
+    t.card('one').click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-back]')!.click()
+    await flush()
+    expect(t.api.list).toHaveBeenCalledTimes(3)
+    t.view.show()
+    await flush()
+    expect(t.api.list).toHaveBeenCalledTimes(4)
   })
 
   it('an older search that answers late is dropped', async () => {
@@ -214,9 +258,37 @@ describe('Detail', () => {
     expect(t.el.querySelector('.mk-note')!.textContent).toBe('Installed in Word and Outlook. Start a new chat (+) to use it.')
   })
 
-  it('Uninstall removes it from every app it was installed in', async () => {
+  it('Uninstall follows the ticks: only the ticked apps, and the button says which', async () => {
     const mk = (app: 'Word' | 'Excel'): InstalledSkillInfo => ({ name: 'one', app, source: 'marketplace', id: 'a1', server: 's', publishedId: null })
     const t = setup([skill('a1', 'one', ['Word', 'Excel'])], [mk('Word'), mk('Excel')])
+    t.view.show()
+    await flush()
+    t.card('one').click()
+    await flush()
+    const btn = () => t.el.querySelector<HTMLButtonElement>('[data-duninstall]')
+    expect(btn()!.textContent).toBe('Uninstall from Word') // only this app is ticked at first
+    btn()!.click()
+    await flush()
+    await flush()
+    expect(t.host.uninstall).toHaveBeenLastCalledWith('one', ['Word'])
+    expect(t.state.installed.map((i) => i.app)).toEqual(['Excel'])
+
+    const box = (a: string) => t.el.querySelector<HTMLInputElement>(`[data-dapp="${a}"]`)!
+    box('Word').checked = false
+    box('Word').dispatchEvent(new Event('change', { bubbles: true }))
+    box('Excel').checked = true
+    box('Excel').dispatchEvent(new Event('change', { bubbles: true }))
+    expect(btn()!.textContent).toBe('Uninstall from Excel')
+    btn()!.click()
+    await flush()
+    await flush()
+    expect(t.host.uninstall).toHaveBeenLastCalledWith('one', ['Excel'])
+    expect(t.onSkillsChanged).toHaveBeenCalledTimes(2)
+    expect(btn()).toBeNull()
+  })
+
+  it('the result note follows a language change (it is not stuck in the language it was made in)', async () => {
+    const t = setup([skill('a1', 'one')], [{ name: 'one', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null }])
     t.view.show()
     await flush()
     t.card('one').click()
@@ -224,9 +296,24 @@ describe('Detail', () => {
     t.el.querySelector<HTMLButtonElement>('[data-duninstall]')!.click()
     await flush()
     await flush()
-    expect(t.host.uninstall).toHaveBeenCalledWith('one', ['Word', 'Excel'])
-    expect(t.onSkillsChanged).toHaveBeenCalledTimes(1)
-    expect(t.el.querySelector('[data-duninstall]')).toBeNull()
+    expect(t.el.querySelector('.mk-note')!.textContent).toBe('Removed from Word.')
+    t.view.setLang('he')
+    expect(t.el.querySelector('.mk-note')!.textContent).toBe('הוסר מ-Word.')
+    expect(t.el.querySelector('[data-back]')!.innerHTML).toContain('→') // and Back points right in Hebrew
+  })
+
+  it('a server that went away shows "can\'t reach" on the Detail page, with Retry', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    t.api.get.mockRejectedValueOnce(new ApiError('timeout', 'The skill server did not answer in time.'))
+    t.card('one').click()
+    await flush()
+    expect(t.el.textContent).toContain("Can't reach the skill server")
+    t.el.querySelector<HTMLElement>('[data-retrydetail]')!.click()
+    await flush()
+    expect(t.api.get).toHaveBeenCalledTimes(2)
+    expect(t.el.querySelector('.mk-d-name')!.textContent).toBe('one')
   })
 
   it('says when the skill is gone from the server', async () => {
@@ -251,13 +338,31 @@ describe('Installed', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    const lists = [...t.el.querySelectorAll('.mk-list')].map((l) => [...l.querySelectorAll('.mk-li-name')].map((n) => n.textContent))
-    expect(lists).toEqual([['from-market'], ['my-own'], ['by-it']])
-    expect(t.el.textContent).toContain('Mine, made by hand · published, id p9')
+    // One card per skill in this app, in group order, each with where it came from.
+    const cards = [...t.el.querySelectorAll<HTMLElement>('.mk-card')]
+    expect(cards.map((c) => [c.querySelector('.mk-name')!.textContent, c.querySelector('.mk-src')!.textContent])).toEqual([
+      ['from-market', 'Marketplace'], ['my-own', 'Yours'], ['by-it', 'IT'],
+    ])
+    expect(cards[1]!.textContent).toContain('Mine, made by hand')
+    expect(cards[1]!.textContent).toContain('published, id p9')
+    // A card with something on the server opens it from anywhere on the card; IT's has nothing to open.
+    expect(cards.map((c) => c.dataset.open ?? null)).toEqual(['a1', 'p9', null])
     t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!.click()
     await flush()
     expect(t.host.uninstall).toHaveBeenCalledWith('from-market', ['Word'])
+    expect(t.api.get).not.toHaveBeenCalled() // the button inside the card does not also open it
     expect(t.el.textContent).toContain('Nothing yet. Install one from Browse.')
+  })
+
+  it('clicking an installed card opens its Detail page', async () => {
+    const t = setup([skill('a1', 'from-market')], [{ name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null }])
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('.mk-card .mk-foot')!.click()
+    await flush()
+    expect(t.api.get).toHaveBeenCalledWith('a1')
+    expect(t.el.querySelector('.mk-d-name')!.textContent).toBe('from-market')
   })
 
   it('a double click on Uninstall sends one request, with the button disabled while it runs', async () => {

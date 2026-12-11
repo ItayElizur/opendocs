@@ -36,17 +36,48 @@ The host lists IT (machine) skills for the current app only, so "Installed by IT
 Detail, the other apps' checkboxes can't show it; an install there still works, and the machine skill keeps winning
 in that app (SkillCatalog loads machine skills first).
 
+How the add-in knows: a marketplace install writes `.opendocs-source.json` (the skill's server id) into the skill
+folder, and publishing your own folder writes `.opendocs-published.json`. The page only reads the host's list of those;
+nothing identifies the person.
+
+## Install and uninstall follow the ticks
+
+Detail's "Install in" checkboxes decide both buttons: Install acts on the ticked apps that don't have this skill (or
+have another of that name: Replace), Uninstall on the ticked apps that have it from the marketplace ("Uninstall from
+Word" / "from 2 apps"). Only this app is ticked when the page opens, so neither button reaches another app by
+surprise. The Installed tab's Uninstall is for this app only.
+
 ## After an install or uninstall
+
+The result line under the button ("Installed in Word…", "Removed from Word.") is stored as a string key and its apps,
+and translated when drawn, so it follows a language change. It stays until the next install or uninstall of that skill.
 
 `onSkillsChanged` calls the shell's `skillsChanged()`: the chat's "start a new chat" banner, and the next New chat
 reloads the page with the new skills (see `WebViewBridgeHost.cs.md`). The banner is hidden while the marketplace is on
 screen and appears when the user goes back to the chat.
 
-## Search
+## Search, filters and sort
+
+The screen opens on this app's skills (the app chip of the pane's app). "Clear filters" goes back to exactly that,
+and a tag click searches the tag within it; choosing "All apps" or another app is the user's own step. So "filtered"
+means anything different from that start view. Sort is three joined pills (Popular, New, A–Z), not a drop-down.
 
 Typing waits 250 ms after the last key. `#word` searches by tag. Each list request has a number; an answer that
 arrives after a newer request started is dropped, so a slow first search can't overwrite a later one. Paging is 20 at a
 time ("Show more").
+
+## Fresh data
+
+The list on screen is from the last request. It is asked for again on Back from a skill, each time the screen is
+opened again, and with the ↻ button (which also retries the categories and the installed list); the old list stays
+until the answer, and the ↻ spins meanwhile. A server that has gone away then shows "Can't reach the skill server".
+A skill's Detail page that can't load for that reason shows the same message, with Retry for that skill.
+
+## Installed tab
+
+One card per skill in this app, grouped as from the marketplace, your own, and IT's, each with where it came from.
+A card with something on the server (a marketplace install, or one of yours you published) opens its Detail page
+from anywhere on the card; your unpublished own skills and IT's have nothing to open.
 
 ## Not verified against live Office
 
