@@ -194,6 +194,11 @@ export function uninstallSkill(name: string, apps: OfficeApp[]): Promise<SkillRe
   return skillRequest('skill-uninstall', { name, apps })
 }
 
+/** Sends one of the user's own skill folders to the Recycle Bin; a marketplace skill is refused ("not_own"). */
+export function removeSkill(name: string, apps: OfficeApp[]): Promise<SkillReply<{ apps: OfficeApp[] }>> {
+  return skillRequest('skill-remove', { name, apps })
+}
+
 /** Every New chat: the host re-reads the skill folders and, only if they changed, rebuilds the page's startup script
  * and reloads the page, which opens on the new (empty) chat. Sent after the new-chat divider, which the host handles first. */
 export function reloadWithNewSkills(): void {
@@ -336,6 +341,12 @@ export function injectedAiDefaults(): AiDefaults | null {
 export function injectedSkillServer(): SkillServer | null {
   const s = (globalThis as { __opendocsSkillServer?: unknown }).__opendocsSkillServer as Record<string, unknown> | null | undefined
   return s && typeof s.url === 'string' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
+}
+
+// The Office app this pane runs in (ModePolicy.AppOf), injected by the host; null on an unexpected value.
+export function injectedApp(): OfficeApp | null {
+  const a = (globalThis as { __opendocsApp?: unknown }).__opendocsApp
+  return a === 'Word' || a === 'Excel' || a === 'PowerPoint' || a === 'Outlook' ? a : null
 }
 
 // This app's skills (OfficeAi.Shared/SkillCatalog.cs), injected by the host; entries of the wrong shape are dropped.

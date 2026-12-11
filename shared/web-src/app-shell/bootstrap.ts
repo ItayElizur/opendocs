@@ -1,15 +1,21 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
 import { streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
-import { defaultModeFor, mountChatUI, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
+import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
   initBridge,
+  installSkill,
+  listInstalledSkills,
   persistMessage,
   postCollapse,
   postMode,
+  injectedApp,
   injectedDisabledModes,
   injectedApprovals,
   injectedSkills,
+  injectedSkillServer,
+  uninstallSkill,
+  removeSkill,
   postNewChatDivider,
   postTlsBypass,
   reloadWithNewSkills,
@@ -763,8 +769,23 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return pref === 'default' ? lastKnownOfficeLanguage : pref
   }
 
+  // The Marketplace screen, only when policy.json names a skill server.
+  const skillServer = injectedSkillServer()
+  const app = injectedApp()
+  const marketplace = skillServer && app
+    ? (el: HTMLElement) => mountMarketplace(el, {
+        serverUrl: skillServer.url,
+        app,
+        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills },
+        renderMarkdown,
+        describe: (name) => skills.find((s) => s.name === name)?.description,
+        onSkillsChanged: () => markSkillsChanged(),
+      })
+    : undefined
+
   const root = document.getElementById('root')!
   const ui = mountChatUI(root, {
+    marketplace,
     starters: config.starters,
     tools: toolDisplayList,
     skills: skills.filter((s) => s.userInvocable).map(({ name, description, argumentHint }) => ({ name, description, argumentHint })),
@@ -1186,9 +1207,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
   requestOfficeLanguage()
   requestPromptContext()
 
-  return {
-    skillsChanged() {
-      ui.showSkillsChanged()
-    },
+  function markSkillsChanged(): void {
+    ui.showSkillsChanged()
   }
+
+  return { skillsChanged: markSkillsChanged }
 }

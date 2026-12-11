@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { caretLineMeasurement, defaultModeFor, mountChatUI, type ToolDisplayEntry } from './chat-ui'
+import { caretLineMeasurement, defaultModeFor, mountChatUI, renderMarkdown, type ToolDisplayEntry } from './chat-ui'
+
+// A skill's instructions (anyone who uploads to the skill server) go through renderMarkdown in the Marketplace.
+describe('renderMarkdown with a hostile link', () => {
+  it('a quote in a link URL cannot close href and add an event handler', () => {
+    const div = document.createElement('div')
+    div.innerHTML = renderMarkdown('[x](https://a"onmouseover="alert(1))')
+    const a = div.querySelector('a')!
+    expect(a.getAttribute('onmouseover')).toBeNull()
+    for (const at of a.attributes) expect(['href', 'target', 'rel']).toContain(at.name)
+  })
+})
 
 const TEST_TOOLS: ToolDisplayEntry[] = [
   { name: 'get_document_context', label: { en: 'Read document', he: 'קרא מסמך' }, description: { en: 'Reads a summary of the document.', he: 'קורא תקציר של המסמך.' } },
@@ -876,6 +887,43 @@ describe('mountChatUI', () => {
     expect(panel.classList.contains('settings-open')).toBe(true)
     root.querySelector<HTMLButtonElement>('#discardYes')!.click()
     expect(panel.classList.contains('settings-open')).toBe(false)
+  })
+
+  it('has no marketplace button without a marketplace', () => {
+    expect(setup().root.querySelector('[data-t-title="marketplace"]')).toBeNull()
+  })
+
+  it('the marketplace button shows the marketplace screen; the chat button goes back', () => {
+    const show = vi.fn()
+    const { root } = setup({ marketplace: () => ({ show, setLang: () => {} }) })
+    const panel = root.querySelector('.ai-panel')!
+    const market = root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')!
+    const chat = root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!
+    const plus = root.querySelector<HTMLButtonElement>('[data-t-title="newChat"]')!
+    market.click()
+    expect([panel.classList.contains('market-open'), market.getAttribute('aria-current'), chat.getAttribute('aria-current'), plus.hidden]).toEqual([true, 'page', null, true])
+    expect(show).toHaveBeenCalledTimes(1)
+    chat.click()
+    expect([panel.classList.contains('market-open'), market.getAttribute('aria-current'), plus.hidden]).toEqual([false, null, false])
+  })
+
+  it('from the settings view, the marketplace button opens the marketplace after the unsaved-changes guard', () => {
+    const { root } = setup({ marketplace: () => ({ show() {}, setLang() {} }) })
+    const panel = root.querySelector('.ai-panel')!
+    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')!.click()
+    expect(root.querySelector<HTMLElement>('#discardBar')!.hidden).toBe(false)
+    root.querySelector<HTMLButtonElement>('#discardYes')!.click()
+    expect([panel.classList.contains('settings-open'), panel.classList.contains('market-open')]).toEqual([false, true])
+    // Keep editing, then Back, goes to the chat, not to a marketplace asked for earlier.
+    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-theme-choice="light"]')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')!.click()
+    root.querySelector<HTMLButtonElement>('#discardKeep')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewBack')!.click()
+    root.querySelector<HTMLButtonElement>('#discardYes')!.click()
+    expect([panel.classList.contains('settings-open'), panel.classList.contains('market-open')]).toEqual([false, false])
   })
 
   it('keeps an unsent message across a page reload, and forgets it once sent', () => {

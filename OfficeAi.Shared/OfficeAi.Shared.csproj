@@ -25,6 +25,7 @@
     <Reference Include="Microsoft.CSharp" /> <!-- SmartArtText.cs: dynamic COM -->
     <Reference Include="System.Drawing" />
     <Reference Include="System.IO.Compression" /> <!-- SkillPackage.cs: marketplace skill zips -->
+    <Reference Include="Microsoft.VisualBasic" /> <!-- SkillPackage.cs: Remove sends an own skill to the Recycle Bin -->
     <Reference Include="System.DirectoryServices.AccountManagement" />
     <Reference Include="System.Security" />
     <Reference Include="System.Windows.Forms" />
