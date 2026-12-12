@@ -19,6 +19,7 @@ import {
   injectedSkills,
   injectedSkillServer,
   uninstallSkill,
+  removeSkill,
   postNewChatDivider,
   postTlsBypass,
   reloadWithNewSkills,
@@ -779,7 +780,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     ? (el: HTMLElement) => mountMarketplace(el, {
         serverUrl: skillServer.url,
         app,
-        host: { install: installSkill, uninstall: uninstallSkill, listInstalled: listInstalledSkills },
+        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills },
         upload: skillServer.allowUpload
           ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished }
           : undefined,

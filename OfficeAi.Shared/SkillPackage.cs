@@ -221,6 +221,18 @@ namespace OfficeAi.Shared
             foreach (string root in roots) SafeDelete(Path.Combine(root, name));
         }
 
+        /// <summary>Removes one of the user's own skill folders (no marketplace marker) by moving it to the Recycle Bin, so a
+        /// mistaken Remove can be undone there. A marketplace skill is refused: Uninstall removes those.</summary>
+        public static void RemoveOwn(string root, string name, Action<string> recycle = null)
+        {
+            if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
+            var target = new DirectoryInfo(Path.Combine(root, name));
+            // The installed list never shows a linked folder, so there is nothing of the user's here to remove.
+            if (!target.Exists || SkillCatalog.IsReparsePoint(target)) throw Bad("not_installed", name + " is not installed in " + Path.GetFileName(Path.GetDirectoryName(root)) + ".");
+            if (ReadMarker(target.FullName, SourceMarker) != null) throw Bad("not_own", name + " came from the marketplace; uninstall it instead.");
+            (recycle ?? (dir => Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)))(target.FullName);
+        }
+
         // Deletes a folder tree without ever following a link: a junction or symlink inside is removed as a link, so its
         // target (anything else on the disk) is untouched.
         private static void SafeDelete(string dir)
@@ -275,6 +287,8 @@ namespace OfficeAi.Shared
             if (!info.Exists) throw Bad("not_found", "The folder " + dir + " doesn't exist.");
             if (SkillCatalog.IsReparsePoint(info)) throw Bad("symlink", "The folder is a link; pick the real skill folder.");
             if (ReadMarker(dir, SourceMarker) != null) throw Bad("from_marketplace", "This skill came from the marketplace. Only skills you made can be published.");
+            // Before reading anything: a wrong folder (Documents) should say so, not "larger than 10 MB".
+            if (!File.Exists(Path.Combine(dir, "SKILL.md"))) throw NoSkillMd();
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             long total = 0;
             Collect(info, "", files, ref total);
@@ -282,6 +296,9 @@ namespace OfficeAi.Shared
             packed.PublishedId = ReadMarker(dir, PublishedMarker)?[0];
             return packed;
         }
+
+        private static SkillPackageException NoSkillMd() =>
+            Bad("no_skill_md", "There is no SKILL.md here, so it is not a skill. Pick the folder that holds SKILL.md.");
 
         private static void Collect(DirectoryInfo dir, string prefix, Dictionary<string, byte[]> files, ref long total)
         {
@@ -318,7 +335,7 @@ namespace OfficeAi.Shared
         private static PackedSkill Pack(Dictionary<string, byte[]> files)
         {
             byte[] md;
-            if (!files.TryGetValue("SKILL.md", out md)) throw Bad("no_skill_md", "There is no SKILL.md here, so it is not a skill. Pick the folder that holds SKILL.md.");
+            if (!files.TryGetValue("SKILL.md", out md)) throw NoSkillMd();
             string error;
             Skill skill = SkillCatalog.Parse(Encoding.UTF8.GetString(md), "", null, "user", out error);
             if (skill == null) throw Bad("bad_skill_md", error.StartsWith("the name ''", StringComparison.Ordinal) ? "SKILL.md needs a name: line." : "SKILL.md: " + error + ".");
