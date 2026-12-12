@@ -507,6 +507,24 @@ describe('Upload: dropped folder and your name', () => {
     expect(up.packDropped).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses a .zip too large to be a skill without reading it', async () => {
+    const up = uploadHost()
+    const t = setup([], [], up)
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    const read = vi.fn()
+    const big = Object.assign(new File([], 'backup.zip'), { arrayBuffer: read })
+    Object.defineProperty(big, 'size', { value: 1024 * 1024 * 1024 })
+    const ev = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'dataTransfer', { value: { files: [big] } })
+    t.el.querySelector('#mkDrop')!.dispatchEvent(ev)
+    await flush()
+    expect(read).not.toHaveBeenCalled()
+    expect(up.checkZip).not.toHaveBeenCalled()
+    expect(t.el.querySelector('.mk-prev .mk-err')!.textContent).toBe('This .zip is too large: a skill can hold at most 10 MB.')
+  })
+
   it("fills in Your name from the directory, but never over what the user typed", async () => {
     const up = { ...uploadHost(), whoami: vi.fn<NonNullable<UploadHost['whoami']>>(async () => ({ ok: true, data: { name: 'Dana Levi' } })) }
     const t = setup([], [], up)

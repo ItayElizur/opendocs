@@ -123,6 +123,7 @@ export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
   checking: { en: 'Checking…', he: 'בודק…' },
   change: { en: 'Change', he: 'שינוי' },
   nameFree: { en: 'Name and description come from SKILL.md. The name is free on the server.', he: 'השם והתיאור נלקחים מ-SKILL.md. השם פנוי בשרת.' },
+  zipTooLarge: { en: 'This .zip is too large: a skill can hold at most 10 MB.', he: 'קובץ ה-‎.zip גדול מדי: כישור יכול להכיל עד 10MB.' },
   notZip: { en: 'That is not a .zip file.', he: 'זה לא קובץ ‎.zip.' },
   alreadyPublished: { en: "You already published this skill (id {0}). A published skill can't be changed.", he: 'כבר פרסמת את הכישור הזה (מזהה {0}). אי אפשר לשנות כישור שפורסם.' },
   nameTaken: { en: 'A skill called {0} is already on the server ({1}). Names are unique: change name: in its SKILL.md to publish this one.', he: 'כבר יש בשרת כישור בשם {0} ({1}). שמות הם ייחודיים: שנו את name: ב-SKILL.md כדי לפרסם את זה.' },

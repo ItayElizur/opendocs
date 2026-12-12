@@ -77,6 +77,8 @@ const SEARCH_DEBOUNCE_MS = 250
 // The server's rule: letters of any script (Hebrew too), digits and hyphens.
 const TAG = /^[\p{Ll}\p{Lo}\p{N}-]{2,32}$/u
 const MAX_TAGS = 8
+// A skill holds at most 10 MB of files (SkillPackage.MaxTotalBytes); the extra MB is room for the zip's own headers.
+const MAX_ZIP_BYTES = 11 * 1024 * 1024
 
 type Tab = 'browse' | 'installed' | 'upload'
 
@@ -331,6 +333,12 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   async function takeZip(file: File): Promise<void> {
     if (!/\.zip$/i.test(file.name)) {
       st.up.src = { fromFolder: false, label: file.name, error: () => t('notZip') }
+      render()
+      return
+    }
+    // Checked before reading: a big archive dropped by mistake would fill the pane's memory and crash it.
+    if (file.size > MAX_ZIP_BYTES) {
+      st.up.src = { fromFolder: false, label: file.name, error: () => t('zipTooLarge') }
       render()
       return
     }
