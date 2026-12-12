@@ -197,6 +197,18 @@ namespace OfficeAi.Shared
             foreach (string root in roots) SafeDelete(Path.Combine(root, name));
         }
 
+        /// <summary>Removes one of the user's own skill folders (no marketplace marker) by moving it to the Recycle Bin, so a
+        /// mistaken Remove can be undone there. A marketplace skill is refused: Uninstall removes those.</summary>
+        public static void RemoveOwn(string root, string name, Action<string> recycle = null)
+        {
+            if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
+            var target = new DirectoryInfo(Path.Combine(root, name));
+            // The installed list never shows a linked folder, so there is nothing of the user's here to remove.
+            if (!target.Exists || SkillCatalog.IsReparsePoint(target)) throw Bad("not_installed", name + " is not installed in " + Path.GetFileName(Path.GetDirectoryName(root)) + ".");
+            if (ReadMarker(target.FullName, SourceMarker) != null) throw Bad("not_own", name + " came from the marketplace; uninstall it instead.");
+            (recycle ?? (dir => Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)))(target.FullName);
+        }
+
         // Deletes a folder tree without ever following a link: a junction or symlink inside is removed as a link, so its
         // target (anything else on the disk) is untouched.
         private static void SafeDelete(string dir)
