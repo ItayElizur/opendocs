@@ -2,6 +2,7 @@ import { startAddIn, SHARED_TOOLS, SHARED_TOOL_DISPLAY } from '@officeai/app-she
 import { ALL_TOOLS, READ_ONLY_TOOL_NAMES } from './tools'
 import { EXCEL_TOOL_DISPLAY, STARTERS } from './display'
 import { SYSTEM_PROMPT } from './prompt'
+import { EXCEL_CONFIRM_ACTIONS } from './confirm'
 
 // Excel add-in entry point: wires this app's tools (tools.ts), UI text (display.ts) and system prompt
 // (prompt.ts) into the shared app shell (@officeai/app-shell), which holds everything else - the WebView2 bridge,
@@ -21,6 +22,7 @@ startAddIn({
   // context (as an A1 address, not values - see ExcelAiAddIn/TaskPaneHost.cs's
   // OnSelectionChanged) and the scope-hint pill reads "Whole sheet" rather
   // than Word's "Whole document" when nothing is selected.
+  confirmActions: EXCEL_CONFIRM_ACTIONS,
   useSelectionContext: true,
   scopeUnit: 'sheet',
   // Excel has no tracked changes, so the trackChanges slot is "Edits with approval": every tool, asking before each
