@@ -148,6 +148,10 @@ public class ModePolicyTests
 
     [Theory]
     [InlineData("null")]
+    [InlineData("\"\"")]
+    [InlineData("{ \"url\": null }")]
+    [InlineData("{ \"url\": \"\" }")]
+    [InlineData("{ \"url\": \"   \" }")]
     [InlineData("\"https://s.local\"")]
     [InlineData("{ }")]
     [InlineData("{ \"url\": 5 }")]
