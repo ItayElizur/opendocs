@@ -75,6 +75,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     installedError: '',
     installedLoading: false,
     filtersOpen: false,
+    /** When ↻ was last clicked: it turns once from then, across re-renders. */
+    spunAt: 0,
     /** The own skill whose Remove was clicked once: its button now asks to confirm. */
     confirmRemove: null as string | null,
     detailId: null as string | null,
@@ -257,8 +259,14 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     if (days < 365) return t('monthsAgo', Math.max(1, Math.round(days / 30)))
     return t('yearsAgo', Math.floor(days / 365))
   }
-  const refreshBtn = (spinning: boolean) =>
-    `<button type="button" class="mk-refresh${spinning ? ' mk-spinning' : ''}" data-refresh title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">&#8635;</button>`
+  const SPIN_MS = 600
+  // Loading spins until the answer; otherwise a click turns it once. The negative delay keeps that turn going smoothly
+  // when a re-render replaces the button halfway through.
+  const refreshBtn = (spinning: boolean) => {
+    const since = Date.now() - st.spunAt
+    const once = !spinning && since < SPIN_MS
+    return `<button type="button" class="mk-refresh${spinning ? ' mk-spinning' : once ? ' mk-spin-once' : ''}"${once ? ` style="animation-delay:-${since}ms"` : ''} data-refresh title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">&#8635;</button>`
+  }
   const spinner = (label: string) => `<button class="mk-act" disabled><span class="mk-spin"></span>${esc(label)}</button>`
 
   function cardButton(s: SkillSummary): string {
@@ -492,6 +500,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     } else if (d.more !== undefined) {
       void loadList(true)
     } else if (d.retry !== undefined || d.refresh !== undefined) {
+      if (d.refresh !== undefined) st.spunAt = Date.now()
       if (st.tab === 'installed') {
         void refreshInstalled()
         render()

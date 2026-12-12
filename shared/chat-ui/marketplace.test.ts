@@ -425,6 +425,7 @@ describe('Installed: your own skills', () => {
     t.el.querySelector<HTMLElement>('[data-refresh]')!.click()
     await flush()
     expect(t.host.listInstalled).toHaveBeenCalledTimes(before + 1)
+    expect(t.el.querySelector('[data-refresh]')!.classList.contains('mk-spin-once')).toBe(true) // one full turn per click
   })
 })
 

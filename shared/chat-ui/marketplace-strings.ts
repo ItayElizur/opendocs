@@ -6,7 +6,7 @@ export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
   marketplace: { en: 'Skill marketplace', he: 'חנות הכישורים' },
   tabBrowse: { en: 'Browse', he: 'עיון' },
   tabInstalled: { en: 'Installed', he: 'מותקנים' },
-  searchPlaceholder: { en: 'Search skills or #tags, comma between', he: 'חיפוש כישורים או #תגיות, פסיק ביניהם' },
+  searchPlaceholder: { en: 'Search skills or #tags, comma separated', he: 'חיפוש כישורים או #תגיות, מופרדים בפסיק' },
   moreFilters: { en: 'More filters', he: 'מסננים נוספים' },
   allApps: { en: 'All apps', he: 'כל היישומים' },
   sortDownloads: { en: 'Popular', he: 'פופולרי' },

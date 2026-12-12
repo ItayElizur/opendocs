@@ -279,7 +279,8 @@
   .mk-refresh { flex-shrink: 0; border: 0; background: none; color: var(--color-text-tertiary); font-size: 17px; line-height: 1; padding: 3px 4px; border-radius: var(--radius-6); cursor: pointer; }
   .mk-refresh:hover { color: var(--color-text-primary); background: var(--color-bg-subtle); }
   .mk-refresh.mk-spinning { animation: mk-spin 0.9s linear infinite; }
-  @media (prefers-reduced-motion: reduce) { .mk-refresh.mk-spinning { animation: none; } }
+  .mk-refresh.mk-spin-once { animation: mk-spin 0.6s ease-out 1; }
+  @media (prefers-reduced-motion: reduce) { .mk-refresh.mk-spinning, .mk-refresh.mk-spin-once { animation: none; } }
   .mk-card { border: 1px solid var(--color-border-default); border-radius: var(--radius-12); padding: 12px; margin-bottom: 8px; cursor: pointer; }
   .mk-card:hover { border-color: var(--color-border-strong); background: var(--color-bg-subtle); }
   .mk-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
