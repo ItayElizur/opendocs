@@ -382,6 +382,23 @@ namespace OfficeAi.Shared
                         return PackedReply(System.IO.Path.Combine(SkillCatalog.UserRoot(_appDataFolderName), name));
                     });
                     break;
+                case "skill-pack-dropped":
+                    ReplySkill(root, () =>
+                    {
+                        string path = root.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                        if (path == null) throw new SkillPackageException("not_folder", "Drop the skill folder itself, or a .zip.");
+                        return PackedReply(path);
+                    });
+                    break;
+                // The directory lookup can take seconds (or time out) off the domain network, so it runs off the UI thread.
+                case "skill-whoami":
+                    JsonElement whoRequest = root.Clone();
+                    System.Threading.Tasks.Task.Run(() => CurrentUserDisplayName()).ContinueWith(t =>
+                    {
+                        try { BeginInvoke((Action)(() => ReplySkill(whoRequest, () => new { name = t.Result }))); }
+                        catch (Exception ex) { DebugLog.WriteException("skill-whoami", ex); } // the pane closed meanwhile
+                    });
+                    break;
                 case "skill-check-zip":
                     ReplySkill(root, () => PackedData(SkillPackage.CheckUploadZip(Convert.FromBase64String(root.GetProperty("zipBase64").GetString()))));
                     break;
@@ -436,6 +453,21 @@ namespace OfficeAi.Shared
                 if (System.IO.Directory.Exists(start)) dialog.SelectedPath = start;
                 if (dialog.ShowDialog(new OwnerWindow(GetAncestor(Handle, GA_ROOT))) != DialogResult.OK) return null;
                 return PackedReply(dialog.SelectedPath);
+            }
+        }
+
+        // The signed-in user's display name from Active Directory, or null (not on a domain, or no answer).
+        private static string CurrentUserDisplayName()
+        {
+            try
+            {
+                using (var me = System.DirectoryServices.AccountManagement.UserPrincipal.Current)
+                    return string.IsNullOrWhiteSpace(me?.DisplayName) ? null : me.DisplayName.Trim();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("whoami: " + ex.Message);
+                return null;
             }
         }
 

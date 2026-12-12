@@ -284,7 +284,13 @@
   .mk-card { border: 1px solid var(--color-border-default); border-radius: var(--radius-12); padding: 12px; margin-bottom: 8px; cursor: pointer; }
   .mk-card:hover { border-color: var(--color-border-strong); background: var(--color-bg-subtle); }
   .mk-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .mk-card-top .mk-name { flex: 1; min-width: 0; }
   .mk-card-end { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .mk-confirm {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 10px;
+    border-radius: var(--radius-8); background: var(--docs-warn-bg); color: var(--docs-warn-ink); font-size: 12.5px; cursor: default;
+  }
+  .mk-confirm-btns { display: inline-flex; gap: 6px; }
   /* Installed: a skill with nothing on the server to open (your own unpublished one, IT's). */
   .mk-card.mk-static { cursor: default; }
   .mk-card.mk-static:hover { border-color: var(--color-border-default); background: none; }
@@ -367,8 +373,7 @@
   .mk-prev-src { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--color-text-tertiary); margin-bottom: 6px; }
   .mk-prev-src span { font-family: Consolas, monospace; overflow-wrap: anywhere; }
   .mk-files { margin: 6px 0; padding-inline-start: 18px; font-family: Consolas, monospace; font-size: 12px; color: var(--color-text-secondary); }
-  .mk-tagbox { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; border: 1px solid var(--color-border-strong); border-radius: var(--radius-8); padding: 5px 6px; background: var(--color-bg-page); }
-  .mk-tagbox input { border: 0; outline: none; flex: 1; min-width: 90px; padding: 3px 4px; font: inherit; font-size: 13.5px; background: none; color: var(--color-text-primary); }
+  .mk-tchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
   .mk-tchip { display: inline-flex; align-items: center; gap: 4px; background: var(--skill-ghost); color: var(--skill); border-radius: 999px; padding: 2px 4px 2px 9px; font-size: 12.5px; }
   .mk-tchip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 13px; line-height: 1; padding: 2px 4px; }
   .mk-success { border: 1px solid var(--docs-ok-ink); background: var(--docs-ok-bg); color: var(--docs-ok-ink); border-radius: var(--radius-12); padding: 14px; font-size: 13.5px; }

@@ -86,7 +86,8 @@ A card with something on the server (a marketplace install, or one of yours you 
 from anywhere on the card; your unpublished own skills and IT's have nothing to open. The tab has its own ↻, which
 reads the installed list again.
 
-Your own skills have Remove instead of Uninstall. It asks once more ("Move to Recycle Bin") and the host
+Uninstall and Remove ask once more, in a strip under the card (or under the Detail box), never beside the buttons,
+which would squeeze the skill's name. Your own skills have Remove instead of Uninstall. It asks ("Move to Recycle Bin") and the host
 (`skill-remove`, `SkillPackage.RemoveOwn`) moves the folder to the Recycle Bin rather than deleting it, because a
 hand-made skill may exist nowhere else.
 
@@ -98,9 +99,22 @@ WebView2's CORS/mixed-content handling of the server, and large (MB-size) downlo
 
 ## Upload (only with `allowUpload`)
 
-One form with every field visible: the skill (a folder through the Windows dialog, a dropped or chosen .zip, or the
-Installed tab's Upload on one of your own skills), Works in, Categories (at least one), Tags (the server's rule,
-`[a-z0-9-]{2,32}`, at most 8; text still in the box when you press Publish counts), and your name.
+One form with every field visible: the skill (a folder through the Windows dialog, a dropped folder or .zip, a
+chosen .zip, or the Installed tab's Upload on one of your own skills), Works in, Categories (at least one), Tags (the
+server's rule: 2 to 32 letters of any script, digits or hyphens, at most 8; text still in the box when you press
+Publish counts; added tags show below the box), and your name. The tag and name boxes are `dir="auto"`, so they turn
+right to left as soon as they hold Hebrew.
+
+"Your name" starts as the user's Active Directory display name (`skill-whoami`, `UserPrincipal.Current`, looked up
+off the UI thread), unless the user typed one first. It is still only a label: the server has no sign-in, so it can't
+check the name.
+
+A dropped folder can't be read by the page. The page sends its `FileSystemHandle` with
+`postMessageWithAdditionalObjects`; `WebViewBridgeHost` takes the path from WebView2's `CoreWebView2FileSystemHandle`
+(never from the page's JSON) and the host packs it like a picked folder.
+
+The host's refusals (no SKILL.md, from the marketplace, too large...) arrive as a code and an English message. English
+shows the message; Hebrew has its own text per code (`host_<code>` in `marketplace-strings.ts`).
 
 The host packs and checks the skill (`SkillPackage.PackFolder` / `CheckUploadZip`). The page then asks the server
 `GET /skills?name=` and refuses a taken name on the preview card, before the user fills anything else in. If that

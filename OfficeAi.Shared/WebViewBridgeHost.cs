@@ -234,6 +234,16 @@ namespace OfficeAi.Shared
                         {
                             _skipTlsVerify = doc.RootElement.TryGetProperty("enabled", out var enabled) && enabled.GetBoolean();
                         }
+                        else if (kind == "skill-pack-dropped")
+                        {
+                            // The folder's path comes only from the handle WebView2 hands over with a real drop, never from
+                            // the page's JSON, so a script in the page can't name a folder to pack.
+                            var handle = e.AdditionalObjects != null && e.AdditionalObjects.Count > 0 ? e.AdditionalObjects[0] as CoreWebView2FileSystemHandle : null;
+                            string path = handle != null && handle.Kind == CoreWebView2FileSystemHandleKind.Directory ? handle.Path : null;
+                            string dropRequestId = doc.RootElement.TryGetProperty("requestId", out var rq) && rq.ValueKind == JsonValueKind.String ? rq.GetString() : "";
+                            using (JsonDocument dropped = JsonDocument.Parse(JsonSerializer.Serialize(new { kind, requestId = dropRequestId, path })))
+                                _onOtherMessage?.Invoke(kind, dropped.RootElement.Clone());
+                        }
                         else
                         {
                             _onOtherMessage?.Invoke(kind, doc.RootElement.Clone());

@@ -2,7 +2,7 @@
 // server through marketplace-api.ts and to the add-in host (installs, uninstalls, the installed list) through `host`,
 // so it knows nothing about WebView2. See marketplace.ts.md.
 import { ApiError, fromBase64, makeApi, OFFICE_APPS, toBase64, type Category, type MarketplaceApi, type OfficeApp, type SkillDetail, type SkillSummary, type Sort } from './marketplace-api'
-import { mt, type MarketLang } from './marketplace-strings'
+import { MARKET_STRINGS, mt, type MarketLang } from './marketplace-strings'
 
 export type { OfficeApp } from './marketplace-api'
 
@@ -41,6 +41,10 @@ export interface UploadHost {
   pack(name: string): Promise<HostReply<PackedSkillInfo>>
   checkZip(zipBase64: string): Promise<HostReply<PackedSkillInfo>>
   markPublished(name: string, id: string, server: string): Promise<HostReply<{ name: string }>>
+  /** A folder dropped on the pick area (its FileSystemHandle); the host packs it from its real path. */
+  packDropped?(handle: unknown): Promise<HostReply<PackedSkillInfo>>
+  /** The signed-in user's directory name, to fill in "Your name"; null when there is none. */
+  whoami?(): Promise<HostReply<{ name: string | null }>>
 }
 
 export interface MarketplaceOptions {
@@ -70,7 +74,8 @@ type Status = 'it' | 'na' | 'install' | 'installed' | 'yours' | 'replace'
 const LETTER: Record<OfficeApp, string> = { Word: 'W', Excel: 'X', PowerPoint: 'P', Outlook: 'O' }
 const SEARCH_DEBOUNCE_MS = 250
 // The skill server's own rules (validate.ts there), checked here first so the form can say what is wrong.
-const TAG = /^[a-z0-9-]{2,32}$/
+// The server's rule: letters of any script (Hebrew too), digits and hyphens.
+const TAG = /^[\p{Ll}\p{Lo}\p{N}-]{2,32}$/u
 const MAX_TAGS = 8
 
 type Tab = 'browse' | 'installed' | 'upload'
@@ -79,7 +84,8 @@ interface UploadSource {
   fromFolder: boolean
   label: string
   skill?: PackedSkillInfo
-  error?: string
+  /** Drawn at render time, so a language change translates it. */
+  error?: () => string
 }
 
 function freshUpload(app: OfficeApp, by = '') {
@@ -125,8 +131,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     filtersOpen: false,
     /** When ↻ was last clicked: it turns once from then, across re-renders. */
     spunAt: 0,
-    /** The own skill whose Remove was clicked once: its button now asks to confirm. */
-    confirmRemove: null as string | null,
+    /** The Remove or Uninstall that was clicked once and now asks "are you sure" (Installed cards, or Detail). */
+    confirm: null as { kind: 'remove' | 'uninstall' | 'detail'; name: string } | null,
     detailId: null as string | null,
     detail: null as SkillDetail | null,
     /** Why the Detail page could not load: the server is unreachable (shows Retry), the skill is gone, or a message. */
@@ -136,7 +142,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     busy: new Set<string>(),
     /** per skill id: the line under its install button after the last install/uninstall. A string key with its apps,
      * translated when drawn (so a language change updates it), or the host's own error text. */
-    note: new Map<string, { ok: true; key: string; apps: OfficeApp[] } | { ok: false; text: string }>(),
+    note: new Map<string, { ok: true; key: string; apps: OfficeApp[] } | { ok: false; text: () => string }>(),
   }
   let started = false
   let listSeq = 0
@@ -193,7 +199,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       st.installed = reply.data.items
       st.installedError = ''
     } else {
-      st.installedError = reply.error
+      st.installedError = hostText(reply)
     }
     render()
   }
@@ -257,10 +263,11 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         opts.onSkillsChanged()
         await refreshInstalled()
       } else {
-        st.note.set(s.id, { ok: false, text: reply.error })
+        st.note.set(s.id, { ok: false, text: () => hostText(reply) })
       }
     } catch (e) {
-      st.note.set(s.id, { ok: false, text: e instanceof Error ? e.message : String(e) })
+      const text = e instanceof Error ? e.message : String(e)
+      st.note.set(s.id, { ok: false, text: () => text })
     }
     st.busy.delete(s.id)
     render()
@@ -272,7 +279,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     const key = 'uninstall:' + name
     if (st.busy.has(key)) return
     st.busy.add(key)
-    st.confirmRemove = null
+    st.confirm = null
     render()
     try {
       const reply = await (own ? opts.host.remove(name, apps) : opts.host.uninstall(name, apps))
@@ -281,8 +288,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         opts.onSkillsChanged()
         await refreshInstalled()
       } else {
-        if (noteId) st.note.set(noteId, { ok: false, text: reply.error })
-        else st.installedError = reply.error
+        if (noteId) st.note.set(noteId, { ok: false, text: () => hostText(reply) })
+        else st.installedError = hostText(reply)
       }
     } finally {
       st.busy.delete(key)
@@ -299,16 +306,18 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     render()
     const reply = await get()
     if (!reply.ok) {
-      up.src = { fromFolder, label, error: reply.error }
+      up.src = { fromFolder, label, error: () => hostText(reply) }
     } else if (reply.data) {
       const s = reply.data
-      let error: string | undefined
+      let error: (() => string) | undefined
       if (s.publishedId) {
-        error = t('alreadyPublished', s.publishedId)
+        const id = s.publishedId
+        error = () => t('alreadyPublished', id)
       } else {
         try {
           const taken = await api.list({ name: s.name, limit: 1 })
-          if (taken.total > 0) error = t('nameTaken', s.name, t('by', taken.items[0]?.uploader ?? t('anonymous')))
+          const uploader = taken.items[0]?.uploader
+          if (taken.total > 0) error = () => t('nameTaken', s.name, t('by', uploader ?? t('anonymous')))
         } catch {
           // Can't ask now: Publish still gets the server's own "name taken" answer.
         }
@@ -321,7 +330,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   async function takeZip(file: File): Promise<void> {
     if (!/\.zip$/i.test(file.name)) {
-      st.up.src = { fromFolder: false, label: file.name, error: t('notZip') }
+      st.up.src = { fromFolder: false, label: file.name, error: () => t('notZip') }
       render()
       return
     }
@@ -422,8 +431,16 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   const noteHtml = (id: string) => {
     const n = st.note.get(id)
     if (!n) return ''
-    return `<div class="mk-note${n.ok ? ' mk-ok' : ' mk-err'}" role="status">${esc(n.ok ? t(n.key, appList(n.apps)) : n.text)}</div>`
+    return `<div class="mk-note${n.ok ? ' mk-ok' : ' mk-err'}" role="status">${esc(n.ok ? t(n.key, appList(n.apps)) : n.text())}</div>`
   }
+  // A host refusal in the user's language: Hebrew has its own text per code; English keeps the host's message, which
+  // names the skill and the limit.
+  const hostText = (r: { code: string; error: string }) => (st.lang === 'he' && 'host_' + r.code in MARKET_STRINGS ? t('host_' + r.code) : r.error)
+  // "Are you sure" under the card or the Detail box, so the buttons never squeeze the skill's name.
+  const confirmHtml = (text: string, yesAttr: string, yesLabel: string) =>
+    `<div class="mk-confirm" role="alert"><span>${esc(text)}</span><span class="mk-confirm-btns">` +
+    `<button class="mk-act mk-danger" ${yesAttr}>${esc(yesLabel)}</button>` +
+    `<button class="mk-act mk-ghost" data-cancelconfirm>${esc(t('cancel'))}</button></span></div>`
   // "Back" points the way the page reads: left in English, right in Hebrew.
   const backArrow = () => (st.lang === 'he' ? '&rarr;' : '&larr;')
 
@@ -530,6 +547,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       `<div class="mk-meta mk-d-meta"><span class="mk-cat">${esc(s.categories.map(catLabel).join(', '))}</span>${tagsHtml(s.tags)}</div>` +
       `<div class="mk-box"><div class="mk-box-label">${esc(t('installIn'))}</div><div class="mk-checks">${rows}</div>${clash}` +
       `<div class="mk-box-actions">${installBtn}${removable.length && !st.busy.has(s.id) ? `<button class="mk-act mk-danger" data-duninstall>${esc(uninstallLabel)}</button>` : ''}</div>` +
+      (st.confirm?.kind === 'detail' && st.confirm.name === s.name && removable.length
+        ? confirmHtml(t('confirmUninstall', s.name, appList(removable)), 'data-dconfirm', uninstallLabel)
+        : '') +
       `<div class="mk-hint mk-start">${esc(t('startWith'))} <code dir="ltr">/${esc(s.name)}${s.argumentHint ? ' ' + esc(s.argumentHint) : ''}</code></div>` +
       noteHtml(s.id) +
       `</div>` +
@@ -545,6 +565,14 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   function installedHtml(): string {
     const mine = st.installed.filter((i) => i.app === app)
     const card = (i: InstalledSkillInfo, openId: string | null, foot: string, button: string) => {
+      const c = st.confirm
+      const ask = c && c.name === i.name && i.source !== 'it'
+        ? c.kind === 'remove' && i.source === 'own'
+          ? confirmHtml(t('confirmRemove', i.name), `data-remove="${esc(i.name)}"`, t('removeConfirm'))
+          : c.kind === 'uninstall' && i.source === 'marketplace'
+            ? confirmHtml(t('confirmUninstall', i.name, app), `data-uninstall="${esc(i.name)}"`, t('uninstall'))
+            : ''
+        : ''
       const desc = opts.describe?.(i.name) ?? ''
       const src = { marketplace: 'sourceMarketplace', own: 'sourceOwn', it: 'sourceIt' }[i.source]
       return `<div class="mk-card${openId ? '' : ' mk-static'}"${openId ? ` tabindex="0" data-open="${esc(openId)}"` : ''}>` +
@@ -552,19 +580,18 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         `<span class="mk-card-end"><span class="mk-src">${esc(t(src))}</span>${button}</span></div>` +
         (desc ? `<div class="mk-desc" dir="auto">${esc(desc)}</div>` : '') +
         (foot ? `<div class="mk-foot">${foot}</div>` : '') +
+        ask +
         `</div>`
     }
     const list = (cards: string[], empty: string) => (cards.length ? cards.join('') : `<div class="mk-hint mk-empty-group">${esc(empty)}</div>`)
     const fromMarket = mine
       .filter((i) => i.source === 'marketplace')
       .map((i) => card(i, i.id, esc(t('idLabel', i.id ?? '')),
-        `<button class="mk-act mk-danger" data-uninstall="${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
+        `<button class="mk-act mk-danger" data-ask="uninstall:${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
     const removeBtns = (name: string) =>
       st.busy.has('uninstall:' + name)
         ? spinner(t('removing'))
-        : st.confirmRemove === name
-          ? `<button class="mk-act mk-danger" data-remove="${esc(name)}">${esc(t('removeConfirm'))}</button><button class="mk-act mk-ghost" data-cancelremove>${esc(t('cancel'))}</button>`
-          : `<button class="mk-act mk-danger" data-askremove="${esc(name)}">${esc(t('remove'))}</button>`
+        : `<button class="mk-act mk-danger" data-ask="remove:${esc(name)}">${esc(t('remove'))}</button>`
     const own = mine
       .filter((i) => i.source === 'own')
       .map((i) => {
@@ -600,7 +627,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         : `<div class="mk-prev${s.error ? ' mk-bad' : ''}"><div class="mk-prev-src"><span dir="ltr">${esc(s.label)}</span>${change}</div>` +
           (s.skill ? `<div class="mk-name" dir="ltr">${esc(s.skill.name)}</div><div class="mk-desc" dir="auto">${esc(s.skill.description)}</div>` +
             `<ul class="mk-files" dir="ltr"><li>SKILL.md</li>${s.skill.files.map((f) => `<li>${esc(f.path)}</li>`).join('')}</ul>` : '') +
-          (s.error ? `<div class="mk-note mk-err">${esc(s.error)}</div>` : `<div class="mk-hint">${esc(t('nameFree'))}</div>`) +
+          (s.error ? `<div class="mk-note mk-err">${esc(s.error())}</div>` : `<div class="mk-hint">${esc(t('nameFree'))}</div>`) +
           `</div>`
     const blocker = publishBlocker()
     return (
@@ -613,11 +640,13 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       st.categories.map((c) => `<button type="button" class="mk-chip" data-upcat="${esc(c.id)}" aria-pressed="${up.cats.has(c.id)}">${esc(c[st.lang])}</button>`).join('') +
       `</div></div>` +
       `<div class="mk-field"><label class="mk-lab" for="mkTag">${esc(t('fieldTags'))} <span class="mk-hint">${esc(t('tagsHint'))}</span></label>` +
-      `<div class="mk-tagbox">${up.tags.map((tg) => `<span class="mk-tchip">#${esc(tg)}<button type="button" data-untag="${esc(tg)}" aria-label="${esc(t('removeTag', tg))}">&times;</button></span>`).join('')}` +
-      `<input id="mkTag" type="text" autocomplete="off" dir="ltr"></div>` +
+      `<input id="mkTag" class="mk-input" type="text" autocomplete="off" dir="auto">` +
+      (up.tags.length
+        ? `<div class="mk-tchips">${up.tags.map((tg) => `<span class="mk-tchip"><bdi>#${esc(tg)}</bdi><button type="button" data-untag="${esc(tg)}" aria-label="${esc(t('removeTag', tg))}">&times;</button></span>`).join('')}</div>`
+        : '') +
       (up.tagErr ? `<div class="mk-note mk-err">${esc(up.tagErr)}</div>` : '') + `</div>` +
       `<div class="mk-field"><label class="mk-lab" for="mkBy">${esc(t('fieldName'))} <span class="mk-hint">${esc(t('nameHint'))}</span></label>` +
-      `<input id="mkBy" class="mk-input" type="text" maxlength="64" value="${esc(up.by)}"></div>` +
+      `<input id="mkBy" class="mk-input" type="text" maxlength="64" dir="auto" value="${esc(up.by)}"></div>` +
       (up.err ? `<div class="mk-note mk-err" role="alert">${esc(up.err)}</div>` : '') +
       (up.busy
         ? spinner(t('publishing'))
@@ -654,8 +683,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-askremove],[data-remove],[data-cancelremove],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown]')
     if (!btn || !el.contains(btn)) return
+    if (btn.dataset.open && target.closest('.mk-confirm')) return // a click on the question itself opens nothing
     const d = btn.dataset
     const up = st.up
     if (d.pickfolder !== undefined) {
@@ -717,11 +747,12 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     } else if (d.filters !== undefined) {
       st.filtersOpen = !st.filtersOpen
       render()
-    } else if (d.askremove) {
-      st.confirmRemove = d.askremove
+    } else if (d.ask) {
+      const [kind, name] = d.ask.split(':') as ['remove' | 'uninstall', string]
+      st.confirm = { kind, name }
       render()
-    } else if (d.cancelremove !== undefined) {
-      st.confirmRemove = null
+    } else if (d.cancelconfirm !== undefined) {
+      st.confirm = null
       render()
     } else if (d.remove) {
       void uninstall(d.remove, [app], null, true)
@@ -742,6 +773,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       const todo = [...st.dApps].filter((a) => ['install', 'replace'].includes(status(s, a)))
       void install(s, todo, todo.some((a) => status(s, a) === 'replace'))
     } else if (d.duninstall !== undefined && st.detail) {
+      st.confirm = { kind: 'detail', name: st.detail.name }
+      render()
+    } else if (d.dconfirm !== undefined && st.detail) {
       const s = st.detail
       void uninstall(s.name, [...st.dApps].filter((a) => status(s, a) === 'installed'), s.id)
     } else if (d.uninstall) {
@@ -805,8 +839,15 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   el.addEventListener('drop', (e) => {
     e.preventDefault()
     if (!(e.target as HTMLElement).closest('#mkDrop')) return
+    // Both must be read now: the drop's data is gone once this handler returns.
+    const item = e.dataTransfer?.items?.[0] as (DataTransferItem & { getAsFileSystemHandle?(): Promise<{ kind: string; name: string } | null> }) | undefined
     const file = e.dataTransfer?.files[0]
-    if (file) void takeZip(file)
+    // Only the handle tells a folder from a file, and only the host can read a folder (from the path WebView2 gives it).
+    const handle = opts.upload?.packDropped ? item?.getAsFileSystemHandle?.() : undefined
+    if (handle) {
+      void handle.then((h) =>
+        h?.kind === 'directory' ? takeSource(true, h.name, () => opts.upload!.packDropped!(h)) : file ? takeZip(file) : undefined)
+    } else if (file) void takeZip(file)
   })
 
   return {
@@ -814,6 +855,13 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       if (!started) {
         started = true
         render()
+        // "Your name" starts as the user's directory name, unless they have typed one meanwhile.
+        void opts.upload?.whoami?.().then((r) => {
+          if (r.ok && r.data.name && !st.up.by) {
+            st.up.by = r.data.name
+            render()
+          }
+        })
         void loadCategories()
         void loadList()
       } else {

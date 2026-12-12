@@ -8,6 +8,8 @@ import {
   installSkill,
   listInstalledSkills,
   markSkillPublished,
+  packDroppedFolder,
+  whoAmI,
   packSkill,
   pickSkillFolder,
   persistMessage,
@@ -782,7 +784,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
         app,
         host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills },
         upload: skillServer.allowUpload
-          ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished }
+          ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished, packDropped: packDroppedFolder, whoami: whoAmI }
           : undefined,
         renderMarkdown,
         describe: (name) => skills.find((s) => s.name === name)?.description,

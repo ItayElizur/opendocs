@@ -281,6 +281,9 @@ describe('Detail', () => {
     const btn = () => t.el.querySelector<HTMLButtonElement>('[data-duninstall]')
     expect(btn()!.textContent).toBe('Uninstall from Word') // only this app is ticked at first
     btn()!.click()
+    expect(t.host.uninstall).not.toHaveBeenCalled() // it asks first
+    expect(t.el.querySelector('.mk-confirm')!.textContent).toContain('Uninstall one from Word?')
+    t.el.querySelector<HTMLButtonElement>('[data-dconfirm]')!.click()
     await flush()
     await flush()
     expect(t.host.uninstall).toHaveBeenLastCalledWith('one', ['Word'])
@@ -293,6 +296,7 @@ describe('Detail', () => {
     box('Excel').dispatchEvent(new Event('change', { bubbles: true }))
     expect(btn()!.textContent).toBe('Uninstall from Excel')
     btn()!.click()
+    t.el.querySelector<HTMLButtonElement>('[data-dconfirm]')!.click()
     await flush()
     await flush()
     expect(t.host.uninstall).toHaveBeenLastCalledWith('one', ['Excel'])
@@ -307,6 +311,7 @@ describe('Detail', () => {
     t.card('one').click()
     await flush()
     t.el.querySelector<HTMLButtonElement>('[data-duninstall]')!.click()
+    t.el.querySelector<HTMLButtonElement>('[data-dconfirm]')!.click()
     await flush()
     await flush()
     expect(t.el.querySelector('.mk-note')!.textContent).toBe('Removed from Word.')
@@ -360,6 +365,10 @@ describe('Installed', () => {
     expect(cards[1]!.textContent).toContain('published, id p9')
     // A card with something on the server opens it from anywhere on the card; IT's has nothing to open.
     expect(cards.map((c) => c.dataset.open ?? null)).toEqual(['a1', 'p9', null])
+    t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
+    // Clicking the question itself opens nothing; its button uninstalls.
+    t.el.querySelector<HTMLElement>('.mk-confirm span')!.click()
+    expect(t.api.get).not.toHaveBeenCalled()
     t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!.click()
     await flush()
     expect(t.host.uninstall).toHaveBeenCalledWith('from-market', ['Word'])
@@ -385,12 +394,12 @@ describe('Installed', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    const btn = () => t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
-    btn().click()
-    expect(btn().disabled).toBe(true)
-    btn().click()
-    // A disabled button gets no click; the guard also covers a click that lands before the re-render.
-    t.el.querySelector<HTMLElement>('[data-uninstall="from-market"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
+    const yes = t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
+    yes.click()
+    expect(t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.disabled).toBe(true)
+    // The guard covers a second click that lands on the old button before the re-render.
+    yes.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     done()
     await flush()
     expect(t.host.uninstall).toHaveBeenCalledTimes(1)
@@ -404,10 +413,13 @@ describe('Installed: your own skills', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    t.el.querySelector<HTMLElement>('[data-askremove="my-own"]')!.click()
-    t.el.querySelector<HTMLElement>('[data-cancelremove]')!.click()
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-cancelconfirm]')!.click()
     expect(t.el.querySelector('[data-remove]')).toBeNull()
-    t.el.querySelector<HTMLElement>('[data-askremove="my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    // The question sits under the card, so the card's top row keeps only the name and its buttons.
+    expect(t.el.querySelector('.mk-card-top .mk-confirm')).toBeNull()
+    expect(t.el.querySelector('.mk-card > .mk-confirm')!.textContent).toContain('Move my-own to the Recycle Bin?')
     expect(t.el.querySelector('[data-remove="my-own"]')!.textContent).toBe('Move to Recycle Bin')
     expect(t.host.remove).not.toHaveBeenCalled()
     t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
@@ -469,6 +481,43 @@ function uploadHost(packed: PackedSkillInfo | null = PACKED) {
   }
 }
 
+describe('Upload: dropped folder and your name', () => {
+  it('a dropped folder goes to the host as a handle; a dropped .zip is read here', async () => {
+    const up = { ...uploadHost(), packDropped: vi.fn<NonNullable<UploadHost['packDropped']>>(async () => ({ ok: true, data: PACKED })) }
+    const t = setup([], [], up)
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    const drop = (kind: string, file?: File) => {
+      const ev = new Event('drop', { bubbles: true, cancelable: true })
+      const handle = { kind, name: 'mine' }
+      Object.defineProperty(ev, 'dataTransfer', { value: { items: [{ getAsFileSystemHandle: async () => handle }], files: file ? [file] : [] } })
+      t.el.querySelector('#mkDrop')!.dispatchEvent(ev)
+      return handle
+    }
+    const handle = drop('directory')
+    await flush()
+    await flush()
+    expect(up.packDropped).toHaveBeenCalledWith(handle)
+    expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
+    t.el.querySelector<HTMLElement>('[data-upchange]')!.click()
+    drop('file', Object.assign(new File([], 'skill.zip'), { arrayBuffer: async () => new Uint8Array([1]).buffer }))
+    await flush()
+    await flush()
+    expect(up.checkZip).toHaveBeenCalledTimes(1)
+    expect(up.packDropped).toHaveBeenCalledTimes(1)
+  })
+
+  it("fills in Your name from the directory, but never over what the user typed", async () => {
+    const up = { ...uploadHost(), whoami: vi.fn<NonNullable<UploadHost['whoami']>>(async () => ({ ok: true, data: { name: 'Dana Levi' } })) }
+    const t = setup([], [], up)
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    expect(t.el.querySelector<HTMLInputElement>('#mkBy')!.value).toBe('Dana Levi')
+  })
+})
+
 describe('Upload', () => {
   const open = async (t: ReturnType<typeof setup>) => {
     t.view.show()
@@ -505,8 +554,13 @@ describe('Upload', () => {
     t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
     typeTag(t.el, 'Weekly')
     typeTag(t.el, 'x')
-    expect(t.el.querySelector('.mk-field .mk-err')!.textContent).toBe('Tags are 2 to 32 lowercase letters, digits or hyphens.')
+    expect(t.el.querySelector('.mk-field .mk-err')!.textContent).toBe('Tags are 2 to 32 letters, digits or hyphens.')
     expect(t.el.querySelector<HTMLInputElement>('#mkTag')!.value).toBe('x')
+    typeTag(t.el, 'דוח שבועי')
+    // The added tags sit below the box, which reads right to left as soon as it holds Hebrew.
+    expect([...t.el.querySelectorAll('#mkTag + .mk-tchips .mk-tchip bdi')].map((b) => b.textContent)).toEqual(['#weekly', '#דוח-שבועי'])
+    expect(t.el.querySelector('#mkTag')!.getAttribute('dir')).toBe('auto')
+    expect(t.el.querySelector('#mkBy')!.getAttribute('dir')).toBe('auto')
     t.el.querySelector<HTMLInputElement>('#mkTag')!.value = 'okr'
     const by = t.el.querySelector<HTMLInputElement>('#mkBy')!
     by.value = 'Dana'
@@ -515,7 +569,7 @@ describe('Upload', () => {
     await flush()
     await flush()
     const form = t.api.publish.mock.calls[0]![0]
-    expect({ ...form, zip: form.zip.size }).toEqual({ zip: 3, apps: ['Word'], categories: ['reports'], tags: ['weekly', 'okr'], uploader: 'Dana' })
+    expect({ ...form, zip: form.zip.size }).toEqual({ zip: 3, apps: ['Word'], categories: ['reports'], tags: ['weekly', 'דוח-שבועי', 'okr'], uploader: 'Dana' })
     expect(up.markPublished).toHaveBeenCalledWith('mine', 'new1', 'https://skills.example')
     expect(t.el.querySelector('.mk-success')!.textContent).toContain('Published mine')
     t.el.querySelector<HTMLElement>('[data-upagain]')!.click()
@@ -550,6 +604,8 @@ describe('Upload', () => {
     t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
     await flush()
     expect(t.el.querySelector('.mk-prev.mk-bad .mk-err')!.textContent).toBe('There is no SKILL.md here.')
+    t.view.setLang('he') // the host's refusal has a Hebrew text, by its code
+    expect(t.el.querySelector('.mk-prev.mk-bad .mk-err')!.textContent).toBe('אין כאן SKILL.md, ולכן זה לא כישור. בחרו את התיקייה שמכילה את SKILL.md.')
   })
 
   it('takes a .zip, and does not mark anything after publishing it', async () => {

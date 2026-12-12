@@ -9,6 +9,7 @@ import type { Skill } from './skills'
 declare const chrome: {
   webview: {
     postMessage(message: unknown): void
+    postMessageWithAdditionalObjects(message: unknown, objects: unknown[]): void
     addEventListener(type: 'message', listener: (ev: { data: unknown }) => void): void
   }
 }
@@ -218,6 +219,20 @@ export interface PackedSkill {
 /** The Windows folder dialog, starting in this app's skills folder; data is null when the user cancels. */
 export function pickSkillFolder(): Promise<SkillReply<PackedSkill | null>> {
   return skillRequest('skill-pick-folder', {})
+}
+
+/** Packs a folder dropped on the pane. WebView2 hands the host the folder's path with the handle; the page never names it. */
+export function packDroppedFolder(handle: unknown): Promise<SkillReply<PackedSkill>> {
+  const requestId = randomId()
+  return new Promise((resolve) => {
+    pendingSkillReplies.set(requestId, resolve as (reply: SkillReply<unknown>) => void)
+    chrome.webview.postMessageWithAdditionalObjects({ kind: 'skill-pack-dropped', requestId }, [handle])
+  })
+}
+
+/** The signed-in user's display name from the directory (Active Directory), or null. */
+export function whoAmI(): Promise<SkillReply<{ name: string | null }>> {
+  return skillRequest('skill-whoami', {})
 }
 
 /** Packs the user's own skill `name` from this app's skills folder (the Installed tab's Upload). */
