@@ -173,6 +173,9 @@ namespace OfficeAi.Shared
                 };
 
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+                // A crashed page otherwise leaves no trace to debug from.
+                _webView.CoreWebView2.ProcessFailed += (s, e) =>
+                    DebugLog.Write("WebView2 process failed: " + e.ProcessFailedKind + ", reason " + e.Reason + ", exit code " + e.ExitCode + ", " + e.ProcessDescription);
                 _webView.CoreWebView2.ServerCertificateErrorDetected += OnServerCertificateErrorDetected;
 
                 // http, not https: appassets.local serves local files only, so
@@ -236,10 +239,10 @@ namespace OfficeAi.Shared
                         }
                         else if (kind == "skill-pack-dropped")
                         {
-                            // The folder's path comes only from the handle WebView2 hands over with a real drop, never from
+                            // The folder's path comes only from the File WebView2 hands over with a real drop, never from
                             // the page's JSON, so a script in the page can't name a folder to pack.
-                            var handle = e.AdditionalObjects != null && e.AdditionalObjects.Count > 0 ? e.AdditionalObjects[0] as CoreWebView2FileSystemHandle : null;
-                            string path = handle != null && handle.Kind == CoreWebView2FileSystemHandleKind.Directory ? handle.Path : null;
+                            var file = e.AdditionalObjects != null && e.AdditionalObjects.Count > 0 ? e.AdditionalObjects[0] as CoreWebView2File : null;
+                            string path = file != null && Directory.Exists(file.Path) ? file.Path : null;
                             string dropRequestId = doc.RootElement.TryGetProperty("requestId", out var rq) && rq.ValueKind == JsonValueKind.String ? rq.GetString() : "";
                             using (JsonDocument dropped = JsonDocument.Parse(JsonSerializer.Serialize(new { kind, requestId = dropRequestId, path })))
                                 _onOtherMessage?.Invoke(kind, dropped.RootElement.Clone());

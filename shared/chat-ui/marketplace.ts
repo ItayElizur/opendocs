@@ -41,8 +41,8 @@ export interface UploadHost {
   pack(name: string): Promise<HostReply<PackedSkillInfo>>
   checkZip(zipBase64: string): Promise<HostReply<PackedSkillInfo>>
   markPublished(name: string, id: string, server: string): Promise<HostReply<{ name: string }>>
-  /** A folder dropped on the pick area (its FileSystemHandle); the host packs it from its real path. */
-  packDropped?(handle: unknown): Promise<HostReply<PackedSkillInfo>>
+  /** A folder dropped on the pick area (its DOM File); the host packs it from its real path. */
+  packDropped?(file: File): Promise<HostReply<PackedSkillInfo>>
   /** The signed-in user's directory name, to fill in "Your name"; null when there is none. */
   whoami?(): Promise<HostReply<{ name: string | null }>>
 }
@@ -839,15 +839,12 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   el.addEventListener('drop', (e) => {
     e.preventDefault()
     if (!(e.target as HTMLElement).closest('#mkDrop')) return
-    // Both must be read now: the drop's data is gone once this handler returns.
-    const item = e.dataTransfer?.items?.[0] as (DataTransferItem & { getAsFileSystemHandle?(): Promise<{ kind: string; name: string } | null> }) | undefined
     const file = e.dataTransfer?.files[0]
-    // Only the handle tells a folder from a file, and only the host can read a folder (from the path WebView2 gives it).
-    const handle = opts.upload?.packDropped ? item?.getAsFileSystemHandle?.() : undefined
-    if (handle) {
-      void handle.then((h) =>
-        h?.kind === 'directory' ? takeSource(true, h.name, () => opts.upload!.packDropped!(h)) : file ? takeZip(file) : undefined)
-    } else if (file) void takeZip(file)
+    if (!file) return
+    // A .zip is read here. Anything else (a folder shows up as a File too) goes to the host, which reads it from the
+    // path WebView2 hands over with the File. Not getAsFileSystemHandle: calling it crashed the pane in Office.
+    if (/\.zip$/i.test(file.name) || !opts.upload?.packDropped) void takeZip(file)
+    else void takeSource(true, file.name, () => opts.upload!.packDropped!(file))
   })
 
   return {

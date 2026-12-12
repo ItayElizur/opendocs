@@ -221,12 +221,12 @@ export function pickSkillFolder(): Promise<SkillReply<PackedSkill | null>> {
   return skillRequest('skill-pick-folder', {})
 }
 
-/** Packs a folder dropped on the pane. WebView2 hands the host the folder's path with the handle; the page never names it. */
-export function packDroppedFolder(handle: unknown): Promise<SkillReply<PackedSkill>> {
+/** Packs a folder dropped on the pane. WebView2 hands the host the folder's path with the File; the page never names it. */
+export function packDroppedFolder(file: File): Promise<SkillReply<PackedSkill>> {
   const requestId = randomId()
   return new Promise((resolve) => {
     pendingSkillReplies.set(requestId, resolve as (reply: SkillReply<unknown>) => void)
-    chrome.webview.postMessageWithAdditionalObjects({ kind: 'skill-pack-dropped', requestId }, [handle])
+    chrome.webview.postMessageWithAdditionalObjects({ kind: 'skill-pack-dropped', requestId }, [file])
   })
 }
 

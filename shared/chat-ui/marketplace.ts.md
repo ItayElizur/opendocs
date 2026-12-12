@@ -109,9 +109,11 @@ right to left as soon as they hold Hebrew.
 off the UI thread), unless the user typed one first. It is still only a label: the server has no sign-in, so it can't
 check the name.
 
-A dropped folder can't be read by the page. The page sends its `FileSystemHandle` with
-`postMessageWithAdditionalObjects`; `WebViewBridgeHost` takes the path from WebView2's `CoreWebView2FileSystemHandle`
-(never from the page's JSON) and the host packs it like a picked folder.
+A dropped folder can't be read by the page. A dropped `.zip` is read in the page as before; anything else (a folder
+arrives as a `File` too) is sent to the host with `postMessageWithAdditionalObjects`. `WebViewBridgeHost` takes the
+path from WebView2's `CoreWebView2File` (never from the page's JSON) and, if it is a folder, the host packs it like a
+picked folder. The first try used `DataTransferItem.getAsFileSystemHandle()` to tell a folder from a file; calling it
+crashed the pane in Office (the zip drop too), so it is not used.
 
 The host's refusals (no SKILL.md, from the marketplace, too large...) arrive as a code and an English message. English
 shows the message; Hebrew has its own text per code (`host_<code>` in `marketplace-strings.ts`).

@@ -482,26 +482,25 @@ function uploadHost(packed: PackedSkillInfo | null = PACKED) {
 }
 
 describe('Upload: dropped folder and your name', () => {
-  it('a dropped folder goes to the host as a handle; a dropped .zip is read here', async () => {
+  it('a dropped folder goes to the host (as its File); a dropped .zip is read here', async () => {
     const up = { ...uploadHost(), packDropped: vi.fn<NonNullable<UploadHost['packDropped']>>(async () => ({ ok: true, data: PACKED })) }
     const t = setup([], [], up)
     t.view.show()
     await flush()
     t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
-    const drop = (kind: string, file?: File) => {
+    const drop = (file: File) => {
       const ev = new Event('drop', { bubbles: true, cancelable: true })
-      const handle = { kind, name: 'mine' }
-      Object.defineProperty(ev, 'dataTransfer', { value: { items: [{ getAsFileSystemHandle: async () => handle }], files: file ? [file] : [] } })
+      Object.defineProperty(ev, 'dataTransfer', { value: { files: [file] } })
       t.el.querySelector('#mkDrop')!.dispatchEvent(ev)
-      return handle
     }
-    const handle = drop('directory')
+    const folder = new File([], 'mine')
+    drop(folder)
     await flush()
     await flush()
-    expect(up.packDropped).toHaveBeenCalledWith(handle)
+    expect(up.packDropped).toHaveBeenCalledWith(folder)
     expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
     t.el.querySelector<HTMLElement>('[data-upchange]')!.click()
-    drop('file', Object.assign(new File([], 'skill.zip'), { arrayBuffer: async () => new Uint8Array([1]).buffer }))
+    drop(Object.assign(new File([], 'skill.zip'), { arrayBuffer: async () => new Uint8Array([1]).buffer }))
     await flush()
     await flush()
     expect(up.checkZip).toHaveBeenCalledTimes(1)
