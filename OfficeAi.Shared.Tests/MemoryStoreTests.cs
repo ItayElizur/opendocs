@@ -132,6 +132,15 @@ public class MemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void FailedSwap_LeavesNoTempFile()
+    {
+        // A folder named people.md makes the final move fail after the temp file was written.
+        Directory.CreateDirectory(Path.Combine(_root, "people.md"));
+        Assert.True(Run("save_memory", "{\"topic\":\"people\",\"fact\":\"x\"}").IsError);
+        Assert.Empty(Directory.GetFiles(_root, "*.tmp"));
+    }
+
+    [Fact]
     public void Hebrew_RoundTrips()
     {
         MemoryStore.Add(_root, "people", "דנה היא המנהלת שלי", "Word", Day);

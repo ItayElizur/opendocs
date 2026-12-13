@@ -213,9 +213,17 @@ namespace OfficeAi.Shared
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllBytes(tmp, new UTF8Encoding(false).GetBytes(text));
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else File.Move(tmp, path);
+            try
+            {
+                File.WriteAllBytes(tmp, new UTF8Encoding(false).GetBytes(text));
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
         }
 
         // Four Office processes share the folder, so each read-modify-write holds a machine-wide named mutex.
