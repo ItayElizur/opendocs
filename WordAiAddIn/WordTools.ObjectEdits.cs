@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using OfficeAi.Shared;
+using static OfficeAi.Shared.WordBody;
 using Word = Microsoft.Office.Interop.Word;
 
 namespace WordAiAddIn

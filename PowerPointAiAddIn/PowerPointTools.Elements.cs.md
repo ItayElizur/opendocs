@@ -117,4 +117,4 @@ the space between "iPhone" and "הוא" disappears (the words touch), a "(" befo
 side and the final period jumps. Setting `LanguageID` to Hebrew on those characters fixes it, as typing with a Hebrew
 keyboard does; setting the complex-script font on them did nothing. Setting it on every neutral or on the whole
 paragraph scrambles "Q3 12%", so `Bidi.RtlSpans` (unit tested; one call per stretch, the characters `Bidi.RtlRunFlags` makes right-to-left runs, the Latin group left out) picks only the characters that need it. Rendered again after the rule changed from a neutral-by-neutral one to `RtlRunFlags`: five mixed Hebrew/English lines looked the same.
-Word's equivalent is `RtlRun` (`WordTools.Direction.cs.md`).
+Word's equivalent is `RtlRun` (`OfficeAi.Shared/WordBody.cs.md`).

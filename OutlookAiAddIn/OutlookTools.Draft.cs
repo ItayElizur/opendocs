@@ -213,19 +213,70 @@ namespace OutlookAiAddIn
 
         // ---- edit_current_body ----
 
+        // html content goes in as built Word XML (the same path Word's insert_content uses, in OfficeAi.Shared.WordBody). Several
+        // edits make up one insert, so they are one undo step. NOT VERIFIED AGAINST LIVE OUTLOOK.
+        private static void InsertRich(Word.Document doc, int pos, WordXmlBuild build)
+        {
+            Word.UndoRecord undo = null;
+            try { undo = doc.Application.UndoRecord; undo.StartCustomRecord("OpenDocs"); }
+            catch (Exception ex) { DebugLog.WriteException("InsertRich undo record", ex); undo = null; }
+            try { WordBody.InsertFragment(doc, doc.Range(pos, pos), build, false); }
+            finally { if (undo != null) try { undo.EndCustomRecord(); } catch (Exception ex) { DebugLog.WriteException("InsertRich end record", ex); } }
+        }
+
+        // The format object of edit_current_body: what to change on a passage, in the types WordBody.ApplyTextStyle takes.
+        private sealed class TextStyleArgs
+        {
+            public bool? Bold, Italic, Strike;
+            public int? Underline, Color, Highlight;
+            public float? SizePoints;
+            public string Font;
+        }
+
+        private static TextStyleArgs ReadTextStyle(JsonElement f, string tool)
+        {
+            var a = new TextStyleArgs { Bold = OptBool(f, "bold"), Italic = OptBool(f, "italic"), Strike = OptBool(f, "strike") };
+            bool? underline = OptBool(f, "underline");
+            if (underline.HasValue) a.Underline = (int)(underline.Value ? Word.WdUnderline.wdUnderlineSingle : Word.WdUnderline.wdUnderlineNone);
+            JsonElement v;
+            if (f.TryGetProperty("size_pt", out v) && v.ValueKind == JsonValueKind.Number) a.SizePoints = (float)v.GetDouble();
+            string font = Str(f, "font", null);
+            if (!string.IsNullOrEmpty(font)) a.Font = font;
+            string color = Str(f, "color", null);
+            if (!string.IsNullOrEmpty(color))
+            {
+                try { a.Color = ColorUtil.HexToOle(color); }
+                catch (Exception) { throw new ArgumentException(tool + ": color must be a hex color such as #1F4E79."); }
+            }
+            string highlight = Str(f, "highlight", null);
+            if (!string.IsNullOrEmpty(highlight))
+            {
+                int idx;
+                if (!WordBody.HighlightColors.TryGetValue(highlight, out idx))
+                    throw new ArgumentException(tool + ": unknown highlight '" + highlight + "'. Valid: " + string.Join(", ", WordBody.HighlightColors.Keys) + ".");
+                a.Highlight = idx;
+            }
+            if (!a.Bold.HasValue && !a.Italic.HasValue && !a.Strike.HasValue && !a.Underline.HasValue && !a.SizePoints.HasValue && a.Font == null && !a.Color.HasValue && !a.Highlight.HasValue)
+                throw new ArgumentException(tool + ": format is empty. Pass at least one of bold, italic, underline, strike, font, size_pt, color, highlight.");
+            return a;
+        }
+
         internal static ToolResult EditCurrentBody(object item, JsonElement input)
         {
             const string tool = "edit_current_body";
             string find = Str(input, "find", null), replaceWith = Str(input, "replace_with", null);
             string insert = Str(input, "insert", null), at = Str(input, "at", null);
+            string html = Str(input, "html", null);
             if (find == "") find = null;
             if (insert == "") insert = null;
-            if ((find == null) == (insert == null))
-                return ItemErr(tool, "Pass either find with replace_with (to change a passage), or insert with at (to add text).");
-            if (find != null && replaceWith == null)
-                return ItemErr(tool, "replace_with is required with find. An empty string deletes the passage.");
-            if (insert != null && at != "start" && at != "end" && at != "cursor")
-                return ItemErr(tool, "at must be start, end or cursor.");
+            if (html == "") html = null;
+            JsonElement format;
+            bool hasFormat = input.ValueKind == JsonValueKind.Object && input.TryGetProperty("format", out format) && format.ValueKind == JsonValueKind.Object;
+            string argError = EditBodyArgs.Check(find != null, replaceWith != null, insert != null, html != null, hasFormat, at);
+            if (argError != null) return ItemErr(tool, argError);
+            // Built before anything is changed, so content that cannot be built leaves the body as it was.
+            WordXmlBuild build = html != null ? WordXml.Build(HtmlFragment.Parse(html)) : null;
+            TextStyleArgs style = hasFormat ? ReadTextStyle(input.GetProperty("format"), tool) : null;
 
             var timer = Stopwatch.StartNew();
             Word.Document doc = BodyDocument(item);
@@ -262,13 +313,19 @@ namespace OutlookAiAddIn
                 if (!string.Equals(TextAnchors.Clean(ReadRange(doc, startPos, endPos), true).Text, needle, StringComparison.OrdinalIgnoreCase))
                     return ItemErr(tool, "The passage's position in the body could not be confirmed, so it was not changed. Try a shorter passage from the top of the body, use insert with at instead, or tell the user what to change.");
                 target = doc.Range(startPos, endPos);
-                what = replaceWith.Length == 0 ? "Deleted the passage" : "Replaced the passage";
+                if (style != null)
+                {
+                    WordBody.ApplyTextStyle(target, style.Bold, style.Italic, style.Underline, style.Strike, style.SizePoints, style.Font, style.Color, null, null, style.Highlight);
+                    DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");
+                    return new ToolResult { Output = "Restyled the passage. The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
+                }
+                what = html != null ? "Replaced the passage with formatted content" : replaceWith.Length == 0 ? "Deleted the passage" : "Replaced the passage";
             }
             else
             {
                 // Text is only ever added in the user's own part: the top, the end of it (above the quoted original and a
                 // signature Outlook added), or the cursor when that is not inside the quoted original.
-                string added = ModelText(insert).Replace('\n', '\r');
+                string added = insert == null ? "" : ModelText(insert).Replace('\n', '\r');
                 int p;
                 if (at == "cursor")
                 {
@@ -283,7 +340,17 @@ namespace OutlookAiAddIn
                     int docSig = BodyInsert.SignatureStart(ReadBody(doc, out storyEnd), quote);
                     InsertPlan plan = BodyInsert.Plan(at, quote, BookmarkStart(doc, "_MailAutoSig"), docSig, doc.Content.End, (a, b) => ReadRange(doc, a, b));
                     p = plan.Position;
-                    added = plan.Prefix + added + plan.Suffix;
+                    // Rich content brings its own paragraph breaks, so only the break above it is kept.
+                    added = plan.Prefix + added + (build != null ? "" : plan.Suffix);
+                }
+                if (build != null)
+                {
+                    // After the break that ends the user's last line; the new paragraphs go in before what follows.
+                    int pos = p + (at == "cursor" ? 0 : added.Length);
+                    if (added.Length > 0) doc.Range(p, p).Text = added;
+                    InsertRich(doc, pos, build);
+                    DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");
+                    return new ToolResult { Output = "Inserted formatted content " + (at == "start" ? "at the top of the body" : at == "end" ? "at the end of the user's own text" : "at the user's cursor") + ". The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
                 }
                 target = doc.Range(p, p);
                 what = "Inserted the text " + (at == "start" ? "at the top of the body" : at == "end" ? "at the end of the user's own text (above any quoted original and signature, including the OpenDocs one)" : "at the user's cursor") + ", " + TextBefore(doc, p);
@@ -292,6 +359,14 @@ namespace OutlookAiAddIn
                 return new ToolResult { Output = what + ". The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
             }
 
+            if (build != null)
+            {
+                int start = target.Start;
+                target.Text = "";
+                InsertRich(doc, start, build);
+                DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");
+                return new ToolResult { Output = what + ". The user can undo it with Ctrl+Z in the body.", Mutated = true, Summary = tool };
+            }
             // One Range.Text write is one step on the window's own undo list, so the user's Ctrl+Z takes it back.
             target.Text = ModelText(replaceWith).Replace('\n', '\r');
             DebugLog.Write(tool + " took " + timer.ElapsedMilliseconds + " ms");

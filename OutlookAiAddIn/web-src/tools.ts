@@ -460,7 +460,7 @@ export const ITEM_WINDOW_TOOLS = [
   {
     name: 'edit_current_body',
     description:
-      "Edits the body of the item in this window in place, keeping its formatting, signature and quoted original; the user can undo each edit with Ctrl+Z. Either replace a passage: find (copied exactly from get_current_item's body, line breaks as newlines) and replace_with (an empty string deletes it). Or add text: insert and at. WHERE TEXT CAN GO: at start is the very top of the body; at end is the end of the user's OWN text, just above the quoted original (the earlier email a reply answers or a forward carries) and above any signature Outlook added; at cursor is where the user's cursor is. A new sign-off or signature goes at end. Text is never added below the quoted original, and the quoted original (marked in get_current_item) belongs to someone else: a find that matches only text in it, or a cursor inside it, is refused. Rewrite in several smaller edits rather than one huge one. Nothing is sent or saved.",
+      "Edits the body of the item in this window in place, keeping its formatting, signature and quoted original; the user can undo each edit with Ctrl+Z. Either replace a passage: find (copied exactly from get_current_item's body, line breaks as newlines) and replace_with (an empty string deletes it). Or add text: insert and at. WHERE TEXT CAN GO: at start is the very top of the body; at end is the end of the user's OWN text, just above the quoted original (the earlier email a reply answers or a forward carries) and above any signature Outlook added; at cursor is where the user's cursor is. A new sign-off or signature goes at end. Text is never added below the quoted original, and the quoted original (marked in get_current_item) belongs to someone else: a find that matches only text in it, or a cursor inside it, is refused. FORMATTING AND TABLES: plain insert/replace_with text has no formatting. For bold, italic, underline, lists or a table pass html instead of insert/replace_with (same find / at rules): a restricted subset, well-formed XHTML with no attributes - <p> <h1>-<h3> <ul>/<ol>/<li> <b> <i> <u> <br/>, and <table> with <tr> rows of <th>/<td> cells holding text (a table is how you add one; <th> cells are bold). To restyle text that is already there (font, size, colour, bold, italic, underline, strikethrough, highlight) pass find with format instead. Prefer html for whole paragraphs or blocks; to restyle a few words use format. Rewrite in several smaller edits rather than one huge one. Nothing is sent or saved.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -468,6 +468,18 @@ export const ITEM_WINDOW_TOOLS = [
         replace_with: { type: 'string', description: 'The new text for that passage. Line breaks as \n.' },
         match: { type: 'number', description: 'Which occurrence of find to replace, when it appears more than once (1 = first). Only after an error listed them.' },
         insert: { type: 'string', description: 'Text to add. Line breaks as \n.' },
+        html: { type: 'string', description: 'Rich content instead of insert (with at) or replace_with (with find). It is block content: every <p>, list and table starts new paragraphs, so inside a sentence it splits the sentence; to change how a word or phrase looks use format instead. <p> <h1>-<h3> <ul>/<ol>/<li> <b> <i> <u> <br/> and <table> with <tr>/<th>/<td>. Well-formed XHTML, no attributes.' },
+        format: {
+          type: 'object',
+          description: 'With find only: restyle that passage in place, leaving its text. Pass at least one property.',
+          properties: {
+            bold: { type: 'boolean' }, italic: { type: 'boolean' }, underline: { type: 'boolean' }, strike: { type: 'boolean' },
+            font: { type: 'string', description: 'Font name, e.g. Calibri.' },
+            size_pt: { type: 'number', description: 'Size in points.' },
+            color: { type: 'string', description: 'Hex colour, e.g. #1F4E79.' },
+            highlight: { type: 'string', description: 'none, yellow, brightGreen, turquoise, pink, blue, red, darkBlue, teal, green, violet, darkRed, darkYellow, gray50, gray25, black or white.' },
+          },
+        },
         at: { type: 'string', enum: ['start', 'end', 'cursor'], description: "Where to add insert: start = top of the body; end = end of the user's own text, above the quoted original and any signature Outlook added; cursor = the user's cursor." },
       },
       required: [],

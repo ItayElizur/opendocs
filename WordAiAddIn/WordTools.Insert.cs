@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Xml.Linq;
 using OfficeAi.Shared;
+using static OfficeAi.Shared.WordBody;
 using Word = Microsoft.Office.Interop.Word;
 
 namespace WordAiAddIn
@@ -99,34 +100,6 @@ namespace WordAiAddIn
             };
         }
 
-        // Inserts the built XML as new paragraphs at `at`, which is collapsed at the start of a paragraph. Into an existing
-        // paragraph the XML ends with an empty paragraph that merges into it, so it keeps its own text and formatting. Into
-        // an empty paragraph made for the purpose (`intoEmptyParagraph`, when appending) that paragraph is cleared first and
-        // the XML's last paragraph takes its place; left with the old list, style or direction, it would hand them to the
-        // last new paragraph when they merge (a new "five" came out as item 3 of the old list).
-        private static void InsertFragment(Word.Document doc, Word.Range at, WordXmlBuild build, bool intoEmptyParagraph)
-        {
-            if (intoEmptyParagraph)
-            {
-                Word.Paragraph empty = at.Paragraphs[1];
-                empty.Range.ListFormat.RemoveNumbers();
-                empty.set_Style(Word.WdBuiltinStyle.wdStyleNormal);
-                empty.Reset();
-                empty.Range.Font.Reset();
-            }
-            // The story's length, not the document's: the same code writes into a text box.
-            int start = at.Start;
-            int lengthBefore = at.StoryLength;
-            at.InsertXML(intoEmptyParagraph ? build.XmlForEmptyParagraph : build.XmlForExistingParagraph);
-            int inserted = at.StoryLength - lengthBefore;
-            Word.Range insertedRange = at.Duplicate;
-            insertedRange.SetRange(start, start + inserted);
-            // Before the table clean-up: deleting the extra paragraph shortens the document, and the range would then run
-            // into the paragraph that was already there.
-            KeepLatinParagraphsLeftToRight(doc, insertedRange);
-            if (build.EndsWithTable) TrimEmptyParagraphsAfterLastTable(doc, insertedRange);
-        }
-
         // A text box's text (edit_textbox): one paragraph per line, written as XML like insert_content's text, so Hebrew gets the
         // paragraph direction and the right-to-left runs and Latin paragraphs stay left to right. The box's one paragraph is
         // emptied and cleared first, as for an append.
@@ -137,40 +110,6 @@ namespace WordAiAddIn
             Word.Range at = frame.Duplicate;
             at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
             InsertFragment(frame.Document, at, build, true);
-        }
-
-        // The XML says nothing for left-to-right paragraphs, so they take the document's default direction: right for a
-        // document whose Normal style is right to left, which is what a paragraph with no letters should do. Paragraphs
-        // with Latin text must still be left to right, and Word drops an explicit <w:bidi w:val="0"/> on insert (checked),
-        // so they are set by hand, only in such documents.
-        private static void KeepLatinParagraphsLeftToRight(Word.Document doc, Word.Range inserted)
-        {
-            object normal = Word.WdBuiltinStyle.wdStyleNormal;
-            if (doc.Styles[ref normal].ParagraphFormat.ReadingOrder != Word.WdReadingOrder.wdReadingOrderRtl) return;
-            // A paragraph with no letters follows the one before it (Bidi.Resolve), so "12%" after an English paragraph is left to
-            // right too; the first one of the insert keeps the document's default.
-            TextDirection previous = TextDirection.Neutral;
-            foreach (Word.Paragraph p in inserted.Paragraphs)
-            {
-                previous = Bidi.Resolve(p.Range.Text, previous);
-                if (p.ReadingOrder == Word.WdReadingOrder.wdReadingOrderRtl && previous == TextDirection.Ltr)
-                    p.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
-            }
-        }
-
-        // Word leaves an empty paragraph after an inserted table even when other text follows; it is only needed when the
-        // table is the last thing in the document.
-        private static void TrimEmptyParagraphsAfterLastTable(Word.Document doc, Word.Range inserted)
-        {
-            if (inserted.Tables.Count == 0) return;
-            Word.Range after = inserted.Tables[inserted.Tables.Count].Range;
-            after.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
-            while (true)
-            {
-                Word.Paragraph p = after.Paragraphs[1];
-                if (p.Range.Text != "\r" || p.Range.End >= doc.Content.End) return; // not empty, or the last paragraph: keep
-                p.Range.Delete();
-            }
         }
 
         // Puts the new paragraphs into the list described by `context`, continuing its numbering, at the list level of the

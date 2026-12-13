@@ -34,7 +34,7 @@ export const OUTLOOK_TOOL_DISPLAY: Record<string, ReturnType<typeof d>> = {
   send_email: d('Send email (auto-send)', 'שליחת הודעה (שליחה אוטומטית)', 'Sends a new email, reply or forward immediately, no review window.', 'שולח הודעה חדשה, תשובה או העברה מיידית, ללא חלון בדיקה.'),
   send_event: d('Send event (auto-send)', 'שליחת אירוע (שליחה אוטומטית)', 'Creates, edits or cancels an event immediately, no review window.', 'יוצר, עורך או מבטל אירוע מיידית, ללא חלון בדיקה.'),
   get_current_item: d('Read this item', 'קריאת הפריט', 'Reads the email or meeting open in this window, with its body and every field.', 'קורא את ההודעה או הפגישה הפתוחה בחלון הזה, כולל הגוף וכל השדות.'),
-  edit_current_body: d('Edit the body', 'עריכת הגוף', "Changes the text of this window's email or meeting in place; Ctrl+Z undoes it.", 'משנה את הטקסט של ההודעה או הפגישה בחלון הזה במקום; Ctrl+Z מבטל.'),
+  edit_current_body: d('Edit the body', 'עריכת הגוף', "Changes the text, formatting and tables of this window's email or meeting in place; Ctrl+Z undoes it.", 'משנה את הטקסט, העיצוב והטבלאות של ההודעה או הפגישה בחלון הזה במקום; Ctrl+Z מבטל.'),
   set_current_fields: d('Change fields', 'שינוי שדות', 'Changes recipients, subject, times, location and other fields in this window. Nothing is sent.', 'משנה נמענים, נושא, זמנים, מיקום ושדות נוספים בחלון הזה. שום דבר לא נשלח.'),
   read_main_chat: d('Read the main chat', "קריאת הצ'אט הראשי", "Reads what you discussed in the main Outlook window's chat.", "קורא את מה שנדון בצ'אט של חלון Outlook הראשי."),
 }

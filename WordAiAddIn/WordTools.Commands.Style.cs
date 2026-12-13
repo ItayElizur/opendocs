@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using OfficeAi.Shared;
+using static OfficeAi.Shared.WordBody;
 using Word = Microsoft.Office.Interop.Word;
 
 namespace WordAiAddIn
@@ -11,31 +12,6 @@ namespace WordAiAddIn
     // WebView2-hosted AgentLoop via the JSON WebMessage bridge.
     public static partial class WordTools
     {
-        // Word highlighting is a fixed 16-entry palette (WdColorIndex), NOT arbitrary
-        // RGB like Font.Color's "color" field. Accept only these names; anything else
-        // is an error rather than a silent nearest-match.
-        private static readonly Dictionary<string, Word.WdColorIndex> HighlightColors =
-            new Dictionary<string, Word.WdColorIndex>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["none"] = Word.WdColorIndex.wdNoHighlight,
-            ["yellow"] = Word.WdColorIndex.wdYellow,
-            ["brightGreen"] = Word.WdColorIndex.wdBrightGreen,
-            ["turquoise"] = Word.WdColorIndex.wdTurquoise,
-            ["pink"] = Word.WdColorIndex.wdPink,
-            ["blue"] = Word.WdColorIndex.wdBlue,
-            ["red"] = Word.WdColorIndex.wdRed,
-            ["darkBlue"] = Word.WdColorIndex.wdDarkBlue,
-            ["teal"] = Word.WdColorIndex.wdTeal,
-            ["green"] = Word.WdColorIndex.wdGreen,
-            ["violet"] = Word.WdColorIndex.wdViolet,
-            ["darkRed"] = Word.WdColorIndex.wdDarkRed,
-            ["darkYellow"] = Word.WdColorIndex.wdDarkYellow,
-            ["gray50"] = Word.WdColorIndex.wdGray50,
-            ["gray25"] = Word.WdColorIndex.wdGray25,
-            ["black"] = Word.WdColorIndex.wdBlack,
-            ["white"] = Word.WdColorIndex.wdWhite,
-        };
-
         // A misspelled/unimplemented field name in `fields` previously matched no
         // `if` and silently applied nothing while still reporting success - these
         // sets are validated against up front to close that hole.
@@ -44,29 +20,6 @@ namespace WordAiAddIn
 
         private static readonly HashSet<string> KnownParagraphStyleFields = new HashSet<string>
         { "align", "lineSpacing", "indentLeft", "indentRight", "indentFirstLine", "spaceBefore", "spaceAfter", "pageBreakBefore", "shadingFill", "borders" };
-
-        // Shared by UpdateTextStyle (parses from JSON) and CopyFormatCmd (reads live
-        // from a source Font). Takes native-enum params, not the JSON bool/string
-        // shapes, so a copy never loses fidelity the JSON schema doesn't need anyway.
-        private static void ApplyTextStyle(
-            Word.Range range, bool? bold, bool? italic, Word.WdUnderline? underline, bool? strike,
-            float? sizePoints, string font, Word.WdColor? color, bool? superscript, bool? subscript,
-            Word.WdColorIndex? highlight)
-        {
-            // Word keeps a second set of font properties (Bi = complex script) and draws Hebrew and Arabic with it, so
-            // setting only the Latin set changes nothing on Hebrew text (checked in Word: bold and size did not show).
-            // Setting both is harmless on Latin text.
-            if (bold.HasValue) { range.Font.Bold = bold.Value ? 1 : 0; range.Font.BoldBi = bold.Value ? 1 : 0; }
-            if (italic.HasValue) { range.Font.Italic = italic.Value ? 1 : 0; range.Font.ItalicBi = italic.Value ? 1 : 0; }
-            if (underline.HasValue) range.Font.Underline = underline.Value;
-            if (strike.HasValue) range.Font.StrikeThrough = strike.Value ? 1 : 0;
-            if (sizePoints.HasValue) { range.Font.Size = sizePoints.Value; range.Font.SizeBi = sizePoints.Value; }
-            if (font != null) { range.Font.Name = font; range.Font.NameBi = font; }
-            if (color.HasValue) range.Font.Color = color.Value;
-            if (superscript.HasValue) range.Font.Superscript = superscript.Value ? 1 : 0;
-            if (subscript.HasValue) range.Font.Subscript = subscript.Value ? 1 : 0;
-            if (highlight.HasValue) range.HighlightColorIndex = highlight.Value;
-        }
 
         // Shared by UpdateParagraphStyle and CopyFormatCmd. Borders are deliberately
         // not here - CopyFormatCmd copies them per-side directly, since this method's
@@ -87,6 +40,13 @@ namespace WordAiAddIn
             if (pageBreakBefore.HasValue) fmt.PageBreakBefore = pageBreakBefore.Value ? 1 : 0;
             if (shadingFill.HasValue) p.Shading.BackgroundPatternColor = shadingFill.Value;
         }
+
+        // Keeps the typed enums here: the shared one takes ints, since an embedded interop enum cannot be a generic argument across assemblies.
+        private static void ApplyTextStyle(
+            Word.Range range, bool? bold, bool? italic, Word.WdUnderline? underline, bool? strike,
+            float? sizePoints, string font, Word.WdColor? color, bool? superscript, bool? subscript,
+            Word.WdColorIndex? highlight) =>
+            WordBody.ApplyTextStyle(range, bold, italic, (int?)underline, strike, sizePoints, font, (int?)color, superscript, subscript, (int?)highlight);
 
         private static void UpdateTextStyle(JsonElement cmd)
         {
@@ -134,11 +94,11 @@ namespace WordAiAddIn
                 Word.WdColorIndex? highlight = null;
                 if (fields.Contains("highlight") && style.TryGetProperty("highlight", out var highlightEl) && highlightEl.ValueKind == JsonValueKind.String)
                 {
-                    Word.WdColorIndex idx;
+                    int idx;
                     if (!HighlightColors.TryGetValue(highlightEl.GetString(), out idx))
                         throw new ArgumentException("updateTextStyle: unknown highlight color '" + highlightEl.GetString() +
                                                     "'. Valid: " + string.Join(", ", HighlightColors.Keys) + ".");
-                    highlight = idx;
+                    highlight = (Word.WdColorIndex)idx;
                 }
                 ApplyTextStyle(range, bold, italic, underline, strike, sizePoints, font, color, superscript, subscript, highlight);
             }
