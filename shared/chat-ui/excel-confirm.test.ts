@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mergeInputs } from '../web-src/app-shell/mergeInputs'
 import { describeOperation, EXCEL_CONFIRM_ACTIONS } from '../../ExcelAiAddIn/web-src/confirm'
 
 const rule = EXCEL_CONFIRM_ACTIONS[0]!
@@ -15,13 +16,18 @@ describe('Excel confirm card', () => {
     expect(b).toEqual([{ key: 'change', value: 'clear range A1:C9' }])
   })
 
-  it('caps rows, trims long values, tolerates junk', () => {
-    const many = Array.from({ length: 10 }, (_, n) => ({ kind: 'set_cell', address: `A${n}`, value: 'x'.repeat(200) }))
-    const rows = rule.fields!({ operations: many })
-    expect(rows).toHaveLength(9)
-    expect(rows[8]!.value).toBe('+2 more')
-    expect(rows[0]!.value.length).toBeLessThan(90)
-    expect(rule.fields!({ operations: 'nope' })).toEqual([])
+  it('asks about each operation on its own card and runs only the approved ones', () => {
+    const ops = [{ kind: 'set_cell', address: 'A1', value: 1 }, { kind: 'delete_sheet', sheet: 'Old' }, 'junk']
+    expect(rule.split!({ operations: ops })).toEqual([{ operations: [ops[0]] }, { operations: [ops[1]] }])
+    expect(rule.split!({ operations: 'nope' })).toEqual([])
+    expect(mergeInputs(rule.split!({ operations: ops }))).toEqual({ operations: [ops[0], ops[1]] })
+  })
+
+  it('names the target of operations that have no address or range', () => {
+    expect(describeOperation({ kind: 'delete_rows', startRow: 5, count: 3 })).toBe('delete rows row 5 ×3')
+    expect(describeOperation({ kind: 'copy_range', sourceRange: 'A1:B2', targetCell: 'D1' })).toBe('copy range A1:B2 → D1')
+    expect(describeOperation({ kind: 'delete_sheet', sheet: 'Old' })).toBe('delete sheet Old')
     expect(describeOperation({ kind: 'find_replace', find: 'a', replace: 'b' })).toBe('find replace = a → b')
+    expect(describeOperation({ kind: 'set_cell', address: 'A1', value: 'x'.repeat(200) }).length).toBeLessThan(90)
   })
 })

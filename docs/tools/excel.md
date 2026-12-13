@@ -43,7 +43,7 @@ scan, the categorical VSTO/COM advantage over Office.js's wildcard-only `Range.f
 
 ## `propose_operations` operation kinds (54)
 
-When the policy asks for approval, the card (`web-src/confirm.ts`) lists each operation as a row: kind, sheet and address/range, and a short preview of the new value (first 8 operations, then "+N more"). Unproven against live Excel.
+When the policy asks for approval, each operation of a call gets its own card (`web-src/confirm.ts`), one after another: kind, sheet and address/range (or start row and count, or source and target for copy/move) and a short preview of the new value. Declining one leaves the others, and the model is told what was declined. Unproven against live Excel.
 
 | Group | Kinds |
 |---|---|
