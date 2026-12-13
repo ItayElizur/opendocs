@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mountMarketplace, type InstalledSkillInfo, type MarketplaceHost } from './marketplace'
+import { mountMarketplace, type InstalledSkillInfo, type MarketplaceHost, type PackedSkillInfo, type UploadHost } from './marketplace'
 import { ApiError, makeApi, TIMEOUT_MS, type MarketplaceApi, type SkillDetail, type SkillSummary } from './marketplace-api'
 
 const flush = async () => {
@@ -13,12 +13,13 @@ const skill = (id: string, name: string, apps: SkillSummary['apps'] = ['Word'], 
 
 const detailOf = (s: SkillSummary): SkillDetail => ({ ...s, argumentHint: '[week]', body: '# Steps\nDo it.', files: [{ path: 'references/a.md', size: 2048 }], sha256: 'abc' })
 
-function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = []) {
+function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = [], upload?: UploadHost) {
   const api = {
     categories: vi.fn(async () => [{ id: 'reports', en: 'Reports', he: 'דוחות' }]),
     list: vi.fn(async () => ({ total: items.length, items })),
     get: vi.fn(async (id: string) => detailOf(items.find((s) => s.id === id)!)),
     archive: vi.fn(async () => ({ zip: new Uint8Array([1, 2, 3]).buffer, sha256: 'abc' })),
+    publish: vi.fn<MarketplaceApi['publish']>(async () => ({ id: 'new1', name: 'mine' })),
   } satisfies MarketplaceApi
   const state = { installed }
   const host = {
@@ -40,7 +41,7 @@ function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = []) {
   document.body.appendChild(el)
   const onSkillsChanged = vi.fn()
   const view = mountMarketplace(el, {
-    serverUrl: 'https://skills.example', app: 'Word', host, api, onSkillsChanged,
+    serverUrl: 'https://skills.example', app: 'Word', host, api, onSkillsChanged, upload,
     renderMarkdown: (src) => `<div class="md">${src}</div>`,
     describe: (name) => (name === 'my-own' ? 'Mine, made by hand' : undefined),
   })
@@ -280,6 +281,9 @@ describe('Detail', () => {
     const btn = () => t.el.querySelector<HTMLButtonElement>('[data-duninstall]')
     expect(btn()!.textContent).toBe('Uninstall from Word') // only this app is ticked at first
     btn()!.click()
+    expect(t.host.uninstall).not.toHaveBeenCalled() // it asks first
+    expect(t.el.querySelector('.mk-confirm')!.textContent).toContain('Uninstall one from Word?')
+    t.el.querySelector<HTMLButtonElement>('[data-dconfirm]')!.click()
     await flush()
     await flush()
     expect(t.host.uninstall).toHaveBeenLastCalledWith('one', ['Word'])
@@ -292,6 +296,7 @@ describe('Detail', () => {
     box('Excel').dispatchEvent(new Event('change', { bubbles: true }))
     expect(btn()!.textContent).toBe('Uninstall from Excel')
     btn()!.click()
+    t.el.querySelector<HTMLButtonElement>('[data-dconfirm]')!.click()
     await flush()
     await flush()
     expect(t.host.uninstall).toHaveBeenLastCalledWith('one', ['Excel'])
@@ -306,6 +311,7 @@ describe('Detail', () => {
     t.card('one').click()
     await flush()
     t.el.querySelector<HTMLButtonElement>('[data-duninstall]')!.click()
+    t.el.querySelector<HTMLButtonElement>('[data-dconfirm]')!.click()
     await flush()
     await flush()
     expect(t.el.querySelector('.mk-note')!.textContent).toBe('Removed from Word.')
@@ -359,6 +365,10 @@ describe('Installed', () => {
     expect(cards[1]!.textContent).toContain('published, id p9')
     // A card with something on the server opens it from anywhere on the card; IT's has nothing to open.
     expect(cards.map((c) => c.dataset.open ?? null)).toEqual(['a1', 'p9', null])
+    t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
+    // Clicking the question itself opens nothing; its button uninstalls.
+    t.el.querySelector<HTMLElement>('.mk-confirm span')!.click()
+    expect(t.api.get).not.toHaveBeenCalled()
     t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!.click()
     await flush()
     expect(t.host.uninstall).toHaveBeenCalledWith('from-market', ['Word'])
@@ -384,12 +394,12 @@ describe('Installed', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    const btn = () => t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
-    btn().click()
-    expect(btn().disabled).toBe(true)
-    btn().click()
-    // A disabled button gets no click; the guard also covers a click that lands before the re-render.
-    t.el.querySelector<HTMLElement>('[data-uninstall="from-market"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
+    const yes = t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
+    yes.click()
+    expect(t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.disabled).toBe(true)
+    // The guard covers a second click that lands on the old button before the re-render.
+    yes.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     done()
     await flush()
     expect(t.host.uninstall).toHaveBeenCalledTimes(1)
@@ -403,10 +413,13 @@ describe('Installed: your own skills', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    t.el.querySelector<HTMLElement>('[data-askremove="my-own"]')!.click()
-    t.el.querySelector<HTMLElement>('[data-cancelremove]')!.click()
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-cancelconfirm]')!.click()
     expect(t.el.querySelector('[data-remove]')).toBeNull()
-    t.el.querySelector<HTMLElement>('[data-askremove="my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    // The question sits under the card, so the card's top row keeps only the name and its buttons.
+    expect(t.el.querySelector('.mk-card-top .mk-confirm')).toBeNull()
+    expect(t.el.querySelector('.mk-card > .mk-confirm')!.textContent).toContain('Move my-own to the Recycle Bin?')
     expect(t.el.querySelector('[data-remove="my-own"]')!.textContent).toBe('Move to Recycle Bin')
     expect(t.host.remove).not.toHaveBeenCalled()
     t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
@@ -429,6 +442,19 @@ describe('Installed: your own skills', () => {
   })
 })
 
+describe('Drops', () => {
+  it('a file dropped anywhere on the screen is cancelled, so the pane never navigates to it', async () => {
+    const t = setup([skill('a1', 'one')])
+    t.view.show()
+    await flush()
+    for (const type of ['dragover', 'drop']) {
+      const ev = new Event(type, { bubbles: true, cancelable: true })
+      t.card('one').dispatchEvent(ev)
+      expect(ev.defaultPrevented, type).toBe(true)
+    }
+  })
+})
+
 describe('Categories', () => {
   it('a failed first load is tried again the next time the screen opens', async () => {
     const t = setup([skill('a1', 'one')])
@@ -441,6 +467,215 @@ describe('Categories', () => {
     await flush()
     expect(t.api.categories).toHaveBeenCalledTimes(2)
     expect(t.el.querySelector('[data-cat="reports"]')).not.toBeNull()
+  })
+})
+
+const PACKED: PackedSkillInfo = { name: 'mine', description: 'My skill', files: [{ path: 'refs/a.md', size: 10 }], zipBase64: 'AQID', publishedId: null }
+
+function uploadHost(packed: PackedSkillInfo | null = PACKED) {
+  return {
+    pickFolder: vi.fn<UploadHost['pickFolder']>(async () => ({ ok: true, data: packed })),
+    pack: vi.fn<UploadHost['pack']>(async () => ({ ok: true, data: PACKED })),
+    checkZip: vi.fn<UploadHost['checkZip']>(async () => ({ ok: true, data: PACKED })),
+    markPublished: vi.fn<UploadHost['markPublished']>(async (name) => ({ ok: true, data: { name } })),
+  }
+}
+
+describe('Upload: dropped folder and your name', () => {
+  it('a dropped folder goes to the host (as its File); a dropped .zip is read here', async () => {
+    const up = { ...uploadHost(), packDropped: vi.fn<NonNullable<UploadHost['packDropped']>>(async () => ({ ok: true, data: PACKED })) }
+    const t = setup([], [], up)
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    const drop = (file: File) => {
+      const ev = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'dataTransfer', { value: { files: [file] } })
+      t.el.querySelector('#mkDrop')!.dispatchEvent(ev)
+    }
+    const folder = new File([], 'mine')
+    drop(folder)
+    await flush()
+    await flush()
+    expect(up.packDropped).toHaveBeenCalledWith(folder)
+    expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
+    t.el.querySelector<HTMLElement>('[data-upchange]')!.click()
+    drop(Object.assign(new File([], 'skill.zip'), { arrayBuffer: async () => new Uint8Array([1]).buffer }))
+    await flush()
+    await flush()
+    expect(up.checkZip).toHaveBeenCalledTimes(1)
+    expect(up.packDropped).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a .zip too large to be a skill without reading it', async () => {
+    const up = uploadHost()
+    const t = setup([], [], up)
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    const read = vi.fn()
+    const big = Object.assign(new File([], 'backup.zip'), { arrayBuffer: read })
+    Object.defineProperty(big, 'size', { value: 1024 * 1024 * 1024 })
+    const ev = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'dataTransfer', { value: { files: [big] } })
+    t.el.querySelector('#mkDrop')!.dispatchEvent(ev)
+    await flush()
+    expect(read).not.toHaveBeenCalled()
+    expect(up.checkZip).not.toHaveBeenCalled()
+    expect(t.el.querySelector('.mk-prev .mk-err')!.textContent).toBe('This .zip is too large: a skill can hold at most 10 MB.')
+  })
+
+  it("fills in Your name from the directory, but never over what the user typed", async () => {
+    const up = { ...uploadHost(), whoami: vi.fn<NonNullable<UploadHost['whoami']>>(async () => ({ ok: true, data: { name: 'Dana Levi' } })) }
+    const t = setup([], [], up)
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    expect(t.el.querySelector<HTMLInputElement>('#mkBy')!.value).toBe('Dana Levi')
+  })
+})
+
+describe('Upload', () => {
+  const open = async (t: ReturnType<typeof setup>) => {
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+  }
+  const publishBtn = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[data-publish]')!
+  const typeTag = (el: HTMLElement, text: string) => {
+    const box = el.querySelector<HTMLInputElement>('#mkTag')!
+    box.value = text
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+
+  it('has no Upload tab when the policy does not allow it', async () => {
+    const t = setup([])
+    t.view.show()
+    await flush()
+    expect(t.el.querySelector('[data-tab="upload"]')).toBeNull()
+  })
+
+  it('publishes a folder: checks the name, sends the form, and marks the folder as published', async () => {
+    const up = uploadHost()
+    const t = setup([], [], up)
+    await open(t)
+    expect(t.el.textContent).toContain("A published skill can't be changed")
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    await flush()
+    expect(t.api.list).toHaveBeenLastCalledWith({ name: 'mine', limit: 1 })
+    expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
+    expect([...t.el.querySelectorAll('.mk-files li')].map((l) => l.textContent)).toEqual(['SKILL.md', 'refs/a.md'])
+    // A category is required.
+    expect([publishBtn(t.el).disabled, publishBtn(t.el).title]).toEqual([true, 'Choose at least one category'])
+    t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
+    typeTag(t.el, 'Weekly')
+    typeTag(t.el, 'x')
+    expect(t.el.querySelector('.mk-field .mk-err')!.textContent).toBe('Tags are 2 to 32 letters, digits or hyphens.')
+    expect(t.el.querySelector<HTMLInputElement>('#mkTag')!.value).toBe('x')
+    typeTag(t.el, 'דוח שבועי')
+    // The added tags sit below the box, which reads right to left as soon as it holds Hebrew.
+    expect([...t.el.querySelectorAll('#mkTag + .mk-tchips .mk-tchip bdi')].map((b) => b.textContent)).toEqual(['#weekly', '#דוח-שבועי'])
+    expect(t.el.querySelector('#mkTag')!.getAttribute('dir')).toBe('auto')
+    expect(t.el.querySelector('#mkBy')!.getAttribute('dir')).toBe('auto')
+    t.el.querySelector<HTMLInputElement>('#mkTag')!.value = 'okr'
+    const by = t.el.querySelector<HTMLInputElement>('#mkBy')!
+    by.value = 'Dana'
+    by.dispatchEvent(new Event('input', { bubbles: true }))
+    publishBtn(t.el).click()
+    await flush()
+    await flush()
+    const form = t.api.publish.mock.calls[0]![0]
+    expect({ ...form, zip: form.zip.size }).toEqual({ zip: 3, apps: ['Word'], categories: ['reports'], tags: ['weekly', 'דוח-שבועי', 'okr'], uploader: 'Dana' })
+    expect(up.markPublished).toHaveBeenCalledWith('mine', 'new1', 'https://skills.example')
+    expect(t.el.querySelector('.mk-success')!.textContent).toContain('Published mine')
+    t.el.querySelector<HTMLElement>('[data-upagain]')!.click()
+    expect(t.el.querySelector<HTMLInputElement>('#mkBy')!.value).toBe('Dana')
+  })
+
+  it('refuses a name already on the server, and a skill published before', async () => {
+    const t = setup([], [], uploadHost())
+    t.api.list.mockResolvedValue({ total: 1, items: [skill('x', 'mine', ['Word'], { uploader: 'Noa' })] })
+    await open(t)
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    await flush()
+    expect(t.el.querySelector('.mk-prev .mk-err')!.textContent).toContain('A skill called mine is already on the server (by Noa)')
+    expect(publishBtn(t.el).disabled).toBe(true)
+
+    const again = setup([], [], uploadHost({ ...PACKED, publishedId: 'p1' }))
+    await open(again)
+    again.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    expect(again.el.querySelector('.mk-prev .mk-err')!.textContent).toBe("You already published this skill (id p1). A published skill can't be changed.")
+  })
+
+  it('a cancelled folder dialog changes nothing; a refused folder says why', async () => {
+    const up = uploadHost(null)
+    const t = setup([], [], up)
+    await open(t)
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    expect(t.el.querySelector('[data-pickfolder]')).not.toBeNull()
+    up.pickFolder.mockResolvedValueOnce({ ok: false, code: 'no_skill_md', error: 'There is no SKILL.md here.' })
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    expect(t.el.querySelector('.mk-prev.mk-bad .mk-err')!.textContent).toBe('There is no SKILL.md here.')
+    t.view.setLang('he') // the host's refusal has a Hebrew text, by its code
+    expect(t.el.querySelector('.mk-prev.mk-bad .mk-err')!.textContent).toBe('אין כאן SKILL.md, ולכן זה לא כישור. בחרו את התיקייה שמכילה את SKILL.md.')
+  })
+
+  it('takes a .zip, and does not mark anything after publishing it', async () => {
+    const up = uploadHost()
+    const t = setup([], [], up)
+    await open(t)
+    const input = t.el.querySelector<HTMLInputElement>('#mkZip')!
+    Object.defineProperty(input, 'files', { value: [new File(['notes'], 'notes.txt')] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
+    expect(t.el.querySelector('.mk-prev .mk-err')!.textContent).toBe('That is not a .zip file.')
+    t.el.querySelector<HTMLElement>('[data-upchange]')!.click()
+    const zipInput = t.el.querySelector<HTMLInputElement>('#mkZip')!
+    // jsdom's File has no arrayBuffer(); WebView2's does.
+    const zip = Object.assign(new File([], 'mine.zip'), { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer })
+    Object.defineProperty(zipInput, 'files', { value: [zip] })
+    zipInput.dispatchEvent(new Event('change', { bubbles: true }))
+    for (let i = 0; i < 4; i++) await flush()
+    expect(up.checkZip).toHaveBeenCalledWith('AQID')
+    expect(t.el.querySelector('.mk-prev-src span')!.textContent).toBe('mine.zip')
+    t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
+    publishBtn(t.el).click()
+    await flush()
+    await flush()
+    expect(t.api.publish).toHaveBeenCalledTimes(1)
+    expect(up.markPublished).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's refusal", async () => {
+    const t = setup([], [], uploadHost())
+    t.api.publish.mockRejectedValueOnce(new ApiError('name_taken', 'A skill called mine is already on the server.', 409))
+    await open(t)
+    t.el.querySelector<HTMLButtonElement>('[data-pickfolder]')!.click()
+    await flush()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-upcat="reports"]')!.click()
+    publishBtn(t.el).click()
+    await flush()
+    expect(t.el.querySelector('[role="alert"]')!.textContent).toBe('A skill called mine is already on the server.')
+  })
+
+  it("the Installed tab's Upload packs your own skill into the form", async () => {
+    const up = uploadHost()
+    const t = setup([], [{ name: 'mine', app: 'Word', source: 'own', id: null, server: null, publishedId: null }], up)
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-upown="mine"]')!.click()
+    await flush()
+    await flush()
+    expect(up.pack).toHaveBeenCalledWith('mine')
+    expect(t.el.querySelector('[data-tab="upload"]')!.getAttribute('aria-selected')).toBe('true')
+    expect(t.el.querySelector('.mk-prev .mk-name')!.textContent).toBe('mine')
   })
 })
 

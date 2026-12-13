@@ -15,6 +15,7 @@ namespace OutlookAiAddIn
             try
             {
                 string name = DefaultSignatureName(reply);
+                DebugLog.Write("UserSignatureHtml(reply=" + reply + "): default signature name " + (name ?? "(none found)"));
                 if (name == null) return "";
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Signatures");
                 string file = Path.Combine(dir, name + ".htm");

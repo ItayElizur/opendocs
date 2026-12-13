@@ -9,6 +9,24 @@ namespace ExcelAiAddIn
 {
     public static partial class ExcelTools
     {
+        // One line per rule: where it applies, what it tests and the format it gives. Each property is read on its own
+        // because a rule type without it (a blanks rule has no Formula1) throws; color scales, data bars and top/bottom
+        // rules are not Excel.FormatCondition and are named only.
+        private static string DescribeFormatCondition(object rule)
+        {
+            var fc = rule as Excel.FormatCondition;
+            if (fc == null) return "color scale, data bar or top/bottom rule (details not read)";
+            var parts = new List<string>();
+            try { parts.Add("applies to " + fc.AppliesTo.Address[false, false]); } catch { }
+            try { parts.Add("type " + (Excel.XlFormatConditionType)fc.Type); } catch { }
+            try { parts.Add("operator " + (Excel.XlFormatConditionOperator)fc.Operator); } catch { }
+            try { parts.Add("formula1 " + fc.Formula1); } catch { }
+            try { parts.Add("formula2 " + fc.Formula2); } catch { }
+            try { if (fc.Interior.ColorIndex != (int)Excel.XlColorIndex.xlColorIndexNone) parts.Add("fill " + ColorUtil.OleToHex(Convert.ToInt32(fc.Interior.Color))); } catch { }
+            try { parts.Add("font " + ColorUtil.OleToHex(Convert.ToInt32(fc.Font.Color))); } catch { }
+            return string.Join(", ", parts);
+        }
+
         private static ToolResult ReadSheetFeatures(JsonElement input)
         {
             Excel.Worksheet sheet = Sheet(input);
@@ -32,9 +50,10 @@ namespace ExcelAiAddIn
             }
             catch { /* ActiveWindow may not correspond to this sheet if it's not active - best-effort only */ }
 
-            int cfCount = 0;
-            foreach (Excel.FormatCondition fc in sheet.UsedRange.FormatConditions) cfCount++;
-            sb.AppendLine("Conditional format rules in used range: " + cfCount);
+            var cfRules = new List<string>();
+            foreach (object rule in sheet.UsedRange.FormatConditions) cfRules.Add(DescribeFormatCondition(rule));
+            sb.AppendLine("Conditional format rules in used range: " + cfRules.Count);
+            for (int i = 0; i < cfRules.Count; i++) sb.AppendLine("  Rule " + (i + 1) + ": " + cfRules[i]);
 
             foreach (Excel.Name n in sheet.Names)
             {

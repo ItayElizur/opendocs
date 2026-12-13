@@ -263,14 +263,20 @@ namespace ExcelAiAddIn
             if (op.TryGetProperty("bold", out var bold)) range.Font.Bold = bold.GetBoolean();
             if (op.TryGetProperty("italic", out var italic)) range.Font.Italic = italic.GetBoolean();
             if (op.TryGetProperty("numberFormat", out var nf)) range.NumberFormat = nf.GetString();
-            if (op.TryGetProperty("fillColor", out var fc) && fc.ValueKind == JsonValueKind.String)
+            // null or "none" clears a fill, null or "auto" resets the font colour; silently skipping them looked like success.
+            if (op.TryGetProperty("fillColor", out var fc))
             {
-                range.Interior.Color = ColorUtil.HexToOle(fc.GetString());
+                if (fc.ValueKind == JsonValueKind.Null || (fc.ValueKind == JsonValueKind.String && fc.GetString() == "none")) range.Interior.ColorIndex = Excel.XlColorIndex.xlColorIndexNone;
+                else if (fc.ValueKind == JsonValueKind.String) range.Interior.Color = ColorUtil.HexToOle(fc.GetString());
             }
 
             if (op.TryGetProperty("fontName", out var fn) && fn.ValueKind == JsonValueKind.String) range.Font.Name = fn.GetString();
             if (op.TryGetProperty("fontSize", out var fs) && fs.ValueKind == JsonValueKind.Number) range.Font.Size = fs.GetDouble();
-            if (op.TryGetProperty("fontColor", out var fcol) && fcol.ValueKind == JsonValueKind.String) range.Font.Color = ColorUtil.HexToOle(fcol.GetString());
+            if (op.TryGetProperty("fontColor", out var fcol))
+            {
+                if (fcol.ValueKind == JsonValueKind.Null || (fcol.ValueKind == JsonValueKind.String && fcol.GetString() == "auto")) range.Font.ColorIndex = Excel.XlColorIndex.xlColorIndexAutomatic;
+                else if (fcol.ValueKind == JsonValueKind.String) range.Font.Color = ColorUtil.HexToOle(fcol.GetString());
+            }
             if (op.TryGetProperty("strikethrough", out var st)) range.Font.Strikethrough = st.ValueKind == JsonValueKind.True;
 
             if (op.TryGetProperty("underline", out var underline))

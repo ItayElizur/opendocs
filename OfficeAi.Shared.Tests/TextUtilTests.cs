@@ -114,6 +114,20 @@ public class TextUtilTests
         Assert.Equal(expected, TextUtil.ColumnLetter(col));
     }
 
+    [Theory]
+    [InlineData("A", 1)]
+    [InlineData("d", 4)]
+    [InlineData("AA", 27)]
+    [InlineData("ZZ", 702)]
+    [InlineData("AAA", 703)]
+    [InlineData("", 0)]
+    [InlineData("A1", 0)]
+    [InlineData("AAAA", 0)]
+    public void ColumnNumber_ConvertsLettersAndRejectsTheRest(string letters, int expected)
+    {
+        Assert.Equal(expected, TextUtil.ColumnNumber(letters));
+    }
+
     [Fact]
     public void ColumnLetter_NonPositiveInput_ReturnsEmptyString()
     {
