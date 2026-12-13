@@ -12,7 +12,7 @@ export function memoryPrompt(memory: MemoryInfo): string {
   const topics = memory.topics.map((t) => `${t.name} (${t.count})`).join(', ')
   return (
     '\n\nLong-term memory: notes about the user in local files the user can read and edit. Topics (entries): ' + topics + '. ' +
-    'When a task involves people, priorities or preferences the user may have told you before, look with search_memory or read_memory.\n' +
+    'When a task involves people, priorities or preferences the user may have told you before, read them with read_memory (no topic reads everything) and use the entries that matter, whatever language they are in.\n' +
     'Saving: when the user tells you a stable, useful fact (a relationship or role, a preference, a recurring project), save it with save_memory without being asked, ' +
     'one short fact per call, and say in your reply what you saved so the user can say "forget that" (forget_memory). The same when they ask you to remember something. ' +
     'Never save, unless the user explicitly asks: health, finances, passwords or other credentials, government IDs, religion, politics, sexual orientation or similar sensitive details. ' +

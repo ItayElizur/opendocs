@@ -278,7 +278,7 @@ describe('the Marketplace in the app shell', () => {
 })
 
 describe('long-term memory in the app shell', () => {
-  const MEMORY_NAMES = ['search_memory', 'read_memory', 'save_memory', 'forget_memory']
+  const MEMORY_NAMES = ['read_memory', 'save_memory', 'forget_memory']
   beforeEach(() => {
     h.skills = []
     h.approvals = {}

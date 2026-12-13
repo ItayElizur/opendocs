@@ -18,9 +18,10 @@ namespace OfficeAi.Shared
         public const int MaxFactChars = 1000;
         public const int MaxFileBytes = 64 * 1024;
         public const int MaxEntries = 200;
-        private const int MaxSearchLines = 40;
+        /// <summary>Most characters read_memory returns when no topic is given (about 2,000 tokens).</summary>
+        public const int MaxRecallChars = 8000;
 
-        public const string SearchTool = "search_memory", ReadTool = "read_memory", SaveTool = "save_memory", ForgetTool = "forget_memory";
+        public const string ReadTool = "read_memory", SaveTool = "save_memory", ForgetTool = "forget_memory";
 
         private static readonly Regex TopicName = new Regex("^[a-z0-9][a-z0-9-]{0,40}$", RegexOptions.CultureInvariant);
         private static readonly Regex Device = new Regex("^(con|prn|aux|nul|com[0-9]|lpt[0-9])$", RegexOptions.CultureInvariant);
@@ -29,7 +30,7 @@ namespace OfficeAi.Shared
 
         public static bool IsTool(string name)
         {
-            return name == SearchTool || name == ReadTool || name == SaveTool || name == ForgetTool;
+            return name == ReadTool || name == SaveTool || name == ForgetTool;
         }
 
         public static bool IsValidTopic(string topic)
@@ -45,7 +46,6 @@ namespace OfficeAi.Shared
             {
                 switch (name)
                 {
-                    case SearchTool: return Ok(name, Search(root, Str(input, "query")));
                     case ReadTool: return Read(root, Str(input, "topic"));
                     case SaveTool: return Add(root, Str(input, "topic"), Str(input, "fact"), app, DateTime.Now);
                     case ForgetTool: return Forget(root, Str(input, "topic"), NumberOf(input), Str(input, "text"));
@@ -84,8 +84,11 @@ namespace OfficeAi.Shared
             return JsonSerializer.Serialize(new { enabled, topics });
         }
 
+        /// <summary>One topic, or (no topic) every topic. Matching a question to a memory is left to the model, which handles any language;
+        /// the whole memory is small, so there is no search to rank or stem. See MemoryStore.cs.md.</summary>
         public static ToolResult Read(string root, string topic)
         {
+            if (string.IsNullOrWhiteSpace(topic)) return ReadAll(root);
             string bad = TopicError(topic);
             if (bad != null) return Fail(ReadTool, bad);
             Topic t = Load(root, topic);
@@ -94,25 +97,31 @@ namespace OfficeAi.Shared
             return Ok(ReadTool, string.Join("\n", t.Entries.Select((e, i) => (i + 1) + ". " + e.Text)) + (t.Truncated ? "\n(The file is longer than " + MaxFileBytes / 1024 + " KB; the rest is not shown.)" : ""));
         }
 
-        public static string Search(string root, string query)
+        // Every topic with entries, newest entries first within each topic's share of MaxRecallChars. Numbers are the file's own,
+        // so forget_memory works on them; a cut topic says how many older entries were left out and how to read them.
+        private static ToolResult ReadAll(string root)
         {
-            string[] words = (query ?? "").ToLowerInvariant().Split(new[] { ' ', '\t', ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 2).ToArray();
-            var lines = new List<string>();
-            bool more = false;
-            if (words.Length > 0)
-                foreach (var topic in List(root))
+            var filled = List(root).Where(t => t.Value > 0).ToList();
+            if (filled.Count == 0) return Ok(ReadTool, "No memories saved.");
+            int share = MaxRecallChars / filled.Count;
+            var sb = new StringBuilder();
+            foreach (var t in filled)
+            {
+                var entries = Load(root, t.Key).Entries;
+                var lines = new List<string>();
+                int used = 0;
+                for (int i = entries.Count - 1; i >= 0; i--)
                 {
-                    var entries = Load(root, topic.Key).Entries;
-                    for (int i = 0; i < entries.Count; i++)
-                    {
-                        string low = entries[i].Text.ToLowerInvariant();
-                        if (!words.Any(w => low.Contains(w))) continue;
-                        if (lines.Count >= MaxSearchLines) { more = true; break; }
-                        lines.Add(topic.Key + " #" + (i + 1) + ": " + entries[i].Text);
-                    }
+                    string line = (i + 1) + ". " + entries[i].Text;
+                    if (lines.Count > 0 && used + line.Length + 1 > share) break;
+                    lines.Insert(0, line);
+                    used += line.Length + 1;
                 }
-            if (lines.Count == 0) return "No memories match '" + (query ?? "").Trim() + "'.";
-            return string.Join("\n", lines) + (more ? "\n(More matches exist; use a more specific query.)" : "");
+                sb.Append("## ").Append(t.Key).Append('\n').Append(string.Join("\n", lines)).Append('\n');
+                int hidden = entries.Count - lines.Count;
+                if (hidden > 0) sb.Append("(" + hidden + " older entries not shown; read_memory with topic \"" + t.Key + "\" shows them all.)\n");
+            }
+            return Ok(ReadTool, sb.ToString().TrimEnd());
         }
 
         public static ToolResult Add(string root, string topic, string fact, string app, DateTime date)

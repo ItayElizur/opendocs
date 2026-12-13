@@ -27,17 +27,17 @@ public class MemoryStoreTests : IDisposable
         Assert.Equal(new[] { "people", "preferences", "work", "other" }, topics.ConvertAll(t => t.Key).ToArray());
         Assert.All(topics, t => Assert.Equal(0, t.Value));
         Assert.StartsWith("No memories", MemoryStore.Read(_root, "people").Output);
-        Assert.StartsWith("No memories match", MemoryStore.Search(_root, "dana"));
+        Assert.Equal("No memories saved.", MemoryStore.Read(_root, "").Output);
     }
 
     [Fact]
-    public void Save_PersistsAcrossCalls_WithMetadata_AndSearchFindsIt()
+    public void Save_PersistsAcrossCalls_WithMetadata_AndReadAllShowsIt()
     {
         var r = Run("save_memory", "{\"topic\":\"people\",\"fact\":\"Dana is the user's manager\"}");
         Assert.False(r.IsError);
         Assert.Contains("- Dana is the user's manager <!-- saved ", File.ReadAllText(Path.Combine(_root, "people.md")));
         Assert.Equal("1. Dana is the user's manager", Run("read_memory", "{\"topic\":\"people\"}").Output);
-        Assert.Equal("people #1: Dana is the user's manager", Run("search_memory", "{\"query\":\"MANAGER x\"}").Output);
+        Assert.Equal("## people\n1. Dana is the user's manager", Run("read_memory", "{}").Output);
         Assert.Equal(1, MemoryStore.List(_root)[0].Value);
     }
 
@@ -89,7 +89,7 @@ public class MemoryStoreTests : IDisposable
     [InlineData("people.md")]
     public void BadTopicNames_AreRefusedEverywhere(string topic)
     {
-        Assert.True(MemoryStore.Read(_root, topic).IsError);
+        if (topic != "") Assert.True(MemoryStore.Read(_root, topic).IsError); // an empty topic means "read everything"
         Assert.True(MemoryStore.Add(_root, topic, "x", "Word", Day).IsError);
         Assert.True(MemoryStore.Forget(_root, topic, 1, "x").IsError);
         Assert.False(Directory.Exists(_root));
@@ -141,11 +141,25 @@ public class MemoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void ReadAll_KeepsTheNewestEntriesWithinTheCap_AndSaysWhatIsLeftOut()
+    {
+        for (int i = 1; i <= 150; i++) MemoryStore.Add(_root, "work", "project number " + i + " " + new string('x', 60), "Word", Day);
+        MemoryStore.Add(_root, "people", "Dana is the user's manager", "Word", Day);
+        string all = MemoryStore.Read(_root, "").Output;
+        Assert.True(all.Length <= MemoryStore.MaxRecallChars + 400, "length " + all.Length);
+        Assert.Contains("150. project number 150", all);   // newest kept, with its real number
+        Assert.DoesNotContain("project number 1 x", all);   // oldest left out
+        Assert.Contains("older entries not shown; read_memory with topic \"work\" shows them all", all);
+        Assert.Contains("1. Dana is the user's manager", all); // a small topic is never cut
+        Assert.Contains("project number 1 ", MemoryStore.Read(_root, "work").Output); // the topic read has everything
+    }
+
+    [Fact]
     public void Hebrew_RoundTrips()
     {
         MemoryStore.Add(_root, "people", "דנה היא המנהלת שלי", "Word", Day);
         Assert.Equal("1. דנה היא המנהלת שלי", MemoryStore.Read(_root, "people").Output);
-        Assert.Contains("דנה", MemoryStore.Search(_root, "דנה"));
+        Assert.Contains("## people\n1. דנה היא המנהלת שלי", MemoryStore.Read(_root, null).Output);
     }
 
     [Fact]
@@ -163,7 +177,7 @@ public class MemoryStoreTests : IDisposable
     [Fact]
     public void Disabled_RefusesEveryTool_AndPageJsonIsEmpty()
     {
-        foreach (string tool in new[] { "search_memory", "read_memory", "save_memory", "forget_memory" })
+        foreach (string tool in new[] { "read_memory", "save_memory", "forget_memory" })
         {
             var r = Run(tool, "{\"topic\":\"people\",\"fact\":\"x\",\"query\":\"x\",\"number\":1,\"text\":\"x\"}", enabled: false);
             Assert.True(r.IsError);

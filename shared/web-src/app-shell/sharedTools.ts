@@ -103,14 +103,11 @@ export const SKILL_TOOL_DISPLAY = {
 // policy.json says "memory": false) and counts them read-only in every mode; they are in no app's entry.ts or tier list.
 export const MEMORY_TOOLS = [
   {
-    name: 'search_memory',
-    description: "Searches the user's saved long-term memories (all topics) for any of the words in the query.",
-    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to look for, e.g. a name or a subject.' } }, required: ['query'] },
-  },
-  {
     name: 'read_memory',
-    description: 'Reads every entry of one memory topic, numbered.',
-    inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'A topic name, e.g. people, preferences, work, other.' } }, required: ['topic'] },
+    description:
+      "Reads the user's saved long-term memories, numbered. With no topic it returns every topic (the newest entries, cut to a size limit, saying so when it cuts); " +
+      'with a topic it returns all entries of that one. Work out yourself which entries matter for the request, in whatever language they are written.',
+    inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'Optional: people, preferences, work, other, or another topic file. Leave out to read everything.' } } },
   },
   {
     name: 'save_memory',
@@ -129,7 +126,7 @@ export const MEMORY_TOOLS = [
   {
     name: 'forget_memory',
     description:
-      'Removes one memory. Give the topic, the entry number and its exact text as read_memory or search_memory showed it; ' +
+      'Removes one memory. Give the topic, the entry number and its exact text as read_memory showed it; ' +
       'if the entry has changed since, nothing is removed.',
     inputSchema: {
       type: 'object',
@@ -144,10 +141,6 @@ export const MEMORY_TOOLS = [
 ]
 
 export const MEMORY_TOOL_DISPLAY = {
-  search_memory: {
-    label: { en: 'Search memory', he: 'חיפוש בזיכרון' },
-    description: { en: 'Looks through what the assistant remembers about you.', he: 'מחפש במה שהעוזר זוכר עליך.' },
-  },
   read_memory: {
     label: { en: 'Read memory', he: 'קריאת זיכרון' },
     description: { en: 'Reads one topic of what the assistant remembers.', he: 'קורא נושא אחד ממה שהעוזר זוכר.' },
