@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -272,20 +272,8 @@ namespace OutlookAiAddIn
             if (html == "") html = null;
             JsonElement format;
             bool hasFormat = input.ValueKind == JsonValueKind.Object && input.TryGetProperty("format", out format) && format.ValueKind == JsonValueKind.Object;
-            if (find != null)
-            {
-                if (insert != null) return ItemErr(tool, "Pass either find (to change a passage) or insert/html with at (to add content), not both.");
-                if ((replaceWith != null ? 1 : 0) + (html != null ? 1 : 0) + (hasFormat ? 1 : 0) != 1)
-                    return ItemErr(tool, "With find pass exactly one of replace_with (new text; an empty string deletes the passage), html (rich replacement: lists, tables, bold/italic/underline) or format (restyle the passage in place).");
-            }
-            else
-            {
-                if ((insert == null) == (html == null))
-                    return ItemErr(tool, "Pass either find (to change a passage), or insert or html with at (to add content).");
-                if (hasFormat) return ItemErr(tool, "format restyles a passage: pass find with it.");
-                if (at != "start" && at != "end" && at != "cursor")
-                    return ItemErr(tool, "at must be start, end or cursor.");
-            }
+            string argError = EditBodyArgs.Check(find != null, replaceWith != null, insert != null, html != null, hasFormat, at);
+            if (argError != null) return ItemErr(tool, argError);
             // Built before anything is changed, so content that cannot be built leaves the body as it was.
             WordXmlBuild build = html != null ? WordXml.Build(HtmlFragment.Parse(html)) : null;
             TextStyleArgs style = hasFormat ? ReadTextStyle(input.GetProperty("format"), tool) : null;

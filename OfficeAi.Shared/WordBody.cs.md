@@ -1,4 +1,4 @@
-# `WordTools.Direction.cs`
+# `WordBody.cs` (text direction)
 
 ## Why `ApplyAutoDirection` exists
 

@@ -468,7 +468,7 @@ export const ITEM_WINDOW_TOOLS = [
         replace_with: { type: 'string', description: 'The new text for that passage. Line breaks as \n.' },
         match: { type: 'number', description: 'Which occurrence of find to replace, when it appears more than once (1 = first). Only after an error listed them.' },
         insert: { type: 'string', description: 'Text to add. Line breaks as \n.' },
-        html: { type: 'string', description: 'Rich content instead of insert (with at) or replace_with (with find): <p> <h1>-<h3> <ul>/<ol>/<li> <b> <i> <u> <br/> and <table> with <tr>/<th>/<td>. Well-formed XHTML, no attributes.' },
+        html: { type: 'string', description: 'Rich content instead of insert (with at) or replace_with (with find). It is block content: every <p>, list and table starts new paragraphs, so inside a sentence it splits the sentence; to change how a word or phrase looks use format instead. <p> <h1>-<h3> <ul>/<ol>/<li> <b> <i> <u> <br/> and <table> with <tr>/<th>/<td>. Well-formed XHTML, no attributes.' },
         format: {
           type: 'object',
           description: 'With find only: restyle that passage in place, leaving its text. Pass at least one property.',
