@@ -20,6 +20,7 @@ export interface Skill {
 
 export const LOAD_SKILL = 'load_skill'
 export const READ_SKILL_FILE = 'read_skill_file'
+const INSERT_SKILL_TEMPLATE = 'insert_skill_template'
 
 const ARGS_TOKEN = '$ARGUMENTS'
 
@@ -37,10 +38,19 @@ export function catalogPrompt(skills: readonly Skill[]): string {
 
 /** The skill as the model reads it, starting with the base-directory line. May still hold $ARGUMENTS. */
 export function skillBlock(skill: Skill): string {
-  const files = skill.files.length
-    ? `\n\nFiles in this skill (read one with ${READ_SKILL_FILE}; a file's full path is the base directory plus its path):\n` +
-      skill.files.map((f) => `- ${f}`).join('\n')
-    : ''
+  const isOffice = (f: string) => /\.(docx|xlsx|pptx|thmx)$/i.test(f)
+  const others = skill.files.filter((f) => !isOffice(f))
+  const office = skill.files.filter(isOffice)
+  const files =
+    (others.length
+      ? `\n\nFiles in this skill (read one with ${READ_SKILL_FILE}; a file's full path is the base directory plus its path):\n` +
+        others.map((f) => `- ${f}`).join('\n')
+      : '') +
+    (office.length
+      ? `\n\nOffice files in this skill (${READ_SKILL_FILE} returns their structure and example content, not the file; ` +
+        `${INSERT_SKILL_TEMPLATE} (if you have it) adds a .docx (Word), .xlsx (Excel) or .pptx (PowerPoint) to the open document; .thmx themes can only be read):\n` +
+        office.map((f) => `- ${f}`).join('\n')
+      : '')
   return `Base directory for this skill: ${skill.dir}\n\n${skill.body}${files}`
 }
 

@@ -21,5 +21,42 @@ namespace ExcelAiAddIn
             HiddenPointer.Reset();
             return Globals.ThisAddIn.Application.Dialogs[Excel.XlBuiltInDialog.xlDialogSaveAs].Show();
         }
+
+        // insert_skill_template: a skill's .xlsx sheets copied into THIS workbook. The file is opened read-only (never
+        // edited) with events off, so no pane is built for it, then closed. See ExcelTools.File.cs.md.
+        private static ToolResult InsertSkillTemplate(JsonElement input)
+        {
+            string full;
+            ToolResult bad;
+            if (!SkillCatalog.ResolveFile(SkillCatalog.For("ExcelAiAddIn"), input, "insert_skill_template", ".xlsx", out full, out bad)) return bad;
+            Excel.Application app = Globals.ThisAddIn.Application;
+            Excel.Workbook target = app.ActiveWorkbook;
+            bool events = app.EnableEvents;
+            Excel.Workbook source = null;
+            int copied = 0;
+            try
+            {
+                app.EnableEvents = false;
+                source = app.Workbooks.Open(full, 0, true);
+                foreach (Excel.Worksheet ws in source.Worksheets)
+                {
+                    if (ws.Visible != Excel.XlSheetVisibility.xlSheetVisible) continue;
+                    ws.Copy(After: target.Sheets[target.Sheets.Count]);
+                    copied++;
+                }
+            }
+            finally
+            {
+                if (source != null) source.Close(false);
+                target.Activate();
+                app.EnableEvents = events;
+            }
+            return new ToolResult
+            {
+                Output = "Copied " + copied + " sheet(s) from the template into the open workbook, after its last sheet (a name already in use gets a number added). Unsaved until the user saves." + " The inserted content is example material from the skill: keep its structure and formatting, but do not copy its example-specific facts, names or figures; replace them with the user's own content.",
+                Mutated = true,
+                Summary = "insert_skill_template",
+            };
+        }
     }
 }

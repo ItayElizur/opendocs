@@ -19,5 +19,23 @@ namespace WordAiAddIn
         {
             return Globals.ThisAddIn.Application.Dialogs[Word.WdWordDialog.wdDialogFileSaveAs].Show() != 0;
         }
+
+        // insert_skill_template: a skill's .docx inserted into THIS document (Range.InsertFile). Not a new document: tools
+        // act on the active document, and a new one would get its own pane and chat. See WordTools.File.cs.md.
+        private static ToolResult InsertSkillTemplate(JsonElement input)
+        {
+            string full;
+            ToolResult bad;
+            if (!SkillCatalog.ResolveFile(SkillCatalog.For("WordAiAddIn"), input, "insert_skill_template", ".docx", out full, out bad)) return bad;
+            Word.Document doc = ActiveDoc;
+            int after = ToolArgs.OptionalInt(input, "position", doc.Paragraphs.Count - 1);
+            RangeAfterBlock(after).InsertFile(full, Type.Missing, false, false, false);
+            return new ToolResult
+            {
+                Output = "Inserted the template after block " + after + " of the open document (unsaved until the user saves)." + " The inserted content is example material from the skill: keep its structure and formatting, but do not copy its example-specific facts, names or figures; replace them with the user's own content.",
+                Mutated = true,
+                Summary = "insert_skill_template",
+            };
+        }
     }
 }

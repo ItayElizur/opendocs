@@ -125,6 +125,8 @@ namespace WordAiAddIn
                             return EditTextbox(input);
                         case "save":
                             return SaveDocument(input);
+                        case "insert_skill_template":
+                            return InsertSkillTemplate(input);
                         case "undo_last_action":
                             return UndoLastAction();
                         case "redo_last_action":
