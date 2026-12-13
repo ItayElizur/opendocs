@@ -7,7 +7,7 @@
 #   .\uninstall.ps1 -RemoveTrustedCert     # also untrusts the signing certificate
 #   .\uninstall.ps1 -CurrentUser           # removes an install made with install.ps1 -CurrentUser (no admin needed)
 #   .\uninstall.ps1 -WhatIf                # list what it would remove and remove nothing
-#   .\uninstall.ps1 -CurrentUser -RemoveUserData   # also deletes this account's chats, settings, keys and skills
+#   .\uninstall.ps1 -CurrentUser -RemoveUserData   # also deletes this account's chats, settings, keys, skills and memory notes
 #
 # The user's data (%LOCALAPPDATA%\OpenDocs\<App>\: chats, settings, API keys, own and Marketplace skills) is kept unless
 # -RemoveUserData is given, and then only the account running this script loses it.
@@ -93,6 +93,15 @@ foreach ($root in $installRoots) {
     if ($App -eq 'All' -and (Test-Path $skillsPath)) {
         Remove-Item $skillsPath -Recurse -Force
         Write-Host "$removed the installed skills at $skillsPath."
+    }
+}
+
+# The memory notes are shared by all four apps, so they go only when every app is removed.
+if ($RemoveUserData -and $App -eq 'All') {
+    $memoryDir = "$env:LOCALAPPDATA\OpenDocs\Memory"
+    if (Test-Path $memoryDir) {
+        if ($PSCmdlet.ShouldProcess($memoryDir, 'Remove')) { Remove-Item $memoryDir -Recurse -Force }
+        Write-Host "$removed this account's memory notes at $memoryDir."
     }
 }
 

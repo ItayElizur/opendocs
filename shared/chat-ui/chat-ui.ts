@@ -92,6 +92,9 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   reasoningHigh:        { en: 'High', he: 'גבוה' },
   reasoningXHigh:       { en: 'Extra high', he: 'גבוה במיוחד' },
   sectionDeveloper:     { en: 'Developer tools', he: 'כלי פיתוח' },
+  sectionMemory:        { en: 'Memory', he: 'זיכרון' },
+  memoryNote:           { en: 'The assistant can remember facts you tell it, as notes you can read and edit in a folder. Memories are stored only on this computer, but the ones the assistant reads are sent to your AI provider with the conversation.', he: 'העוזר יכול לזכור עובדות שסיפרת לו, כהערות שאפשר לקרוא ולערוך בתיקייה. הזיכרונות נשמרים רק במחשב הזה, אבל אלה שהעוזר קורא נשלחים לספק הבינה המלאכותית שלך יחד עם השיחה.' },
+  openMemoryFolder:     { en: 'Open memory folder', he: 'פתיחת תיקיית הזיכרון' },
   developerToolsLabel:  { en: 'Enable the ! tool palette', he: 'הפעל את לוח הכלים !' },
   developerToolsNote:   { en: 'Type ! at the start of a message to run any tool directly, without the model. The editing mode still limits which tools run.', he: 'הקלד ! בתחילת הודעה כדי להריץ כלי ישירות, בלי המודל. מצב העריכה עדיין מגביל אילו כלים רצים.' },
   confirmGenericTitle:  { en: 'Allow this action?', he: 'לאשר את הפעולה?' },
@@ -281,6 +284,8 @@ export interface ChatUIOptions {
   tools?: ToolDisplayEntry[]
   /** The skills the user may call with "/name", for the "/" list. Picking one only fills the box; onSend gets the text. */
   skills?: PaletteSkill[]
+  /** Long-term memory is on: the settings screen gets an "Open memory folder" button. Omit when the administrator turned memory off. */
+  memory?: { openFolder: () => void }
   /** Fires immediately when a tool is toggled on/off in the settings view - registration takes effect right away, not gated behind Save. */
   onToolRegistrationChange?: (registered: string[]) => void
   // Pre-fills the settings form on mount (e.g. from the host app's own
@@ -736,6 +741,11 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <textarea class="ai-doc-message" id="docMessageInput" data-t-placeholder="docMessagePlaceholder" maxlength="8192"></textarea>
           <p class="ai-settings-section-note" data-t="docMessageSaveNote">Applies at the start of the next New chat, not the current conversation.</p>
         </div>
+        ${options.memory ? `<div class="ai-settings-section">
+          <h4 data-t="sectionMemory">Memory</h4>
+          <p class="ai-settings-section-note" data-t="memoryNote">The assistant can remember facts you tell it, as notes you can read and edit in a folder. Memories are stored only on this computer, but the ones the assistant reads are sent to your AI provider with the conversation.</p>
+          <button class="ai-btn-secondary" id="openMemoryFolder" data-t="openMemoryFolder" type="button">Open memory folder</button>
+        </div>` : ''}
         <div class="ai-settings-section">
           <h4 data-t="settingsLanguage">Language</h4>
           <p class="ai-settings-section-note" data-t="langDefaultNote">Default follows Office's own display language, checked once when the panel opens.</p>
@@ -1299,6 +1309,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // ---- "!" direct-call palette (Developer tools) ----
   // Pure rules live in tool-palette.ts; this is the popup and the keyboard.
   const paletteEl = root.querySelector<HTMLDivElement>('#palette')!
+  root.querySelector<HTMLButtonElement>('#openMemoryFolder')?.addEventListener('click', () => options.memory?.openFolder())
   const developerToolsBox = root.querySelector<HTMLInputElement>('[data-field="developerTools"]')!
   developerToolsBox.checked = developerTools
   let paletteSel = 0

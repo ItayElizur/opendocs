@@ -1,5 +1,6 @@
 import type { ToolExecution } from '@officeai/agent-core'
 import { randomId } from '@officeai/agent-core'
+import type { MemoryInfo } from './memory'
 import type { Skill } from './skills'
 
 // WebView2 <-> .NET WebMessage bridge (chrome.webview.postMessage <->
@@ -386,6 +387,19 @@ export function injectedAiDefaults(): AiDefaults | null {
 export function injectedSkillServer(): SkillServer | null {
   const s = (globalThis as { __opendocsSkillServer?: unknown }).__opendocsSkillServer as Record<string, unknown> | null | undefined
   return s && typeof s.url === 'string' && s.url.trim() !== '' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
+}
+
+// Long-term memory (OfficeAi.Shared/MemoryStore.PageJson), injected by the host; missing or malformed means off.
+export function injectedMemory(): MemoryInfo {
+  const m = (globalThis as { __opendocsMemory?: unknown }).__opendocsMemory as Record<string, unknown> | null | undefined
+  if (!m || m.enabled !== true || !Array.isArray(m.topics)) return { enabled: false, topics: [] }
+  const topics = m.topics.filter((t): t is { name: string; count: number } => typeof t?.name === 'string' && typeof t?.count === 'number')
+  return { enabled: true, topics }
+}
+
+/** The settings screen's "Open memory folder": the host creates the folder if needed and opens it in Explorer. */
+export function openMemoryFolder(): void {
+  chrome.webview.postMessage({ kind: 'memory-open-folder' })
 }
 
 // The Office app this pane runs in (ModePolicy.AppOf), injected by the host; null on an unexpected value.

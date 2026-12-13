@@ -285,6 +285,20 @@ installing it, the reverse proxy, backups and deleting a skill. Without `skillSe
 - A published skill can't be changed. To fix one, delete it on the server (its README shows how), which frees its name,
   and publish it again.
 
+### Long-term memory (`memory`)
+
+The assistant can save facts a user tells it (people, preferences, work) as Markdown notes in
+`%LOCALAPPDATA%\OpenDocs\Memory\` on that user's computer, and read them back in later chats. The notes are stored
+only there, but whatever the assistant reads is sent to the configured AI provider with the conversation. To turn
+it off for everyone:
+
+```jsonc
+"memory": false
+```
+
+This removes the memory tools, their part of the prompt and the settings button in every app, and the add-in refuses
+the tools. A missing key or `true` leaves it on; any other value turns it off. It never switches editing modes off.
+
 ### Changing the policy
 
 The add-ins read `policy.json` when an Office app starts, so a change takes effect when users restart Office.

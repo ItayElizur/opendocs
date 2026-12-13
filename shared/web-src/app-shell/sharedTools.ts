@@ -98,3 +98,66 @@ export const SKILL_TOOL_DISPLAY = {
     description: { en: 'Reads a reference or template file that belongs to a skill.', he: 'קורא קובץ עזר או תבנית ששייכים למיומנות.' },
   },
 }
+
+// The memory tools (memory.ts, OfficeAi.Shared/MemoryStore.cs). Like the skill tools, bootstrap.ts adds them itself (unless
+// policy.json says "memory": false) and counts them read-only in every mode; they are in no app's entry.ts or tier list.
+export const MEMORY_TOOLS = [
+  {
+    name: 'search_memory',
+    description: "Searches the user's saved long-term memories (all topics) for any of the words in the query.",
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to look for, e.g. a name or a subject.' } }, required: ['query'] },
+  },
+  {
+    name: 'read_memory',
+    description: 'Reads every entry of one memory topic, numbered.',
+    inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'A topic name, e.g. people, preferences, work, other.' } }, required: ['topic'] },
+  },
+  {
+    name: 'save_memory',
+    description:
+      'Saves one short, stable fact to long-term memory (people, preferences, work or other). One fact per call, one line, written so it makes sense on its own. ' +
+      'Follow the memory rules in the system prompt, and tell the user what you saved.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: 'people, preferences, work or other.' },
+        fact: { type: 'string', description: 'The fact, at most 1000 characters.' },
+      },
+      required: ['topic', 'fact'],
+    },
+  },
+  {
+    name: 'forget_memory',
+    description:
+      'Removes one memory. Give the topic, the entry number and its exact text as read_memory or search_memory showed it; ' +
+      'if the entry has changed since, nothing is removed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: 'The topic the entry is in.' },
+        number: { type: 'integer', description: "The entry's number." },
+        text: { type: 'string', description: "The entry's exact text." },
+      },
+      required: ['topic', 'number', 'text'],
+    },
+  },
+]
+
+export const MEMORY_TOOL_DISPLAY = {
+  search_memory: {
+    label: { en: 'Search memory', he: 'חיפוש בזיכרון' },
+    description: { en: 'Looks through what the assistant remembers about you.', he: 'מחפש במה שהעוזר זוכר עליך.' },
+  },
+  read_memory: {
+    label: { en: 'Read memory', he: 'קריאת זיכרון' },
+    description: { en: 'Reads one topic of what the assistant remembers.', he: 'קורא נושא אחד ממה שהעוזר זוכר.' },
+  },
+  save_memory: {
+    label: { en: 'Remember', he: 'שמירה בזיכרון' },
+    description: { en: 'Saves a fact to the assistant\'s memory on this computer.', he: 'שומר עובדה בזיכרון של העוזר במחשב הזה.' },
+  },
+  forget_memory: {
+    label: { en: 'Forget', he: 'מחיקה מהזיכרון' },
+    description: { en: 'Removes one fact from the assistant\'s memory.', he: 'מסיר עובדה אחת מהזיכרון של העוזר.' },
+  },
+}

@@ -53,6 +53,8 @@ Outlook's `preview_action` (the panel's Approve/Deny card lookup) is the one nam
 
 The two skill tools, `load_skill` and `read_skill_file`, are the same kind of exception: they only read, `bootstrap.ts` adds them (when the app has skills) and counts them read-only in every mode, and `PaneHostBase` answers `read_skill_file` before the app's own gate. Do not add them to any C# set or `entry.ts` array either.
 
+The four memory tools (`search_memory`, `read_memory`, `save_memory`, `forget_memory`) are the same: `bootstrap.ts` adds them (unless `policy.json` says `"memory": false`) and counts them read-only in every mode, and `PaneHostBase` answers them before the app's own gate through `MemoryStore.Execute`. `save_memory` and `forget_memory` write only to the user's own memory folder, never to the document or mailbox. Do not add any of them to a C# set or `entry.ts` array.
+
 `OfficeAi.Shared.Tests/TierListsAgreeTests.cs` now reads the C# sets and the matching TypeScript arrays (`entry.ts`, or `tools.ts` for Excel's and PowerPoint's read-only lists) and fails when they differ
 (Word, Excel and PowerPoint read-only lists; all of Outlook's tiers), so run `dotnet test OfficeAi.Shared.Tests` after touching either side.
 

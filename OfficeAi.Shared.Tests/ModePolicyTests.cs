@@ -226,4 +226,16 @@ public class ModePolicyTests
         Assert.True(dir != null, "repo root (CLAUDE.md) not found above the test folder");
         return dir;
     }
+
+    [Theory]
+    [InlineData("{ }", true)]
+    [InlineData("{ \"memory\": true }", true)]
+    [InlineData("{ \"memory\": false }", false)]
+    [InlineData("{ \"memory\": \"no\" }", false)]
+    public void Memory_IsOnUnlessFalseOrBad_AndNeverSwitchesModesOff(string json, bool on)
+    {
+        var p = ModePolicy.Parse(json);
+        Assert.Equal(on, p.Memory);
+        Assert.Empty(p.Disabled["Word"]);
+    }
 }

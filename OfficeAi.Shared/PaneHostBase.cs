@@ -183,6 +183,9 @@ namespace OfficeAi.Shared
             if (_mode != null) SetEditingMode(_mode.Value);
             // Read-only and the same in every app, so it is answered here and is in no app's tier set (see SkillCatalog).
             if (name == SkillCatalog.ReadToolName) return Task.FromResult(SkillCatalog.ReadSkillFile(SkillCatalog.For(_appDataFolderName), input));
+            // Same for the memory tools: every mode, no Approve card, in no tier set; refused when policy.json says "memory": false.
+            if (MemoryStore.IsTool(name))
+                return Task.FromResult(MemoryStore.Execute(DataPaths.Memory(), ModePolicy.MemoryEnabled(), ModePolicy.AppOf(_appDataFolderName), name, input));
             return ExecuteTool(name, input);
         }
 
@@ -284,6 +287,15 @@ namespace OfficeAi.Shared
                 // so they inherit the per-document keying and lazy-COM-
                 // resolution rule for free, same as chat history above.
                 // The page lost keyboard focus (to another program, or to the document): see StartFocusReturnWatch.
+                case "memory-open-folder":
+                    if (!ModePolicy.MemoryEnabled()) break;
+                    try
+                    {
+                        System.IO.Directory.CreateDirectory(DataPaths.Memory());
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DataPaths.Memory()) { UseShellExecute = true });
+                    }
+                    catch (Exception ex) { DebugLog.WriteException("memory-open-folder", ex); }
+                    break;
                 case "pane-blur":
                     StartFocusReturnWatch();
                     break;

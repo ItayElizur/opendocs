@@ -12,4 +12,10 @@ public class DataPathsTests
         Assert.Equal(expected, DataPaths.For("WordAiAddIn"));
         Assert.Equal(expected, DataPaths.For("Word"));
     }
+
+    [Fact]
+    public void Memory_IsOneFolderForAllApps()
+    {
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenDocs", "Memory"), DataPaths.Memory());
+    }
 }

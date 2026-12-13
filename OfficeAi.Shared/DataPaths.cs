@@ -13,5 +13,11 @@ namespace OfficeAi.Shared
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenDocs", ModePolicy.AppOf(addIn));
         }
+
+        /// <summary>The long-term memory folder, shared by all four apps (MemoryStore).</summary>
+        public static string Memory()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenDocs", "Memory");
+        }
     }
 }

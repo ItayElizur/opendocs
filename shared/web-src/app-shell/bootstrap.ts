@@ -19,6 +19,8 @@ import {
   injectedDisabledModes,
   injectedApprovals,
   injectedSkills,
+  injectedMemory,
+  openMemoryFolder,
   injectedSkillServer,
   uninstallSkill,
   removeSkill,
@@ -36,7 +38,8 @@ import {
 import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
-import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { memoryPrompt } from './memory'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
@@ -557,9 +560,16 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // two skill tools only read, so this page counts them read-only in every mode and no app's tier list names them.
   const skills = injectedSkills()
   const skillTools = skills.length > 0 ? SKILL_TOOLS : []
-  const tools = [...config.tools, ...skillTools]
-  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}) }
-  const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name)]
+  // Memory (MemoryStore.cs) is the same: its tools are added here, unless policy.json says "memory": false, and count as read-only.
+  const memory = injectedMemory()
+  const memoryTools = memory.enabled ? MEMORY_TOOLS : []
+  const tools = [...config.tools, ...skillTools, ...memoryTools]
+  const toolDisplay: Record<string, ToolDisplayInfo> = {
+    ...config.toolDisplay,
+    ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}),
+    ...(memory.enabled ? MEMORY_TOOL_DISPLAY : {}),
+  }
+  const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name), ...memoryTools.map((t) => t.name)]
 
   const readOnlySet = new Set(readOnlyTools)
 
@@ -797,6 +807,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     marketplace,
     starters: config.starters,
     tools: toolDisplayList,
+    memory: memory.enabled ? { openFolder: openMemoryFolder } : undefined,
     skills: skills.filter((s) => s.userInvocable).map(({ name, description, argumentHint }) => ({ name, description, argumentHint })),
     scopeUnit: config.scopeUnit,
     modes: allModes,
@@ -1095,7 +1106,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // only changes at conversation-start boundaries - see beginConversation()
     // above - and is labeled explicitly as user-supplied so the model treats
     // it as standing instructions from the user, not as system policy.
-    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
+    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills) + memoryPrompt(memory),
     events: {
       onText: (text) => {
         textStreamedSinceGroup = true

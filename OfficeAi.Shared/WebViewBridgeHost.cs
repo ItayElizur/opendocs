@@ -81,6 +81,8 @@ namespace OfficeAi.Shared
                 "window.__opendocsSkills = " + skillsJson + ";" +
                 // The skill marketplace from policy.json, or null (no Marketplace screen).
                 "window.__opendocsSkillServer = " + ModePolicy.SkillServerJson(ModePolicy.SkillServer()) + ";" +
+                // Long-term memory (MemoryStore): on or off by policy.json, and the topics with their entry counts for the prompt.
+                "window.__opendocsMemory = " + MemoryStore.PageJson(DataPaths.Memory(), ModePolicy.MemoryEnabled()) + ";" +
                 "window.__opendocsApp = " + JsonSerializer.Serialize(ModePolicy.AppOf(_appDataFolderName)) + ";" +
                 // The AI connection a new user starts with, from policy.json, or null (settings.ts).
                 "window.__opendocsAiDefaults = " + ModePolicy.AiDefaultsJson(ModePolicy.AiDefaults()) + ";" +
