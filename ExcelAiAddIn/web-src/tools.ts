@@ -156,10 +156,10 @@ const EXCEL_OPS: OpSpec[] = [
       bold: { type: 'boolean' },
       italic: { type: 'boolean' },
       numberFormat: { type: 'string' },
-      fillColor: { type: 'string', description: 'Hex color, e.g. "#FFFF00".' },
+      fillColor: { type: 'string', description: 'Hex color, e.g. "#FFFF00". "none" (or null) clears the fill.' },
       fontName: { type: 'string' },
       fontSize: { type: 'number' },
-      fontColor: { type: 'string', description: 'Hex color, e.g. "#FF0000".' },
+      fontColor: { type: 'string', description: 'Hex color, e.g. "#FF0000". "auto" (or null) resets to the automatic color.' },
       strikethrough: { type: 'boolean' },
       underline: {
         description: 'true = single underline, false = none, or a specific style name.',
@@ -224,7 +224,7 @@ const EXCEL_OPS: OpSpec[] = [
   },
   {
     kind: 'set_col_width', group: 'Layout',
-    props: { column: { type: 'number', description: '1-based' }, count: { type: 'number', description: 'Default 1.' }, widthPx: { type: 'number' } },
+    props: { column: { description: '1-based column number, or column letters like "D" (the whole column).' }, count: { type: 'number', description: 'Default 1.' }, widthPx: { type: 'number' } },
     required: ['column', 'widthPx'],
   },
   {
@@ -234,7 +234,7 @@ const EXCEL_OPS: OpSpec[] = [
   },
   {
     kind: 'set_cols_hidden', group: 'Layout',
-    props: { column: { type: 'number', description: '1-based' }, count: { type: 'number', description: 'Default 1.' }, hidden: { type: 'boolean' } },
+    props: { column: { description: '1-based column number, or column letters like "D" (the whole column).' }, count: { type: 'number', description: 'Default 1.' }, hidden: { type: 'boolean' } },
     required: ['column', 'hidden'],
   },
   {
@@ -260,8 +260,8 @@ const EXCEL_OPS: OpSpec[] = [
   // --- Structure ---
   { kind: 'insert_rows', group: 'Structure', props: { startRow: { type: 'number', description: '1-based' }, count: { type: 'number' } }, required: ['startRow', 'count'] },
   { kind: 'delete_rows', group: 'Structure', props: { startRow: { type: 'number', description: '1-based' }, count: { type: 'number' } }, required: ['startRow', 'count'] },
-  { kind: 'insert_cols', group: 'Structure', props: { startCol: { type: 'number', description: '1-based' }, count: { type: 'number' } }, required: ['startCol', 'count'] },
-  { kind: 'delete_cols', group: 'Structure', props: { startCol: { type: 'number', description: '1-based' }, count: { type: 'number' } }, required: ['startCol', 'count'] },
+  { kind: 'insert_cols', group: 'Structure', props: { startCol: { description: '1-based column number, or column letters like "D" (the whole column).' }, count: { type: 'number' } }, required: ['startCol', 'count'] },
+  { kind: 'delete_cols', group: 'Structure', props: { startCol: { description: '1-based column number, or column letters like "D" (the whole column).' }, count: { type: 'number' } }, required: ['startCol', 'count'] },
   { kind: 'add_sheet', group: 'Structure', props: { name: { type: 'string' } }, required: ['name'] },
   { kind: 'delete_sheet', group: 'Structure', props: {} },
   { kind: 'duplicate_sheet', group: 'Structure', props: { name: { type: 'string' } } },

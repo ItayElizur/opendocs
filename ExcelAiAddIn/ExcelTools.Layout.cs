@@ -17,9 +17,19 @@ namespace ExcelAiAddIn
             if (insert) rows.EntireRow.Insert(); else rows.EntireRow.Delete();
         }
 
+        // A column given as a number (4) or as letters ("D", or the string "4"); the model sends either.
+        private static int ColArg(JsonElement op, string name)
+        {
+            JsonElement v = op.GetProperty(name);
+            int n = v.ValueKind == JsonValueKind.Number ? v.GetInt32()
+                : int.TryParse(v.GetString(), out int parsed) ? parsed : TextUtil.ColumnNumber(v.GetString());
+            if (n < 1) throw new ArgumentException(name + ": '" + v + "' is not a column number or column letters like \"D\".");
+            return n;
+        }
+
         private static void InsertDeleteCols(JsonElement op, bool insert)
         {
-            int startCol = op.GetProperty("startCol").GetInt32();
+            int startCol = ColArg(op, "startCol");
             int count = op.GetProperty("count").GetInt32();
             string startLetter = TextUtil.ColumnLetter(startCol);
             string endLetter = TextUtil.ColumnLetter(startCol + count - 1);
@@ -53,7 +63,7 @@ namespace ExcelAiAddIn
         // approximation (px-5)/7 (not exact for other default fonts).
         private static void SetColWidth(JsonElement op)
         {
-            int col = op.GetProperty("column").GetInt32();
+            int col = ColArg(op, "column");
             int count = op.TryGetProperty("count", out var c) ? c.GetInt32() : 1;
             double widthPx = op.GetProperty("widthPx").GetDouble();
             double charWidth = Math.Max(0, (widthPx - 5) / 7.0);
@@ -72,7 +82,7 @@ namespace ExcelAiAddIn
 
         private static void SetColsHidden(JsonElement op)
         {
-            int col = op.GetProperty("column").GetInt32();
+            int col = ColArg(op, "column");
             int count = op.TryGetProperty("count", out var c) ? c.GetInt32() : 1;
             bool hidden = op.GetProperty("hidden").GetBoolean();
             string startLetter = TextUtil.ColumnLetter(col);

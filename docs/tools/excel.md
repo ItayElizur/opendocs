@@ -9,7 +9,7 @@ architecture.
 10 read/query tools plus `propose_operations` and `save`. The read side is
 (`get_workbook_context`, `read_range`, `read_cells`,
 `select_range`, `read_formats`, `read_sheet_features`, `read_chart`, `find_cells`, `trace_precedents`,
-`trace_dependents`). `get_workbook_context` reports a selected chart, picture or shape by kind and name (`Selection: chart "Chart 1" (an object, not cells)`); it used to fail with a COM cast error whenever one was selected. `read_sheet_features` lists every chart and other shape by name, kind and anchor cell. `read_chart` takes `chartPath` (optional when the sheet has one chart) and `sheet`, and reports one chart in the words `edit_chart` takes: type, title, legend, position and size, style and palette, each series (name, source formula, colour or line, own type, secondary axis, labels, trendlines), per-slice colours of a pie or doughnut, and each axis (title, gridlines, scale, number format). It is read-only, in both tier lists (`ExcelTools.cs` `AlwaysAllowedTools`, `tools.ts` `READ_ONLY_TOOL_NAMES`) (`ExcelTools.ChartRead.cs`). `read_range`, `select_range`, `read_formats`, `trace_precedents` and `trace_dependents` take `sheet` and `address`;
+`trace_dependents`). `get_workbook_context` reports a selected chart, picture or shape by kind and name (`Selection: chart "Chart 1" (an object, not cells)`); it used to fail with a COM cast error whenever one was selected. `read_sheet_features` lists every chart and other shape by name, kind and anchor cell, and each conditional format rule (range, type, operator, formulas, fill and font colour; color scales, data bars and top/bottom rules are only named). `read_chart` takes `chartPath` (optional when the sheet has one chart) and `sheet`, and reports one chart in the words `edit_chart` takes: type, title, legend, position and size, style and palette, each series (name, source formula, colour or line, own type, secondary axis, labels, trendlines), per-slice colours of a pie or doughnut, and each axis (title, gridlines, scale, number format). It is read-only, in both tier lists (`ExcelTools.cs` `AlwaysAllowedTools`, `tools.ts` `READ_ONLY_TOOL_NAMES`) (`ExcelTools.ChartRead.cs`). `read_range`, `select_range`, `read_formats`, `trace_precedents` and `trace_dependents` take `sheet` and `address`;
 `read_cells` takes `sheet` and `addresses` (an array); `find_cells` takes `query`, `regex`, `look_in`, `sheetId`, `allSheets`,
 `errors_only` and `max_results`. There is no `load_guide` tool (deliberately out of scope — not needed at the
 current number of operations).
@@ -44,6 +44,8 @@ scan, the categorical VSTO/COM advantage over Office.js's wildcard-only `Range.f
 ## `propose_operations` operation kinds (54)
 
 When the policy asks for approval, each operation of a call gets its own card (`web-src/confirm.ts`), one after another: kind, sheet and address/range (or row/column number and count, or source and target for copy/move) and a short preview of the new value. Declining one leaves the others, and the model is told what was declined. Unproven against live Excel.
+
+Column arguments (`startCol` of `insert_cols`/`delete_cols`, `column` of `set_col_width`/`set_cols_hidden`) take a number or column letters (`"D"`), converted by `TextUtil.ColumnNumber`. `format_range` clears a fill with `fillColor: "none"` (or `null`) and resets the font colour with `fontColor: "auto"` (or `null`). Unproven against live Excel.
 
 | Group | Kinds |
 |---|---|
