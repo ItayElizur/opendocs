@@ -14,11 +14,13 @@ const short = (v: unknown): string => {
 
 const isOp = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 'object'
 
-// "set cell Sheet1!B2 = 42", "clear range A1:C9", "delete rows row 5 ×3", "copy range A1:B2 → D1".
+// "set cell Sheet1!B2 = 42", "clear range A1:C9", "delete rows row 5 ×3", "delete cols column 2 ×1", "copy range A1:B2 → D1".
 export function describeOperation(op: Record<string, unknown>): string {
   const kind = typeof op.kind === 'string' ? op.kind.replace(/_/g, ' ') : 'operation'
   const target = [op.sheet, op.address ?? op.range ?? op.sourceRange].filter((v) => typeof v === 'string' && v).join('!')
-  const rows = op.startRow === undefined ? '' : `row ${op.startRow}${op.count === undefined ? '' : ` ×${op.count}`}`
+  const row = op.startRow ?? op.row
+  const col = op.startCol ?? op.column
+  const rows = [row === undefined ? '' : `row ${row}`, col === undefined ? '' : `column ${col}`, (row ?? col) === undefined || op.count === undefined ? '' : `×${op.count}`].filter(Boolean).join(' ')
   const to = op.targetCell === undefined ? '' : `→ ${short(op.targetCell)}`
   const what = op.formula ?? op.value ?? op.values ?? op.name ?? op.find
   const replace = op.find !== undefined && op.replace !== undefined ? ` → ${short(op.replace)}` : ''

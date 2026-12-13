@@ -25,6 +25,8 @@ describe('Excel confirm card', () => {
 
   it('names the target of operations that have no address or range', () => {
     expect(describeOperation({ kind: 'delete_rows', startRow: 5, count: 3 })).toBe('delete rows row 5 ×3')
+    expect(describeOperation({ kind: 'delete_cols', startCol: 2, count: 1 })).toBe('delete cols column 2 ×1')
+    expect(describeOperation({ kind: 'set_col_width', column: 4, widthPx: 80 })).toBe('set col width column 4')
     expect(describeOperation({ kind: 'copy_range', sourceRange: 'A1:B2', targetCell: 'D1' })).toBe('copy range A1:B2 → D1')
     expect(describeOperation({ kind: 'delete_sheet', sheet: 'Old' })).toBe('delete sheet Old')
     expect(describeOperation({ kind: 'find_replace', find: 'a', replace: 'b' })).toBe('find replace = a → b')
