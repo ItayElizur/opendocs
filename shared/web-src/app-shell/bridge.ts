@@ -9,6 +9,7 @@ import type { Skill } from './skills'
 declare const chrome: {
   webview: {
     postMessage(message: unknown): void
+    postMessageWithAdditionalObjects(message: unknown, objects: unknown[]): void
     addEventListener(type: 'message', listener: (ev: { data: unknown }) => void): void
   }
 }
@@ -205,6 +206,50 @@ export function reloadWithNewSkills(): void {
   chrome.webview.postMessage({ kind: 'reload-with-new-skills' })
 }
 
+/** The user's own skill packed for upload (SkillPackage.PackFolder / CheckUploadZip). */
+export interface PackedSkill {
+  name: string
+  description: string
+  files: Array<{ path: string; size: number }>
+  zipBase64: string
+  /** Already published from this folder, under this id. */
+  publishedId: string | null
+}
+
+/** The Windows folder dialog, starting in this app's skills folder; data is null when the user cancels. */
+export function pickSkillFolder(): Promise<SkillReply<PackedSkill | null>> {
+  return skillRequest('skill-pick-folder', {})
+}
+
+/** Packs a folder dropped on the pane. WebView2 hands the host the folder's path with the File; the page never names it. */
+export function packDroppedFolder(file: File): Promise<SkillReply<PackedSkill>> {
+  const requestId = randomId()
+  return new Promise((resolve) => {
+    pendingSkillReplies.set(requestId, resolve as (reply: SkillReply<unknown>) => void)
+    chrome.webview.postMessageWithAdditionalObjects({ kind: 'skill-pack-dropped', requestId }, [file])
+  })
+}
+
+/** The signed-in user's display name from the directory (Active Directory), or null. */
+export function whoAmI(): Promise<SkillReply<{ name: string | null }>> {
+  return skillRequest('skill-whoami', {})
+}
+
+/** Packs the user's own skill `name` from this app's skills folder (the Installed tab's Upload). */
+export function packSkill(name: string): Promise<SkillReply<PackedSkill>> {
+  return skillRequest('skill-pack', { name })
+}
+
+/** Checks and re-packs a .zip the user chose. */
+export function checkSkillZip(zipBase64: string): Promise<SkillReply<PackedSkill>> {
+  return skillRequest('skill-check-zip', { zipBase64 })
+}
+
+/** After publishing a folder picked or packed above: marks it as published, so Browse shows it as Yours. */
+export function markSkillPublished(name: string, id: string, server: string): Promise<SkillReply<{ name: string }>> {
+  return skillRequest('skill-mark-published', { name, id, server })
+}
+
 /** Every skill in the four apps' user folders, plus this app's IT-installed ones. */
 export function listInstalledSkills(): Promise<SkillReply<{ items: InstalledSkill[] }>> {
   return skillRequest('skills-installed', {})
@@ -340,7 +385,7 @@ export function injectedAiDefaults(): AiDefaults | null {
 // The organization's skill marketplace from policy.json (ModePolicy.SkillServerJson), or null: no Marketplace screen.
 export function injectedSkillServer(): SkillServer | null {
   const s = (globalThis as { __opendocsSkillServer?: unknown }).__opendocsSkillServer as Record<string, unknown> | null | undefined
-  return s && typeof s.url === 'string' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
+  return s && typeof s.url === 'string' && s.url.trim() !== '' && typeof s.allowUpload === 'boolean' ? { url: s.url, allowUpload: s.allowUpload } : null
 }
 
 // The Office app this pane runs in (ModePolicy.AppOf), injected by the host; null on an unexpected value.

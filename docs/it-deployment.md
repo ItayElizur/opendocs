@@ -136,7 +136,10 @@ Claude Code uses); `deploy\skills\README.md` shows the layout and the `SKILL.md`
   cannot change them (in a per-user install the user can, as with `policy.json`: see "Security notes"), and every upgrade replaces them with the package's copy.
 - **A user's own skills:** `%LOCALAPPDATA%\OpenDocs\<App>\Skills\` (for example `OpenDocs\Word\Skills\`). A skill IT
   installed wins over a user's skill of the same name.
-- Office reads skills when an app starts: restart it after adding or changing one.
+- A changed skill applies from the next **New chat** (the + button), or when Office starts.
+- **The skill marketplace:** with a skill server (see "The skill marketplace (`skillServer`)" below), users browse,
+  install and publish skills from the panel. Installs go into the user's own folder, so a skill IT installed still
+  wins.
 - **What a skill can do:** only what the user's editing mode, the policy and the Approve card already allow. A skill
   adds no tools and no permissions, but its text does steer the assistant, so a user's own skill is as trusted as
   what that user types. The assistant can read a skill's own files and nothing else through it. If the assistant
@@ -260,6 +263,28 @@ already connected:
 - An unknown provider, or a `baseUrl` that isn't http(s) or isn't with `custom`, drops only this section: users start with the add-in's own
   defaults, and no mode is switched off. `build-msi.ps1` prints the AI defaults it builds in, but never the key.
 
+### The skill marketplace (`skillServer`)
+
+[opendocs-skill-server](https://github.com/ItayElizur/opendocs-skill-server) is a small self-hosted server (Docker:
+Node and Postgres) where people in your organization publish skills and install each other's. Its README covers
+installing it, the reverse proxy, backups and deleting a skill. Without `skillServer` the panel has no Marketplace.
+
+```jsonc
+"skillServer": { "url": "https://skills.contoso.local", "allowUpload": true }
+```
+
+- `url` must be `https://` (plain `http://` only for `localhost`), with no query string. A missing, empty or bad url
+  hides the Marketplace; it never switches modes off.
+- `"allowUpload": false` lets users browse and install but not publish. A value other than `true` or `false` turns
+  upload off.
+- **There is no sign-in.** Anyone who can reach the server can browse, download and publish, and the name on a skill
+  is whatever the user typed (the panel suggests their Active Directory name). Only make the server reachable on a
+  network you trust.
+- **What an installed skill can do** is the same as any user skill (see "Skills"): it steers the assistant but grants
+  nothing. A skill from the server is as trusted as the person who published it.
+- A published skill can't be changed. To fix one, delete it on the server (its README shows how), which frees its name,
+  and publish it again.
+
 ### Changing the policy
 
 The add-ins read `policy.json` when an Office app starts, so a change takes effect when users restart Office.
@@ -299,7 +324,8 @@ cd deploy
 - **Calls the user types with `!`** (an opt-in developer feature in the panel's settings) never ask for approval:
   the user wrote the call themselves. The editing mode still limits them.
 - **Data and the network:** OpenDocs has no server of its own and no built-in internet features. It sends document
-  content only to the AI provider the user configured.
+  content only to the AI provider the user configured. With a `skillServer`, the panel also talks to that server:
+  search, downloads, and the skills users choose to publish (never document content).
 - **Per-user installs are not under your control.** A user who installs OpenDocs for themselves can edit that copy's
   `policy.json` (it is in their own folder), so the policy is enforced only by an install for every user. While one
   is on the computer, the MSI refuses a per-user install. To stop per-user MSI installs altogether, set the Windows

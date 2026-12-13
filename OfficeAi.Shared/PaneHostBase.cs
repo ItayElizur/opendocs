@@ -368,6 +368,51 @@ namespace OfficeAi.Shared
                         };
                     });
                     break;
+                // Upload: the user's own skill, from a folder (the dialog, or the Installed tab's shortcut) or a zip.
+                // The modal dialog runs after this handler returns: WebView2 events must not block on a modal loop.
+                case "skill-pick-folder":
+                    JsonElement pickRequest = root.Clone();
+                    BeginInvoke((Action)(() => ReplySkill(pickRequest, PickSkillFolder)));
+                    break;
+                case "skill-pack":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        if (!SkillCatalog.IsValidName(name)) throw new SkillPackageException("bad_name", "'" + name + "' is not a skill name.");
+                        return PackedReply(System.IO.Path.Combine(SkillCatalog.UserRoot(_appDataFolderName), name));
+                    });
+                    break;
+                case "skill-pack-dropped":
+                    ReplySkill(root, () =>
+                    {
+                        string path = root.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                        if (path == null) throw new SkillPackageException("not_folder", "Drop the skill folder itself, or a .zip.");
+                        return PackedReply(path);
+                    });
+                    break;
+                // The directory lookup can take seconds (or time out) off the domain network, so it runs off the UI thread.
+                case "skill-whoami":
+                    JsonElement whoRequest = root.Clone();
+                    System.Threading.Tasks.Task.Run(() => CurrentUserDisplayName()).ContinueWith(t =>
+                    {
+                        try { BeginInvoke((Action)(() => ReplySkill(whoRequest, () => new { name = t.Result }))); }
+                        catch (Exception ex) { DebugLog.WriteException("skill-whoami", ex); } // the pane closed meanwhile
+                    });
+                    break;
+                case "skill-check-zip":
+                    ReplySkill(root, () => PackedData(SkillPackage.CheckUploadZip(Convert.FromBase64String(root.GetProperty("zipBase64").GetString()))));
+                    break;
+                // Only a folder this pane packed can be marked, so the page never names a path.
+                case "skill-mark-published":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.GetProperty("name").GetString();
+                        string dir;
+                        if (!_packedFolders.TryGetValue(name ?? "", out dir)) throw new SkillPackageException("not_packed", name + " wasn't picked from a folder here.");
+                        SkillPackage.MarkPublished(dir, root.GetProperty("id").GetString(), root.GetProperty("server").GetString());
+                        return new { name };
+                    });
+                    break;
                 // Every New chat: reloads only if the skill folders changed. The page sent new-chat-divider first (handled
                 // above, in order), so the reloaded page opens on the new, empty chat with the current skills. See WebViewBridgeHost.cs.md.
                 case "reload-with-new-skills":
@@ -393,6 +438,59 @@ namespace OfficeAi.Shared
                 try { PostMessage(new { kind = "skills-reloading", active = false }); }
                 catch (Exception postEx) { DebugLog.WriteException("skills-reloading", postEx); } // the pane closed meanwhile
             }
+        }
+
+        // Folders packed for upload, by skill name: skill-mark-published writes only into one of these.
+        private readonly Dictionary<string, string> _packedFolders = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The Windows folder dialog, owned by the Office window and starting in this app's skills folder. null when the
+        // user cancels.
+        private object PickSkillFolder()
+        {
+            using (var dialog = new FolderBrowserDialog { Description = "Choose the skill folder (the one that holds SKILL.md)", ShowNewFolderButton = false })
+            {
+                string start = SkillCatalog.UserRoot(_appDataFolderName);
+                if (System.IO.Directory.Exists(start)) dialog.SelectedPath = start;
+                if (dialog.ShowDialog(new OwnerWindow(GetAncestor(Handle, GA_ROOT))) != DialogResult.OK) return null;
+                return PackedReply(dialog.SelectedPath);
+            }
+        }
+
+        // The signed-in user's display name from Active Directory, or null (not on a domain, or no answer).
+        private static string CurrentUserDisplayName()
+        {
+            try
+            {
+                using (var me = System.DirectoryServices.AccountManagement.UserPrincipal.Current)
+                    return string.IsNullOrWhiteSpace(me?.DisplayName) ? null : me.DisplayName.Trim();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write("whoami: " + ex.Message);
+                return null;
+            }
+        }
+
+        private object PackedReply(string dir)
+        {
+            PackedSkill packed = SkillPackage.PackFolder(dir);
+            _packedFolders[packed.Name] = dir;
+            return PackedData(packed);
+        }
+
+        private static object PackedData(PackedSkill p) => new
+        {
+            name = p.Name,
+            description = p.Description,
+            files = p.Files.ConvertAll(f => new { path = f.Path, size = f.Size }),
+            zipBase64 = Convert.ToBase64String(p.Zip),
+            publishedId = p.PublishedId,
+        };
+
+        private sealed class OwnerWindow : IWin32Window
+        {
+            public OwnerWindow(IntPtr handle) { Handle = handle; }
+            public IntPtr Handle { get; }
         }
 
         // The apps a skill message names: a non-empty list of Word/Excel/PowerPoint/Outlook, each mapped to its folder.
