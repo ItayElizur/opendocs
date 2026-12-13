@@ -34,9 +34,20 @@ namespace OutlookAiAddIn
             {
                 // A draft is shown first: on some profiles (Exchange) Outlook adds the signature only when the window opens.
                 if (send) { Outlook.Inspector inspector = m.GetInspector; } else m.Display(false);
-                string native = m.HTMLBody;
-                string html = MailSignature.AroundNative(native, MailHtml.ToHtml(body), MailHtml.ToHtml(BodyInsert.SignatureText));
-                DebugLog.Write("NativeSignedHtml: Outlook's body is " + (native ?? "").Length + " chars, " + (html == null ? "no signature in it, using the signature file" : "signature kept"));
+                // Outlook may add the signature a moment after the window opens (an Exchange profile logged an empty
+                // body right after Display), so a shown draft waits for it, letting Outlook work meanwhile, up to 3 seconds.
+                string native, html;
+                int waited = 0, limit = send ? 0 : 3000;
+                while (true)
+                {
+                    native = m.HTMLBody;
+                    html = MailSignature.AroundNative(native, MailHtml.ToHtml(body), MailHtml.ToHtml(BodyInsert.SignatureText));
+                    if (html != null || waited >= limit) break;
+                    System.Windows.Forms.Application.DoEvents();
+                    System.Threading.Thread.Sleep(100);
+                    waited += 100;
+                }
+                DebugLog.Write("NativeSignedHtml: Outlook's body is " + (native ?? "").Length + " chars after " + waited + " ms, " + (html == null ? "no signature in it, using the signature file" : "signature kept"));
                 return html;
             }
             catch (Exception ex)
