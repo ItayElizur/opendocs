@@ -141,6 +141,22 @@ namespace OfficeAi.Shared
             return string.Join("<br>", parts);
         }
 
+        // A new message after Outlook has put its own default signature into it: the model's text goes on top, Outlook's
+        // body (its signature) after it, then the OpenDocs line. Null when that body holds no text, so there is no
+        // signature to keep and the caller builds the message from the signature file instead.
+        public static string AroundNative(string html, string bodyHtml, string openDocsHtml)
+        {
+            if (string.IsNullOrEmpty(html)) return null;
+            Match open = Regex.Match(html, @"<body[^>]*>", RegexOptions.IgnoreCase);
+            int close = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            if (!open.Success || close < open.Index + open.Length) return null;
+            int start = open.Index + open.Length;
+            string inner = html.Substring(start, close - start);
+            string text = Regex.Replace(Regex.Replace(inner, @"<style.*?</style>|<[^>]*>", "", RegexOptions.Singleline | RegexOptions.IgnoreCase), @"&nbsp;|\s", "", RegexOptions.IgnoreCase);
+            if (text.Length == 0) return null;
+            return html.Substring(0, start) + bodyHtml + "<br>" + inner + openDocsHtml + html.Substring(close);
+        }
+
         // Plain-text counterpart of Combine, with the same blank-line spacing the OpenDocs line already used.
         public static string CombineText(string body, string signatureText, string openDocsText)
         {

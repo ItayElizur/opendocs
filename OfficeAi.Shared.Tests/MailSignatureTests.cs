@@ -10,6 +10,23 @@ namespace OfficeAi.Shared.Tests
     {
         const string File = "<html><head><meta http-equiv=Content-Type content=\"text/html; charset=windows-1252\"><style><!-- p.MsoNormal{margin:0} --></style></head><body><p class=MsoNormal>Itay<br>Dev</p><img src=\"Sig_files/image001.png\"></body></html>";
 
+        const string Native = "<html><head><style>p{margin:0}</style></head><body lang=EN-US><p class=MsoNormal><o:p>&nbsp;</o:p></p><p class=MsoNormal>Itay<br>Dev</p></body></html>";
+
+        [Fact] public void AroundNativePutsTextFirstAndTheOpenDocsLineLast()
+        {
+            string r = MailSignature.AroundNative(Native, "<p>Hi</p>", "<i>OD</i>");
+            Assert.True(r.IndexOf("<p>Hi</p>") < r.IndexOf("Itay") && r.IndexOf("Itay") < r.IndexOf("<i>OD</i>"));
+            Assert.StartsWith("<html><head><style>p{margin:0}</style></head><body lang=EN-US><p>Hi</p>", r);
+            Assert.EndsWith("<i>OD</i></body></html>", r);
+        }
+
+        [Fact] public void AroundNativeIsNullWhenOutlookAddedNoSignature()
+        {
+            Assert.Null(MailSignature.AroundNative("<html><head><style>p{margin:0}</style></head><body><p class=MsoNormal><o:p>&nbsp;</o:p></p></body></html>", "<p>Hi</p>", "OD"));
+            Assert.Null(MailSignature.AroundNative("", "<p>Hi</p>", "OD"));
+            Assert.Null(MailSignature.AroundNative("no body tag", "<p>Hi</p>", "OD"));
+        }
+
         [Fact] public void FragmentKeepsStyleAndBodyOnly()
         {
             string f = MailSignature.Fragment(File, @"C:\Users\x\Signatures");

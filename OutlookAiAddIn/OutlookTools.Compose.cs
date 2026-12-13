@@ -25,6 +25,23 @@ namespace OutlookAiAddIn
             return MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(false), MailHtml.ToHtml(BodyInsert.SignatureText));
         }
 
+        // A new message with Outlook's own default signature, so it works for every account type (an Exchange profile keeps
+        // its signature settings where UserSignatureHtml does not look; #155). Outlook adds the signature when the message's
+        // inspector is created. Null when it added none or anything fails, and NewMailHtml is used instead.
+        private static string NativeSignedHtml(Outlook.MailItem m, string body)
+        {
+            try
+            {
+                Outlook.Inspector inspector = m.GetInspector;
+                return MailSignature.AroundNative(m.HTMLBody, MailHtml.ToHtml(body), MailHtml.ToHtml(BodyInsert.SignatureText));
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("NativeSignedHtml", ex);
+                return null;
+            }
+        }
+
         // Reply or forward of a mail: the model's text goes on top. Outlook has already put its own signature into the body
         // (above the quoted original), and the OpenDocs line goes right after it, last (#98); with no such signature the line
         // follows the model text.
@@ -208,7 +225,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                SetHtmlBody(m, NewMailHtml(body));
+                SetHtmlBody(m, NativeSignedHtml(m, body) ?? NewMailHtml(body));
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
