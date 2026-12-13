@@ -28,12 +28,16 @@ namespace OutlookAiAddIn
         // A new message with Outlook's own default signature, so it works for every account type (an Exchange profile keeps
         // its signature settings where UserSignatureHtml does not look; #155). Outlook adds the signature when the message's
         // inspector is created. Null when it added none or anything fails, and NewMailHtml is used instead.
-        private static string NativeSignedHtml(Outlook.MailItem m, string body)
+        private static string NativeSignedHtml(Outlook.MailItem m, string body, bool send)
         {
             try
             {
-                Outlook.Inspector inspector = m.GetInspector;
-                return MailSignature.AroundNative(m.HTMLBody, MailHtml.ToHtml(body), MailHtml.ToHtml(BodyInsert.SignatureText));
+                // A draft is shown first: on some profiles (Exchange) Outlook adds the signature only when the window opens.
+                if (send) { Outlook.Inspector inspector = m.GetInspector; } else m.Display(false);
+                string native = m.HTMLBody;
+                string html = MailSignature.AroundNative(native, MailHtml.ToHtml(body), MailHtml.ToHtml(BodyInsert.SignatureText));
+                DebugLog.Write("NativeSignedHtml: Outlook's body is " + (native ?? "").Length + " chars, " + (html == null ? "no signature in it, using the signature file" : "signature kept"));
+                return html;
             }
             catch (Exception ex)
             {
@@ -225,7 +229,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                SetHtmlBody(m, NativeSignedHtml(m, body) ?? NewMailHtml(body));
+                SetHtmlBody(m, NativeSignedHtml(m, body, send) ?? NewMailHtml(body));
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
