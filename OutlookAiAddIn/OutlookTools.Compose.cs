@@ -30,8 +30,12 @@ namespace OutlookAiAddIn
         // keeps its signature settings where UserSignatureHtml does not look; #155). Outlook adds the signature to the open
         // window's editor a moment after Display, and MailItem.HTMLBody does not show it (writing the body would wipe it), so
         // this works in the window's Word editor, as the draft tools do: the model's text goes on top, the OpenDocs line
-        // after the signature. False (nothing changed) when no signature appeared in 3 seconds or anything fails; the
+        // after the signature. False (nothing changed) when no signature appeared in 1.5 seconds or anything fails; the
         // caller then writes the body from the signature file.
+        // On IMAP the signature was there at 0 ms. A profile with no signature waits this long for nothing, so it is short;
+        // the log line says how long a signature took.
+        private const int SignatureWaitMs = 1500;
+
         private static bool InsertAroundNativeSignature(Outlook.MailItem m, string body)
         {
             try
@@ -39,14 +43,14 @@ namespace OutlookAiAddIn
                 m.Display(false);
                 Word.Document doc = BodyDocument(m);
                 int waited = 0;
-                while (!HasSignature(doc) && waited < 3000)
+                while (!HasSignature(doc) && waited < SignatureWaitMs)
                 {
                     System.Windows.Forms.Application.DoEvents();
                     System.Threading.Thread.Sleep(100);
                     waited += 100;
                 }
                 bool found = HasSignature(doc);
-                DebugLog.Write("InsertAroundNativeSignature: " + (found ? "signature in the window after " + waited + " ms" : "no signature after 3000 ms, using the signature file"));
+                DebugLog.Write("InsertAroundNativeSignature: " + (found ? "signature in the window after " + waited + " ms" : "no signature after " + waited + " ms, using the signature file"));
                 if (!found) return false;
                 doc.Range(doc.Content.End - 1, doc.Content.End - 1).InsertAfter("\r" + BodyInsert.SignatureText);
                 string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "opendocs-" + Guid.NewGuid().ToString("N") + ".htm");
