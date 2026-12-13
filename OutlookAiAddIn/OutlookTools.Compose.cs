@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using OfficeAi.Shared;
 using Outlook = Microsoft.Office.Interop.Outlook;
+using Word = Microsoft.Office.Interop.Word;
 
 namespace OutlookAiAddIn
 {
@@ -24,6 +25,50 @@ namespace OutlookAiAddIn
         {
             return MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(false), MailHtml.ToHtml(BodyInsert.SignatureText));
         }
+
+        // A new message whose window carries Outlook's own default signature, for any account type (an Exchange profile
+        // keeps its signature settings where UserSignatureHtml does not look; #155). Outlook adds the signature to the open
+        // window's editor a moment after Display, and MailItem.HTMLBody does not show it (writing the body would wipe it), so
+        // this works in the window's Word editor, as the draft tools do: the model's text goes on top, the OpenDocs line
+        // after the signature. False (nothing changed) when no signature appeared in 1.5 seconds or anything fails; the
+        // caller then writes the body from the signature file.
+        // On IMAP the signature was there at 0 ms. A profile with no signature waits this long for nothing, so it is short;
+        // the log line says how long a signature took.
+        private const int SignatureWaitMs = 1500;
+
+        private static bool InsertAroundNativeSignature(Outlook.MailItem m, string body)
+        {
+            try
+            {
+                m.Display(false);
+                Word.Document doc = BodyDocument(m);
+                int waited = 0;
+                while (!HasSignature(doc) && waited < SignatureWaitMs)
+                {
+                    System.Windows.Forms.Application.DoEvents();
+                    System.Threading.Thread.Sleep(100);
+                    waited += 100;
+                }
+                bool found = HasSignature(doc);
+                DebugLog.Write("InsertAroundNativeSignature: " + (found ? "signature in the window after " + waited + " ms" : "no signature after " + waited + " ms, using the signature file"));
+                if (!found) return false;
+                doc.Range(doc.Content.End - 1, doc.Content.End - 1).InsertAfter("\r" + BodyInsert.SignatureText);
+                string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "opendocs-" + Guid.NewGuid().ToString("N") + ".htm");
+                System.IO.File.WriteAllText(file, "<html><head><meta charset=\"utf-8\"></head><body>" + MailHtml.ToHtml(body) + "</body></html>", new System.Text.UTF8Encoding(true));
+                // Every argument given: with only the file name the call inserted nothing (checked on a live Outlook).
+                try { doc.Range(0, 0).InsertFile(file, "", false, false, false); }
+                finally { try { System.IO.File.Delete(file); } catch { } }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("InsertAroundNativeSignature", ex);
+                return false;
+            }
+        }
+
+        // Outlook's signature bookmark, or any text at all in a message that is still empty.
+        private static bool HasSignature(Word.Document doc) => BookmarkStart(doc, "_MailAutoSig") >= 0 || doc.Content.Text.Trim().Length > 0;
 
         // Reply or forward of a mail: the model's text goes on top. Outlook has already put its own signature into the body
         // (above the quoted original), and the OpenDocs line goes right after it, last (#98); with no such signature the line
@@ -208,7 +253,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                SetHtmlBody(m, NewMailHtml(body));
+                if (send || !InsertAroundNativeSignature(m, body)) SetHtmlBody(m, NewMailHtml(body));
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
