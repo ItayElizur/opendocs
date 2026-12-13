@@ -37,6 +37,7 @@ import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { GROUNDING_PROMPT } from './grounding'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
@@ -1095,7 +1096,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // only changes at conversation-start boundaries - see beginConversation()
     // above - and is labeled explicitly as user-supplied so the model treats
     // it as standing instructions from the user, not as system policy.
-    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
+    systemSuffix: () => '\n\n' + GROUNDING_PROMPT + '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
     events: {
       onText: (text) => {
         textStreamedSinceGroup = true

@@ -201,6 +201,13 @@ describe('skills in the app shell', () => {
     expect(texts[2]).toBe('thanks')
   })
 
+  it('sends the grounding prompt with every request', async () => {
+    const { send } = boot()
+    send('hi')
+    await flush()
+    expect(h.streams[0]!.req.system).toContain('Never invent records, fields, IDs, search results or outcomes')
+  })
+
   it('lists the skill in the system prompt and answers load_skill without the app or an Approve', async () => {
     h.approvals = { '*': ['trackChanges'] }
     const { root, send } = boot()

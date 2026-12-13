@@ -97,9 +97,10 @@ const TURN_LIMIT_NOTE =
 export const COMPLETED_VIA_TOOLS_TEXT = '(completed tool actions; no text reply)'
 
 const SUMMARIZE_SYSTEM =
-  'You are a conversation compressor. Compress this editing session between the user and the AI assistant into a concise summary so later turns can continue with context. ' +
+  'You are a conversation compressor. Compress this session between the user and the AI assistant into a concise summary so later turns can continue with context. ' +
   "Keep: the user's goals and key instructions, completed changes (which files/pages/elements were modified), important facts and data, and outstanding items. " +
   'For specific figures/statistics, mark their provenance: figures from the user or from tool results (e.g. web_search) keep their source; figures the assistant produced without a source must be marked "(unverified)" so later turns do not treat them as established facts. ' +
+  'Keep message_id/event_id/task_id values verbatim next to the item they name. Record searches that found nothing as "found nothing" and failed tool calls as failed. ' +
   'Omit: pleasantries, tool-call details, and intermediate trial and error. Use a bullet list of at most 400 words. Write the summary in the same language as the conversation. Output only the summary body, with no preamble.'
 
 /** Prefix of the synthetic user message that carries the compacted-history summary */
@@ -143,13 +144,15 @@ function historySize(messages: readonly AgentMessage[]): number {
 }
 
 /** Mechanical digest when LLM summarization is unavailable: bullet list of user instructions + final replies */
-function mechanicalDigest(dropped: readonly AgentMessage[]): string {
+export function mechanicalDigest(dropped: readonly AgentMessage[]): string {
   const lines: string[] = []
   for (const m of dropped) {
     if (m.role === 'user' && !m.text.startsWith(COMPACT_SUMMARY_PREFIX)) {
       lines.push(`- User: ${m.text.slice(0, 200)}`)
     } else if (m.role === 'assistant' && m.text && !m.toolCalls?.length) {
       lines.push(`  Reply: ${m.text.slice(0, 200)}`)
+    } else if (m.role === 'tool') {
+      for (const r of m.results) lines.push(`  Tool ${r.name}: ${r.output.replace(/\s+/g, ' ').slice(0, 120)}${r.isError ? ' (failed)' : ''}`)
     }
   }
   return lines.join('\n').slice(0, 4_000) || '(earlier conversation omitted)'

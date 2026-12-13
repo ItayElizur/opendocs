@@ -85,7 +85,8 @@ namespace OutlookAiAddIn
 
             var matches = new List<dynamic>();
             int scanned = 0;
-            const int scanCap = 500;
+            const int scanCap = SearchResultNote.ScanCap;
+            bool scanCapped = false;
             Outlook.Items source = filtered ?? items;
             foreach (object obj in source)
             {
@@ -107,8 +108,9 @@ namespace OutlookAiAddIn
                 if (scanned >= scanCap) break;
             }
 
+            scanCapped = !usedRestrict && scanned >= scanCap && matches.Count < limit;
             if (matches.Count == 0)
-                return new ToolResult { Output = "No matching messages in " + folder.Name + ".", Summary = "search_emails" };
+                return new ToolResult { Output = SearchResultNote.Empty(folder.Name, scanCapped), Summary = "search_emails" };
 
             var sb = new StringBuilder();
             sb.AppendLine((usedRestrict ? "Server-filtered" : "Scanned") + " search in " + folder.Name + ":");
@@ -123,6 +125,7 @@ namespace OutlookAiAddIn
                 catch { try { hasAtt = m.Attachments.Count > 0; } catch { } }
                 try { sb.AppendLine("  received: " + Iso(m.ReceivedTime) + "  unread: " + m.UnRead + "  has_attachments: " + hasAtt); } catch { }
             }
+            sb.Append(SearchResultNote.Suffix(matches.Count, limit, scanCapped));
             return new ToolResult { Output = sb.ToString(), Summary = "search_emails" };
         }
 

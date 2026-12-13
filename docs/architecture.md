@@ -144,6 +144,10 @@ The administrator's `policy.json` decides which of the model's calls need an App
 
 How the card looks comes from `AddInConfig.confirmActions` (Outlook's `web-src/confirm.ts`). The first matching `ConfirmRule` wins. A tool with no rule gets a plain "Allow this action?" card with the tool's display name and description, and its arguments: one row per argument, one per item of a list (such as Excel's operations). A rule with `split` (Outlook's `set_current_fields`, which takes several changes in one call) asks about each change on its own card, one after another, then runs the call once with only the approved changes merged back (`mergeInputs`) and names the declined ones in the result; denying all of them is the same as denying the call. The card (`confirmAction` in `chat-ui.ts`) shows the rule's title and labelled rows, never the tool call itself or a message body. A rule with `preview` asks the add-in (`preview_action`, a read-only entry in `OutlookTools.ExecuteAsync` that is in no tier set) for the item's type, subject, sender and date, or for the reason the call would be refused, in which case no card is shown and the model gets that refusal. A rule's `fields` add rows from the call's own arguments (for example the recipient of a new email). Deny, Escape, Stop and New chat all resolve to Deny, and the model gets a result telling it not to retry. A call the user typed with `!` never asks.
 
+## Grounding
+
+`startAddIn` appends `GROUNDING_PROMPT` (`shared/web-src/app-shell/grounding.ts`) to every app's system prompt, the Outlook item window included: Office facts come only from tool results, the given context or the user, and an empty, partial or failed result is reported as such. History compaction (`agent-core/loop.ts`) keeps message/event/task IDs verbatim and records empty searches and failed calls; the mechanical fallback digest keeps one line per tool result and marks failures. Whether the model actually obeys the prompt is not unit-testable.
+
 ## Provenance / data-source enforcement
 
 There is no `dataSource`/provenance-enforcement mechanism anywhere in OpenDocs (a
