@@ -87,8 +87,12 @@ plus any references, templates or images next to it. Each app has its own skills
 `InstallRoot\skills\<App>\` (installed by IT, next to `policy.json`) and the user's
 `%LOCALAPPDATA%\OpenDocs\<App>\Skills\`. A machine skill wins over a user skill of the same name.
 
-- **Reading.** `OfficeAi.Shared/SkillCatalog.cs` reads both folders once per Office process and the host hands the
-  catalog to the page as `window.__opendocsSkills`, before its scripts run (see `SkillCatalog.cs.md`).
+- **Reading.** `OfficeAi.Shared/SkillCatalog.cs` reads both folders and the host hands the catalog to the page as
+  `window.__opendocsSkills`, in the startup script that runs before the page's own scripts (see `SkillCatalog.cs.md`).
+- **Picking up changes.** Skills change only at a New chat, never in the middle of one. Every New chat asks the host
+  to compare the folders on disk with the catalog in the startup script; if they differ (the Marketplace, or a folder
+  edited by hand), it rebuilds the script and reloads the page, which opens on the new, empty chat. After a Marketplace
+  install or removal the chat shows a closable "start a new chat (+)" banner. See `WebViewBridgeHost.cs.md`.
 - **The model.** `shared/web-src/app-shell/skills.ts` builds every piece of skill text. The system prompt lists the
   skills the model may load (`catalogPrompt`). Two tools exist only when the app has at least one skill:
   `load_skill {name}`, answered by the page from the catalog, and `read_skill_file {skill, path}`, answered by
@@ -105,6 +109,34 @@ plus any references, templates or images next to it. Each app has its own skills
 - **Trust.** A skill's text steers the model but grants nothing: every call it leads to still goes through the
   editing mode, the C# tier gate, `disabledModes` and the Approve card. `allowed-tools` and other frontmatter keys
   are ignored.
+
+### The skill marketplace
+
+An organization can run [opendocs-skill-server](https://github.com/ItayElizur/opendocs-skill-server) (Node + Postgres,
+self-hosted, no sign-in) and name it in `policy.json`'s `skillServer` (`{ url, allowUpload }`, read by
+`ModePolicy.cs`). Without it the pane has no Marketplace.
+
+- **The header** is the same on every screen: chat, Marketplace (only with a `skillServer`), settings. The + (New chat)
+  button shows only on the chat.
+- **The screen** (`shared/chat-ui/marketplace.ts`, see `marketplace.ts.md`) has Browse (search, filters, sort), a
+  skill's Detail page, Installed, and Upload (only with `allowUpload: true`). The page calls the server directly with
+  `fetch` (`marketplace-api.ts` is the only file that knows its URLs); everything that touches the disk goes through
+  the host's `skill-*` messages (`PaneHostBase`, `SkillPackage.cs`, see `SkillPackage.cs.md`).
+- **Install** writes the skill into the user's folder of each chosen app (all of them or none), after checking the
+  zip again as if the server had checked nothing. **Uninstall** removes only what the Marketplace installed. **Remove**
+  sends one of the user's own skill folders to the Recycle Bin.
+- **Marker files** in a skill folder say where it came from. Dot-files, so `SkillCatalog` never lists them as skill
+  files:
+  - `.opendocs-source.json` (`{ id, server }`): installed from the Marketplace. Only such a folder can be uninstalled
+    or replaced from the pane, and it can't be published.
+  - `.opendocs-published.json` (`{ server, id, publishedAt }`): the user's own folder, published from the pane. Browse
+    shows the skill as **Yours**, and the pane refuses to publish it again (a published skill never changes on the
+    server; names are unique).
+  - No marker: the user's own skill.
+- **Upload** packs a folder (the Windows dialog, a drop, or the Installed tab) or checks a zip in the host, then the
+  page posts it to the server. A dropped folder's path comes from the `File` WebView2 hands the host, never from the
+  page's JSON. The uploader's name starts as the Active Directory display name, but the server can't check it: it is
+  only a label.
 
 ## Approve before a call (requireApproval)
 
