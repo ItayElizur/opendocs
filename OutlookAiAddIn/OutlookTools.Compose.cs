@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using OfficeAi.Shared;
 using Outlook = Microsoft.Office.Interop.Outlook;
+using Word = Microsoft.Office.Interop.Word;
 
 namespace OutlookAiAddIn
 {
@@ -25,37 +26,45 @@ namespace OutlookAiAddIn
             return MailSignature.Combine(MailHtml.ToHtml(body), UserSignatureHtml(false), MailHtml.ToHtml(BodyInsert.SignatureText));
         }
 
-        // A new message with Outlook's own default signature, so it works for every account type (an Exchange profile keeps
-        // its signature settings where UserSignatureHtml does not look; #155). Outlook adds the signature when the message's
-        // inspector is created. Null when it added none or anything fails, and NewMailHtml is used instead.
-        private static string NativeSignedHtml(Outlook.MailItem m, string body, bool send)
+        // A new message whose window carries Outlook's own default signature, for any account type (an Exchange profile
+        // keeps its signature settings where UserSignatureHtml does not look; #155). Outlook adds the signature to the open
+        // window's editor a moment after Display, and MailItem.HTMLBody does not show it (writing the body would wipe it), so
+        // this works in the window's Word editor, as the draft tools do: the model's text goes on top, the OpenDocs line
+        // after the signature. False (nothing changed) when no signature appeared in 3 seconds or anything fails; the
+        // caller then writes the body from the signature file.
+        private static bool InsertAroundNativeSignature(Outlook.MailItem m, string body)
         {
             try
             {
-                // A draft is shown first: on some profiles (Exchange) Outlook adds the signature only when the window opens.
-                if (send) { Outlook.Inspector inspector = m.GetInspector; } else m.Display(false);
-                // Outlook may add the signature a moment after the window opens (an Exchange profile logged an empty
-                // body right after Display), so a shown draft waits for it, letting Outlook work meanwhile, up to 3 seconds.
-                string native, html;
-                int waited = 0, limit = send ? 0 : 3000;
-                while (true)
+                m.Display(false);
+                Word.Document doc = BodyDocument(m);
+                int waited = 0;
+                while (!HasSignature(doc) && waited < 3000)
                 {
-                    native = m.HTMLBody;
-                    html = MailSignature.AroundNative(native, MailHtml.ToHtml(body), MailHtml.ToHtml(BodyInsert.SignatureText));
-                    if (html != null || waited >= limit) break;
                     System.Windows.Forms.Application.DoEvents();
                     System.Threading.Thread.Sleep(100);
                     waited += 100;
                 }
-                DebugLog.Write("NativeSignedHtml: Outlook's body is " + (native ?? "").Length + " chars after " + waited + " ms, " + (html == null ? "no signature in it, using the signature file" : "signature kept"));
-                return html;
+                bool found = HasSignature(doc);
+                DebugLog.Write("InsertAroundNativeSignature: " + (found ? "signature in the window after " + waited + " ms" : "no signature after 3000 ms, using the signature file"));
+                if (!found) return false;
+                doc.Range(doc.Content.End - 1, doc.Content.End - 1).InsertAfter("\r" + BodyInsert.SignatureText);
+                string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "opendocs-" + Guid.NewGuid().ToString("N") + ".htm");
+                System.IO.File.WriteAllText(file, "<html><head><meta charset=\"utf-8\"></head><body>" + MailHtml.ToHtml(body) + "</body></html>", new System.Text.UTF8Encoding(true));
+                // Every argument given: with only the file name the call inserted nothing (checked on a live Outlook).
+                try { doc.Range(0, 0).InsertFile(file, "", false, false, false); }
+                finally { try { System.IO.File.Delete(file); } catch { } }
+                return true;
             }
             catch (Exception ex)
             {
-                DebugLog.WriteException("NativeSignedHtml", ex);
-                return null;
+                DebugLog.WriteException("InsertAroundNativeSignature", ex);
+                return false;
             }
         }
+
+        // Outlook's signature bookmark, or any text at all in a message that is still empty.
+        private static bool HasSignature(Word.Document doc) => BookmarkStart(doc, "_MailAutoSig") >= 0 || doc.Content.Text.Trim().Length > 0;
 
         // Reply or forward of a mail: the model's text goes on top. Outlook has already put its own signature into the body
         // (above the quoted original), and the OpenDocs line goes right after it, last (#98); with no such signature the line
@@ -240,7 +249,7 @@ namespace OutlookAiAddIn
                 Outlook.MailItem m = (Outlook.MailItem)App.CreateItem(Outlook.OlItemType.olMailItem);
                 if (!string.IsNullOrEmpty(to)) m.To = to;
                 m.Subject = subject;
-                SetHtmlBody(m, NativeSignedHtml(m, body, send) ?? NewMailHtml(body));
+                if (send || !InsertAroundNativeSignature(m, body)) SetHtmlBody(m, NewMailHtml(body));
                 return FinishCompose(mbxKey, tool, send, "email", to, subject, () => m.Display(false), () => m.Send());
             }
 
