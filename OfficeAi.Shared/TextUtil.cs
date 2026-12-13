@@ -31,6 +31,19 @@ namespace OfficeAi.Shared
             return result;
         }
 
+        // "D" -> 4, "aa" -> 27; 0 when it is not column letters (empty, digits, more than 3 letters).
+        public static int ColumnNumber(string letters)
+        {
+            if (string.IsNullOrEmpty(letters) || letters.Length > 3) return 0;
+            int n = 0;
+            foreach (char ch in letters.ToUpperInvariant())
+            {
+                if (ch < 'A' || ch > 'Z') return 0;
+                n = n * 26 + (ch - 'A' + 1);
+            }
+            return n;
+        }
+
         // PowerPoint ends a paragraph with \r; a bare \n (or \r\n) would become a soft line break (Shift+Enter),
         // which breaks bullets. A deliberate \v (vertical tab) is kept as the soft break.
         public static string NormalizeParagraphBreaks(string text)

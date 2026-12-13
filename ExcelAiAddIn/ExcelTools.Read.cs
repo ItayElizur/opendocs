@@ -117,7 +117,8 @@ namespace ExcelAiAddIn
                 bool hasBorder = false;
                 foreach (Excel.XlBordersIndex idx in BorderEdgeMap.Values)
                 {
-                    if (cell.Borders[idx].LineStyle != Excel.XlLineStyle.xlLineStyleNone) { hasBorder = true; break; }
+                    // LineStyle is late-bound: an int, not the enum.
+                    if (Convert.ToInt32(cell.Borders[idx].LineStyle) != (int)Excel.XlLineStyle.xlLineStyleNone) { hasBorder = true; break; }
                 }
 
                 // Must cover everything format_range can set (PP-13) - missing a property here would filter
