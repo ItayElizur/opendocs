@@ -10,6 +10,9 @@ namespace OfficeAi.Shared
     {
         public const int ScanCap = 500;
 
+        /// <summary>True when the loop stopped at the scan cap before it had `limit` matches, so later messages were never checked. It holds with a server-side filter too: unread_only and recipient are still checked in the loop.</summary>
+        public static bool IsScanCapped(int scanned, int matches, int limit) => scanned >= ScanCap && matches < limit;
+
         /// <summary>Text for a result with no items. scanCapped: a client-side scan stopped at its cap.</summary>
         public static string Empty(string folder, bool scanCapped)
         {

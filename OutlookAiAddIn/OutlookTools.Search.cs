@@ -108,7 +108,7 @@ namespace OutlookAiAddIn
                 if (scanned >= scanCap) break;
             }
 
-            scanCapped = !usedRestrict && scanned >= scanCap && matches.Count < limit;
+            scanCapped = SearchResultNote.IsScanCapped(scanned, matches.Count, limit);
             if (matches.Count == 0)
                 return new ToolResult { Output = SearchResultNote.Empty(folder.Name, scanCapped), Summary = "search_emails" };
 

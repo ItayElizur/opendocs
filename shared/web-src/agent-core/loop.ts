@@ -152,7 +152,8 @@ export function mechanicalDigest(dropped: readonly AgentMessage[]): string {
     } else if (m.role === 'assistant' && m.text && !m.toolCalls?.length) {
       lines.push(`  Reply: ${m.text.slice(0, 200)}`)
     } else if (m.role === 'tool') {
-      for (const r of m.results) lines.push(`  Tool ${r.name}: ${r.output.replace(/\s+/g, ' ').slice(0, 120)}${r.isError ? ' (failed)' : ''}`)
+      // Failures and short outcomes ("found nothing") only: long data dumps would fill the cap and push out the user's instructions.
+      for (const r of m.results) if (r.isError || r.output.length <= 200) lines.push(`  Tool ${r.name}: ${r.output.replace(/\s+/g, ' ').slice(0, 120)}${r.isError ? ' (failed)' : ''}`)
     }
   }
   return lines.join('\n').slice(0, 4_000) || '(earlier conversation omitted)'
