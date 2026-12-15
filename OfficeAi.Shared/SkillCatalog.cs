@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace OfficeAi.Shared
 {
@@ -272,6 +273,12 @@ namespace OfficeAi.Shared
             }
             full = f2;
             return true;
+        }
+
+        /// <summary>ReadSkillFile off the caller's thread: parsing a big file must not block Office's UI thread (it has no COM).</summary>
+        public static Task<ToolResult> ReadSkillFileAsync(List<Skill> skills, JsonElement input)
+        {
+            return Task.Run(() => ReadSkillFile(skills, input));
         }
 
         /// <summary>read_skill_file {skill, path}: one file from the skill's scanned list, as text.</summary>

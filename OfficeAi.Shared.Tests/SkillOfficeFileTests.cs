@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -323,5 +324,100 @@ public class SkillOfficeFileTests : IDisposable
         Func<string, ToolResult> read = path => SkillCatalog.ReadSkillFile(skills, JsonDocument.Parse(JsonSerializer.Serialize(new { skill = "report", path })).RootElement);
         Assert.Contains("Quarterly Summary", read("t.docx").Output);
         Assert.Contains("is a binary file", read("logo.png").Output);
+    }
+
+    // ---- PDF ----
+
+    // A minimal valid PDF, one text line per page, with a real xref table.
+    private string MakePdf(params string[] pageTexts)
+    {
+        var sb = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int>();
+        Action<string> obj = body => { offsets.Add(sb.Length); sb.Append(offsets.Count + " 0 obj\n" + body + "\nendobj\n"); };
+        int n = pageTexts.Length;
+        obj("<< /Type /Catalog /Pages 2 0 R >>");
+        obj("<< /Type /Pages /Count " + n + " /Kids [" + string.Join(" ", Enumerable.Range(0, n).Select(i => (4 + i * 2) + " 0 R")) + "] >>");
+        obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        for (int i = 0; i < n; i++)
+        {
+            string stream = "BT /F1 12 Tf 72 700 Td (" + pageTexts[i] + ") Tj ET";
+            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents " + (5 + i * 2) + " 0 R >>");
+            obj("<< /Length " + stream.Length + " >>\nstream\n" + stream + "\nendstream");
+        }
+        int xref = sb.Length;
+        sb.Append("xref\n0 " + (offsets.Count + 1) + "\n0000000000 65535 f \n");
+        foreach (int o in offsets) sb.Append(o.ToString("D10") + " 00000 n \n");
+        sb.Append("trailer\n<< /Size " + (offsets.Count + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+        string path = Path_("doc" + Guid.NewGuid().ToString("N") + ".pdf");
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(sb.ToString()));
+        return path;
+    }
+
+    [Fact]
+    public void Pdf_ShowsTheTextOfEachPage()
+    {
+        string t = Describe(MakePdf("Hello first page", "Second page here"));
+        Assert.Contains("2 pages", t);
+        Assert.Contains("--- page 1 ---", t);
+        Assert.Contains("Hello first page", t);
+        Assert.Contains("Second page here", t);
+    }
+
+    [Fact]
+    public void Pdf_LongDocument_ShowsTheFirstPagesAndSaysHowManyAreLeft()
+    {
+        string t = Describe(MakePdf(Enumerable.Range(1, 45).Select(i => "Text" + i).ToArray()));
+        Assert.Contains("Text40", t);
+        Assert.DoesNotContain("Text41", t);
+        Assert.Contains("5 more pages not shown", t);
+    }
+
+    [Fact]
+    public void Pdf_NotAPdf_AndBrokenPdf_AreExplainedNotThrown()
+    {
+        string fake = Path_("fake.pdf"); File.WriteAllText(fake, "this is not a pdf");
+        Assert.Contains("not a valid PDF", DescribeError(fake));
+        string broken = Path_("broken.pdf"); File.WriteAllText(broken, "%PDF-1.4\n1 0 obj\n<< garbage");
+        Assert.Contains("PDF", DescribeError(broken));
+    }
+
+    [Fact]
+    public void ReadSkillFile_ForPdf_ReturnsTheText()
+    {
+        string dir = Path_("skill"); Directory.CreateDirectory(dir);
+        File.Copy(MakePdf("Policy text"), Path.Combine(dir, "p.pdf"));
+        var skills = SkillWith(dir, "p.pdf");
+        var r = SkillCatalog.ReadSkillFile(skills, JsonDocument.Parse(JsonSerializer.Serialize(new { skill = "report", path = "p.pdf" })).RootElement);
+        Assert.False(r.IsError, r.Output);
+        Assert.Contains("Policy text", r.Output);
+    }
+
+    // ---- off the UI thread ----
+
+    [Fact]
+    public async System.Threading.Tasks.Task ReadSkillFileAsync_GivesTheSameResultAsTheSyncCall()
+    {
+        string dir = Path_("skill"); Directory.CreateDirectory(dir);
+        File.Copy(MakeDocx(), Path.Combine(dir, "t.docx"));
+        var skills = SkillWith(dir, "t.docx");
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new { skill = "report", path = "t.docx" })).RootElement;
+        var r = await SkillCatalog.ReadSkillFileAsync(skills, input);
+        Assert.Equal(SkillCatalog.ReadSkillFile(skills, input).Output, r.Output);
+    }
+
+    // ---- Word: template styles only into a blank document ----
+
+    [Theory]
+    [InlineData("\r", 0, 0, true)]
+    [InlineData("", 0, 0, true)]
+    [InlineData(null, 0, 0, true)]
+    [InlineData("  \r\r", 0, 0, true)]
+    [InlineData("Some text\r", 0, 0, false)]
+    [InlineData("\r", 1, 0, false)]
+    [InlineData("\r", 0, 2, false)]
+    [InlineData("\a\r", 0, 0, true)]
+    public void IsBlankDocument_OnlyWhenNothingIsInIt(string text, int tables, int shapes, bool blank)
+    {
+        Assert.Equal(blank, SkillOfficeFile.IsBlankDocument(text, tables, shapes));
     }
 }

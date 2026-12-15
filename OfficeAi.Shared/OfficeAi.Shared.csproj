@@ -20,6 +20,8 @@
          net48 support; 3.x is netstandard2.0-only and drags extra transitive
          System.IO.Packaging refs. Keep the dependency confined to those. -->
     <PackageReference Include="DocumentFormat.OpenXml" Version="2.20.0" />
+    <!-- SkillOfficeFile.cs only: text of a skill's .pdf files (pure managed, net462+). -->
+    <PackageReference Include="PdfPig" Version="0.1.9" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" /> <!-- SmartArtText.cs: dynamic COM -->

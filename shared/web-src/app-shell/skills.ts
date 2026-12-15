@@ -38,7 +38,7 @@ export function catalogPrompt(skills: readonly Skill[]): string {
 
 /** The skill as the model reads it, starting with the base-directory line. May still hold $ARGUMENTS. */
 export function skillBlock(skill: Skill): string {
-  const isOffice = (f: string) => /\.(docx|xlsx|pptx|thmx)$/i.test(f)
+  const isOffice = (f: string) => /\.(docx|xlsx|pptx|thmx|pdf)$/i.test(f)
   const others = skill.files.filter((f) => !isOffice(f))
   const office = skill.files.filter(isOffice)
   const files =
@@ -48,7 +48,7 @@ export function skillBlock(skill: Skill): string {
       : '') +
     (office.length
       ? `\n\nOffice files in this skill (${READ_SKILL_FILE} returns their structure and example content, not the file; ` +
-        `${INSERT_SKILL_TEMPLATE} (if you have it) adds a .docx (Word), .xlsx (Excel) or .pptx (PowerPoint) to the open document; .thmx themes can only be read):\n` +
+        `${INSERT_SKILL_TEMPLATE} (if you have it) adds a .docx (Word), .xlsx (Excel) or .pptx (PowerPoint) to the open document; .thmx themes and .pdf files can only be read):\n` +
         office.map((f) => `- ${f}`).join('\n')
       : '')
   return `Base directory for this skill: ${skill.dir}\n\n${skill.body}${files}`

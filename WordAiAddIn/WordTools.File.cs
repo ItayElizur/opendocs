@@ -29,10 +29,15 @@ namespace WordAiAddIn
             if (!SkillCatalog.ResolveFile(SkillCatalog.For("WordAiAddIn"), input, "insert_skill_template", ".docx", out full, out bad)) return bad;
             Word.Document doc = ActiveDoc;
             int after = ToolArgs.OptionalInt(input, "position", doc.Paragraphs.Count - 1);
+            // InsertFile keeps this document's definition of a same-named style, so into a blank document the
+            // template's styles are copied first (that replaces ALL styles, so never into one that has content).
+            bool blank = SkillOfficeFile.IsBlankDocument(doc.Content.Text, doc.Tables.Count, doc.InlineShapes.Count + doc.Shapes.Count);
+            if (blank) doc.CopyStylesFromTemplate(full);
             RangeAfterBlock(after).InsertFile(full, Type.Missing, false, false, false);
             return new ToolResult
             {
-                Output = "Inserted the template after block " + after + " of the open document (unsaved until the user saves)." + " The inserted content is example material from the skill: keep its structure and formatting, but do not copy its example-specific facts, names or figures; replace them with the user's own content.",
+                Output = "Inserted the template after block " + after + " of the open document (unsaved until the user saves)."
+                    + (blank ? " The document was empty, so the template's styles were applied." : " The document already had content, so a style with the same name keeps this document's look.") + " The inserted content is example material from the skill: keep its structure and formatting, but do not copy its example-specific facts, names or figures; replace them with the user's own content.",
                 Mutated = true,
                 Summary = "insert_skill_template",
             };

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using OfficeAi.Shared;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -38,12 +39,13 @@ namespace ExcelAiAddIn
             {
                 app.EnableEvents = false;
                 source = app.Workbooks.Open(full, 0, true);
+                var names = new List<object>();
                 foreach (Excel.Worksheet ws in source.Worksheets)
-                {
-                    if (ws.Visible != Excel.XlSheetVisibility.xlSheetVisible) continue;
-                    ws.Copy(After: target.Sheets[target.Sheets.Count]);
-                    copied++;
-                }
+                    if (ws.Visible == Excel.XlSheetVisibility.xlSheetVisible) names.Add(ws.Name);
+                if (names.Count == 0) return new ToolResult { Output = "The template has no visible sheets.", IsError = true, Summary = "insert_skill_template" };
+                // One call for all of them: sheets copied one by one would point their formulas at the template file.
+                ((Excel.Sheets)source.Sheets[names.ToArray()]).Copy(After: target.Sheets[target.Sheets.Count]);
+                copied = names.Count;
             }
             finally
             {

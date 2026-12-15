@@ -437,7 +437,7 @@ matches its description. A skill mentioned after other text runs without argumen
 go before your message. IT installs skills for everyone (see [`docs/it-deployment.md`](docs/it-deployment.md));
 your own go in `%LOCALAPPDATA%\OpenDocs\<App>\Skills\<name>\SKILL.md` (for example `OpenDocs\Word\Skills\`) and appear after Office restarts.
 
-A skill can also hold Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`) and Office themes (`.thmx`). The assistant reads a bounded text description of one (structure and example content; comments, hidden content and notes are left out), and in Word, Excel and PowerPoint can add a template to the open document, then fill it with your content. That description is sent to your configured AI provider like other document context; the file is never uploaded, and macro-enabled files are not supported.
+A skill can also hold Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`) Office themes (`.thmx`) and PDFs (text only). The assistant reads a bounded text description of one (structure and example content; comments, hidden content and notes are left out), and in Word, Excel and PowerPoint can add a template to the open document, then fill it with your content. That description is sent to your configured AI provider like other document context; the file is never uploaded, and macro-enabled files are not supported.
 
 ### Running a tool without the model
 

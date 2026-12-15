@@ -99,15 +99,15 @@ plus any references, templates or images next to it. Each app has its own skills
   `PaneHostBase.ExecuteToolUnderPolicy` after the policy check. `read_skill_file` reads only files from the skill's
   scanned list, never through a link. Both only read, so `bootstrap.ts` counts them read-only in every mode and
   neither is in any app's C# tier set or `entry.ts` list (like `preview_action`; `TierListsAgreeTests` is unaffected).
-- **Office files in a skill.** `.docx`, `.xlsx`, `.pptx` and `.thmx` files in a skill are listed under their own heading in the
+- **Office files in a skill.** `.docx`, `.xlsx`, `.pptx`, `.thmx` and `.pdf` files in a skill are listed under their own heading in the
   skill text. `read_skill_file` returns a bounded, read-only description of one (`SkillOfficeFile.cs`: 20 MB file limit,
   zip-bomb guard, 12,000 characters of output; no comments, tracked deletions, hidden content, notes or document properties;
   nothing is run or followed) headed by a line saying it is example material, not instructions. Those extracts go to the
   configured AI provider like any other document context; the file itself is never uploaded. The shared tool
   `insert_skill_template` (Word, Excel, PowerPoint; Track Changes and up, like any edit) adds the matching template to the
   OPEN document, with the same path checks as `read_skill_file` (`SkillCatalog.ResolveFile`). It does not create a new
-  document because tools act on the active document and a new one gets its own pane and chat. A `.thmx` can be read but not
-  applied; macro-enabled formats are not supported. Insertion into the live app is NOT VERIFIED AGAINST LIVE OFFICE.
+  document because tools act on the active document and a new one gets its own pane and chat. A `.thmx` or `.pdf` (text only, first 40 pages, via PdfPig) can be read but not
+  applied; the read runs off Office's UI thread (`ReadSkillFileAsync`); macro-enabled formats are not supported. Insertion into the live app is NOT VERIFIED AGAINST LIVE OFFICE.
 - **The user.** A `/word` at the start of the message or after whitespace opens the skill list (the `!` palette's
   popup and keyboard, in its own teal, without Developer tools). A known `/name` is coloured in the box and in the
   chat. A leading `/name args` is shown and saved as typed; the model gets
