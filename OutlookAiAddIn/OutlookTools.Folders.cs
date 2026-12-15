@@ -35,6 +35,46 @@ namespace OutlookAiAddIn
             return new ToolResult { Output = sb.ToString(), Summary = "list_folders" };
         }
 
+        private static ToolResult CreateFolder(string mbxKey, JsonElement input)
+        {
+            string name = ReqStr(input, "name").Trim();
+            if (name.Length == 0 || name.IndexOf('\\') >= 0)
+                return new ToolResult { Output = "name must be non-empty and contain no backslash.", IsError = true, Summary = "create_folder" };
+            Outlook.Folder parent = ResolveFolder(Str(input, "parent", null));
+            foreach (Outlook.Folder sib in parent.Folders)
+                if (string.Equals(sib.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return new ToolResult { Output = "A folder named \"" + name + "\" already exists in " + parent.Name + ".", IsError = true, Summary = "create_folder" };
+            Outlook.Folder made = (Outlook.Folder)parent.Folders.Add(name, Outlook.OlDefaultFolders.olFolderInbox);
+            HistoryFor(mbxKey).Push(new CreateFolderEntry { ToolName = "create_folder", Subject = name, Parent = FolderRef.Of(parent), Made = FolderRef.Of(made) });
+            return new ToolResult { Output = "Created folder \"" + name + "\" in " + parent.Name + ".\nfolder: " + name + "\nfolder_id: " + made.EntryID, Mutated = true, Summary = "create_folder" };
+        }
+
+        // Undo deletes the folder only if still empty; redo recreates it.
+        private sealed class CreateFolderEntry : UndoEntry
+        {
+            public FolderRef Parent;
+            public FolderRef Made;
+
+            public override string Undo(ActionHistory<UndoEntry> history)
+            {
+                Outlook.Folder f = (Outlook.Folder)Ns.GetFolderFromID(Made.EntryId, Made.StoreId);
+                if (f.Items.Count > 0 || f.Folders.Count > 0)
+                    throw new UndoConflictException("the folder is no longer empty, so it was left in place.");
+                f.Delete();
+                return "Undid create_folder: deleted the empty folder \"" + Subject + "\".";
+            }
+
+            public override string Redo(ActionHistory<UndoEntry> history)
+            {
+                Outlook.Folder p = (Outlook.Folder)Ns.GetFolderFromID(Parent.EntryId, Parent.StoreId);
+                foreach (Outlook.Folder sib in p.Folders)
+                    if (string.Equals(sib.Name, Subject, StringComparison.OrdinalIgnoreCase))
+                        throw new UndoConflictException("a folder with that name exists again.");
+                Made = FolderRef.Of((Outlook.Folder)p.Folders.Add(Subject, Outlook.OlDefaultFolders.olFolderInbox));
+                return "Redid create_folder: created \"" + Subject + "\" again.";
+            }
+        }
+
         private static void WalkFolders(Outlook.Folders folders, string path, ref int total, int cap, int depth, StringBuilder sb)
         {
             if (folders == null || depth > 8 || total >= cap) return;

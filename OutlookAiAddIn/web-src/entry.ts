@@ -41,6 +41,7 @@ function startMainWindow(): void {
       'mark_email_read',
       'flag_email_important',
       'move_email',
+      'create_folder',
       'delete_email',
       'create_task',
       'update_task',

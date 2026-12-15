@@ -71,7 +71,7 @@ namespace OutlookAiAddIn
         // commentOnlyExtraTools.
         private static readonly HashSet<string> DraftTierTools = new HashSet<string>
         {
-            "mark_email_read", "flag_email_important", "move_email", "delete_email",
+            "mark_email_read", "flag_email_important", "move_email", "create_folder", "delete_email",
             "create_task", "update_task", "set_reminder", "set_email_reminder",
             "draft_email", "draft_event",
             "set_event_categories", "set_category_color", "set_event_availability", "apply_search",
@@ -172,6 +172,7 @@ namespace OutlookAiAddIn
                     case "get_email": return GetEmail(input);
                     case "open_email": return OpenEmail(input);
                     case "list_folders": return ListFolders(input);
+                    case "create_folder": return CreateFolder(mbxKey, input);
                     case "search_contacts": return await SearchContactsAsync(input);
                     case "get_group_members": return await GetGroupMembersAsync(input);
                     case "get_member_groups": return GetMemberGroups(input);
