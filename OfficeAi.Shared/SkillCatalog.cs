@@ -275,6 +275,18 @@ namespace OfficeAi.Shared
             return true;
         }
 
+        /// <summary>
+        /// The bytes of a skill's .pdf as base64, for the page to read with pdf.js (PDF text is read in the page, not here:
+        /// see shared/web-src/app-shell/pdfText.ts.md). Same path checks as read_skill_file, plus the PDF header and size checks.
+        /// </summary>
+        public static string ReadPdfBase64(List<Skill> skills, JsonElement input)
+        {
+            string full;
+            ToolResult bad;
+            if (!ResolveFile(skills, input, ReadToolName, ".pdf", out full, out bad)) throw new SkillPackageException("bad_file", bad.Output);
+            return Convert.ToBase64String(File.ReadAllBytes(full));
+        }
+
         /// <summary>ReadSkillFile off the caller's thread: parsing a big file must not block Office's UI thread (it has no COM).</summary>
         public static Task<ToolResult> ReadSkillFileAsync(List<Skill> skills, JsonElement input)
         {

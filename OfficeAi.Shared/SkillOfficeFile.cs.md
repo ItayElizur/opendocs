@@ -14,4 +14,4 @@ Why the shortcuts are what they are.
   document/workbook/presentation, and a new document gets its own pane and a fresh chat, which could not continue the task.
   Word uses `Range.InsertFile`, Excel copies the visible sheets of a read-only, events-off open of the file (events off so
   `WindowActivate` builds no pane for it), PowerPoint uses `Slides.InsertFromFile`. None was run against live Office.
-- PDF: text only through PdfPig (managed, no native code), 40 pages, the same 20 MB and 12,000-character limits. A password-protected PDF is refused; a scanned PDF has no text layer and reads as empty pages (no OCR). The header must be `%PDF`.
+- PDF is not read here: pdf.js reads it in the page (`shared/web-src/app-shell/pdfText.ts`); this file only checks the header and size (`Check`) for the bytes the host hands over (`SkillCatalog.ReadPdfBase64`).

@@ -106,8 +106,8 @@ plus any references, templates or images next to it. Each app has its own skills
   configured AI provider like any other document context; the file itself is never uploaded. The shared tool
   `insert_skill_template` (Word, Excel, PowerPoint; Track Changes and up, like any edit) adds the matching template to the
   OPEN document, with the same path checks as `read_skill_file` (`SkillCatalog.ResolveFile`). It does not create a new
-  document because tools act on the active document and a new one gets its own pane and chat. A `.thmx` or `.pdf` (text only, first 40 pages, via PdfPig) can be read but not
-  applied; the read runs off Office's UI thread (`ReadSkillFileAsync`); macro-enabled formats are not supported. Insertion into the live app is NOT VERIFIED AGAINST LIVE OFFICE.
+  document because tools act on the active document and a new one gets its own pane and chat. A `.thmx` can be read but not
+  applied; the read runs off Office's UI thread (`ReadSkillFileAsync`). A `.pdf` is read in the pane instead (`pdfText.ts`, pdf.js in a web worker, loaded on the first PDF read): the host sends the checked bytes (`skill-file-pdf`) and the page returns the text of the first 40 pages, no layout, images or scanned text; macro-enabled formats are not supported. Insertion into the live app is NOT VERIFIED AGAINST LIVE OFFICE.
 - **The user.** A `/word` at the start of the message or after whitespace opens the skill list (the `!` palette's
   popup and keyboard, in its own teal, without Developer tools). A known `/name` is coloured in the box and in the
   chat. A leading `/name args` is shown and saved as typed; the model gets

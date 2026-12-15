@@ -326,70 +326,48 @@ public class SkillOfficeFileTests : IDisposable
         Assert.Contains("is a binary file", read("logo.png").Output);
     }
 
-    // ---- PDF ----
+    // ---- PDF: the page reads the text with pdf.js; the host only hands over checked bytes ----
 
-    // A minimal valid PDF, one text line per page, with a real xref table.
-    private string MakePdf(params string[] pageTexts)
-    {
-        var sb = new StringBuilder("%PDF-1.4\n");
-        var offsets = new List<int>();
-        Action<string> obj = body => { offsets.Add(sb.Length); sb.Append(offsets.Count + " 0 obj\n" + body + "\nendobj\n"); };
-        int n = pageTexts.Length;
-        obj("<< /Type /Catalog /Pages 2 0 R >>");
-        obj("<< /Type /Pages /Count " + n + " /Kids [" + string.Join(" ", Enumerable.Range(0, n).Select(i => (4 + i * 2) + " 0 R")) + "] >>");
-        obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-        for (int i = 0; i < n; i++)
-        {
-            string stream = "BT /F1 12 Tf 72 700 Td (" + pageTexts[i] + ") Tj ET";
-            obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents " + (5 + i * 2) + " 0 R >>");
-            obj("<< /Length " + stream.Length + " >>\nstream\n" + stream + "\nendstream");
-        }
-        int xref = sb.Length;
-        sb.Append("xref\n0 " + (offsets.Count + 1) + "\n0000000000 65535 f \n");
-        foreach (int o in offsets) sb.Append(o.ToString("D10") + " 00000 n \n");
-        sb.Append("trailer\n<< /Size " + (offsets.Count + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
-        string path = Path_("doc" + Guid.NewGuid().ToString("N") + ".pdf");
-        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(sb.ToString()));
-        return path;
-    }
+    private static JsonElement Args(string skill, string path) { return JsonDocument.Parse(JsonSerializer.Serialize(new { skill, path })).RootElement; }
 
     [Fact]
-    public void Pdf_ShowsTheTextOfEachPage()
-    {
-        string t = Describe(MakePdf("Hello first page", "Second page here"));
-        Assert.Contains("2 pages", t);
-        Assert.Contains("--- page 1 ---", t);
-        Assert.Contains("Hello first page", t);
-        Assert.Contains("Second page here", t);
-    }
-
-    [Fact]
-    public void Pdf_LongDocument_ShowsTheFirstPagesAndSaysHowManyAreLeft()
-    {
-        string t = Describe(MakePdf(Enumerable.Range(1, 45).Select(i => "Text" + i).ToArray()));
-        Assert.Contains("Text40", t);
-        Assert.DoesNotContain("Text41", t);
-        Assert.Contains("5 more pages not shown", t);
-    }
-
-    [Fact]
-    public void Pdf_NotAPdf_AndBrokenPdf_AreExplainedNotThrown()
-    {
-        string fake = Path_("fake.pdf"); File.WriteAllText(fake, "this is not a pdf");
-        Assert.Contains("not a valid PDF", DescribeError(fake));
-        string broken = Path_("broken.pdf"); File.WriteAllText(broken, "%PDF-1.4\n1 0 obj\n<< garbage");
-        Assert.Contains("PDF", DescribeError(broken));
-    }
-
-    [Fact]
-    public void ReadSkillFile_ForPdf_ReturnsTheText()
+    public void ReadPdfBase64_ReturnsTheFileBytes()
     {
         string dir = Path_("skill"); Directory.CreateDirectory(dir);
-        File.Copy(MakePdf("Policy text"), Path.Combine(dir, "p.pdf"));
-        var skills = SkillWith(dir, "p.pdf");
-        var r = SkillCatalog.ReadSkillFile(skills, JsonDocument.Parse(JsonSerializer.Serialize(new { skill = "report", path = "p.pdf" })).RootElement);
-        Assert.False(r.IsError, r.Output);
-        Assert.Contains("Policy text", r.Output);
+        byte[] pdf = Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
+        File.WriteAllBytes(Path.Combine(dir, "p.pdf"), pdf);
+        Assert.Equal(pdf, Convert.FromBase64String(SkillCatalog.ReadPdfBase64(SkillWith(dir, "p.pdf"), Args("report", "p.pdf"))));
+    }
+
+    [Theory]
+    [InlineData("../outside.pdf")]
+    [InlineData("C:/Windows/x.pdf")]
+    [InlineData("missing.pdf")]
+    [InlineData("t.docx")] // not a .pdf
+    public void ReadPdfBase64_RefusesAnythingNotAPdfInTheScannedList(string path)
+    {
+        string dir = Path_("skill"); Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "p.pdf"), Encoding.ASCII.GetBytes("%PDF-1.4\n"));
+        File.Copy(MakeDocx(), Path.Combine(dir, "t.docx"));
+        Assert.Throws<SkillPackageException>(() => SkillCatalog.ReadPdfBase64(SkillWith(dir, "p.pdf", "t.docx"), Args("report", path)));
+    }
+
+    [Fact]
+    public void ReadPdfBase64_RefusesAFileThatIsNotReallyAPdf()
+    {
+        string dir = Path_("skill"); Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "fake.pdf"), "this is not a pdf");
+        var ex = Assert.Throws<SkillPackageException>(() => SkillCatalog.ReadPdfBase64(SkillWith(dir, "fake.pdf"), Args("report", "fake.pdf")));
+        Assert.Contains("not a valid PDF", ex.Message);
+    }
+
+    [Fact]
+    public void ReadSkillFile_ForPdf_StillSaysItIsBinary_ItsTextIsReadByThePage()
+    {
+        string dir = Path_("skill"); Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "p.pdf"), Encoding.ASCII.GetBytes("%PDF-1.4\n\0"));
+        var r = SkillCatalog.ReadSkillFile(SkillWith(dir, "p.pdf"), Args("report", "p.pdf"));
+        Assert.Contains("is a binary file", r.Output);
     }
 
     // ---- off the UI thread ----

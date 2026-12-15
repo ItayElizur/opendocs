@@ -7,7 +7,6 @@ using System.Text;
 using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
-using UglyToad.PdfPig;
 using A = DocumentFormat.OpenXml.Drawing;
 using C = DocumentFormat.OpenXml.Drawing.Charts;
 using P = DocumentFormat.OpenXml.Presentation;
@@ -25,10 +24,9 @@ namespace OfficeAi.Shared
         public const long MaxUncompressedBytes = 200L * 1024 * 1024;
         public const int MaxEntries = 5000;
         public const int MaxOutputChars = 12000;
-        private const int MaxPdfPages = 40;
         private const int MaxParagraphs = 40, MaxRows = 15, MaxCols = 12, MaxItems = 30;
 
-        private static readonly string[] Supported = { ".docx", ".xlsx", ".pptx", ".thmx", ".pdf" };
+        private static readonly string[] Supported = { ".docx", ".xlsx", ".pptx", ".thmx" };
         private static readonly string[] Macro = { ".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm" };
 
         public static bool IsSupported(string path) { return Supported.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase); }
@@ -38,6 +36,7 @@ namespace OfficeAi.Shared
             return tables == 0 && shapes == 0 && string.IsNullOrWhiteSpace((text ?? "").Replace("\r", "").Replace("\a", ""));
         }
 
+        public static bool IsPdf(string path) { return string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase); }
         public static bool IsMacroFormat(string path) { return Macro.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase); }
 
         /// <summary>Null when the file may be opened; otherwise why not (missing, empty, oversize, old/encrypted, corrupt, zip bomb).</summary>
@@ -57,7 +56,7 @@ namespace OfficeAi.Shared
                     int n = fs.Read(head, 0, 4);
                     if (n == 4 && head[0] == 0xD0 && head[1] == 0xCF && head[2] == 0x11 && head[3] == 0xE0)
                         return "'" + name + "' is password-protected or in an old binary format, which is not supported.";
-                    if (Path.GetExtension(full).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                    if (IsPdf(full))
                         return n == 4 && head[0] == (byte)'%' && head[1] == (byte)'P' && head[2] == (byte)'D' && head[3] == (byte)'F' ? null : "'" + name + "' is not a valid PDF file.";
                     if (n < 4 || head[0] != (byte)'P' || head[1] != (byte)'K') return "'" + name + "' is not a valid Office file.";
                     fs.Position = 0;
@@ -94,19 +93,8 @@ namespace OfficeAi.Shared
                     case ".xlsx": using (var d = SpreadsheetDocument.Open(full, false)) DescribeExcel(d, lines); break;
                     case ".pptx": using (var d = PresentationDocument.Open(full, false)) DescribePowerPoint(d, lines); break;
                     case ".thmx": DescribeThemeFile(full, lines); break;
-                    case ".pdf": DescribePdf(full, lines); break;
                     default: error = "'" + displayPath + "' is not a supported Office file."; return null;
                 }
-            }
-            catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException)
-            {
-                error = "'" + displayPath + "' is password-protected, which is not supported.";
-                return null;
-            }
-            catch (Exception ex) when (Path.GetExtension(full).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            {
-                error = "'" + displayPath + "' could not be read as a PDF (" + ex.Message + ").";
-                return null;
             }
             catch (Exception ex) when (ex is OpenXmlPackageException || ex is InvalidDataException || ex is XmlException || ex is FileFormatException
                 || ex is InvalidOperationException || ex is ArgumentException || ex is NullReferenceException || ex is IOException)
@@ -343,24 +331,6 @@ namespace OfficeAi.Shared
                 lines.Add("Layouts: " + string.Join(", ", m.SlideLayoutParts.Select(l => l.SlideLayout.CommonSlideData == null ? "?" : l.SlideLayout.CommonSlideData.Name.Value).Take(MaxItems * 2)));
             SlideMasterPart first = pres.SlideMasterParts.FirstOrDefault();
             if (first != null && first.ThemePart != null && first.ThemePart.Theme != null) DescribeTheme(first.ThemePart.Theme, lines);
-        }
-
-        // ---- PDF ----
-
-        // Text only, page by page, as the PDF stores it; scanned pages (images, no text layer) come back empty.
-        private static void DescribePdf(string full, List<string> lines)
-        {
-            using (PdfDocument pdf = PdfDocument.Open(full))
-            {
-                lines.Add("Type: PDF, " + pdf.NumberOfPages + " pages (text only: no layout, images or scanned text)");
-                int shown = Math.Min(pdf.NumberOfPages, MaxPdfPages);
-                for (int i = 1; i <= shown; i++)
-                {
-                    lines.Add("--- page " + i + " ---");
-                    foreach (string l in pdf.GetPage(i).Text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) lines.Add(l.Trim());
-                }
-                More(lines, pdf.NumberOfPages, shown, "pages");
-            }
         }
 
         // ---- Theme ----

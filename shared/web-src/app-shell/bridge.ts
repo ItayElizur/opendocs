@@ -230,6 +230,11 @@ export function packDroppedFolder(file: File): Promise<SkillReply<PackedSkill>> 
   })
 }
 
+/** A skill's .pdf as base64, for the page's PDF reader. The host checks the skill and path like read_skill_file does. */
+export function readSkillPdf(skill: string, path: string): Promise<SkillReply<{ base64: string }>> {
+  return skillRequest('skill-file-pdf', { skill, path })
+}
+
 /** The signed-in user's display name from the directory (Active Directory), or null. */
 export function whoAmI(): Promise<SkillReply<{ name: string | null }>> {
   return skillRequest('skill-whoami', {})

@@ -29,6 +29,7 @@ import {
   requestHistory,
   requestOfficeLanguage,
   requestOfficeTheme,
+  readSkillPdf,
   requestPromptContext,
   saveDocSettings,
   type RawSelectionPayload,
@@ -37,7 +38,7 @@ import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
-import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
+import { catalogPrompt, loadSkill, LOAD_SKILL, READ_SKILL_FILE, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -706,10 +707,23 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return runTool(call)
   }
 
-  // load_skill is answered from the catalog this page already holds; every other tool runs in the app.
+  // load_skill is answered from the catalog this page already holds, and so is a skill's .pdf (its text is read by pdf.js
+  // here, from bytes the app sends after checking the path); every other tool runs in the app.
   function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
+    if (call.name === READ_SKILL_FILE && typeof call.input.path === 'string' && /\.pdf$/i.test(call.input.path.trim())) return readSkillPdfText(String(call.input.skill ?? ''), call.input.path.trim())
     return callDotNetTool(call.name, call.input)
+  }
+
+  async function readSkillPdfText(skill: string, path: string): Promise<ToolExecution> {
+    const reply = await readSkillPdf(skill, path)
+    if (!reply.ok) return { output: reply.error, isError: true, summary: READ_SKILL_FILE }
+    const bin = atob(reply.data.base64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const { pdfToText } = await import('./pdfText')
+    const result = await pdfToText(bytes, path)
+    return { output: result.text, isError: !result.ok, summary: READ_SKILL_FILE }
   }
 
   // A rule with `split`: one card per change, one after another, then one call with only the approved changes. Denying a
