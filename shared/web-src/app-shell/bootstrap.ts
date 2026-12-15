@@ -1,5 +1,5 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
-import { streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
+import { classifyError, streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
@@ -1152,10 +1152,12 @@ export function startAddIn(config: AddInConfig): AddInShell {
       },
       onError: (error) => {
         closeToolGroup()
-        const placeholder = `[Error: ${error}]`
+        const category = classifyError(error)
+        const shown = category ? ui.translate(`err_${category}`) : error
+        const placeholder = `[Error: ${shown}]`
         ui.endAssistantMessage(placeholder)
         persistMessage('assistant', placeholder)
-        ui.showError(error)
+        ui.showError(shown, category ? error : undefined)
         ui.setBusy(false)
         dispatchQueuedIfAny()
       },

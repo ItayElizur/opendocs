@@ -119,6 +119,15 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   confirmApproved:      { en: 'Approved', he: 'אושר' },
   confirmDeclined:      { en: 'Declined', he: 'נדחה' },
   allModesDisabled:     { en: 'Your administrator has turned off every editing mode, so the assistant cannot read or change anything here.', he: 'מנהל המערכת כיבה את כל מצבי העריכה, ולכן העוזר אינו יכול לקרוא או לשנות דבר כאן.' },
+  err_context:          { en: 'The conversation is too long for the model. Start a new chat or remove attachments.', he: 'השיחה ארוכה מדי עבור המודל. התחל שיחה חדשה או הסר קבצים מצורפים.' },
+  err_rateLimit:        { en: 'Too many requests. Try again in a few minutes.', he: 'יותר מדי בקשות. נסה שוב בעוד כמה דקות.' },
+  err_credits:          { en: 'Out of credits or quota. Check your account or gateway.', he: 'נגמרו הקרדיטים או המכסה. בדוק את החשבון או את השער.' },
+  err_overloaded:       { en: 'The model service is busy or unavailable. Try again shortly.', he: 'שירות המודל עמוס או אינו זמין. נסה שוב בעוד רגע.' },
+  err_connect:          { en: 'Cannot reach the model server. Check your network and the Base URL.', he: 'לא ניתן להתחבר לשרת המודל. בדוק את הרשת ואת כתובת הבסיס.' },
+  err_auth:             { en: 'The API key is invalid or lacks access.', he: 'מפתח ה-API אינו תקין או חסרה לו הרשאה.' },
+  err_timeout:          { en: 'The model did not respond in time. Try again.', he: 'המודל לא הגיב בזמן. נסה שוב.' },
+  err_cancelled:        { en: 'Stopped.', he: 'נעצר.' },
+  err_empty:            { en: 'The model returned nothing. Try again.', he: 'המודל לא החזיר תוכן. נסה שוב.' },
   paletteTitle:         { en: 'Direct call', he: 'קריאה ישירה' },
   paletteRun:           { en: 'runs the call without the model', he: 'מריץ את הקריאה בלי המודל' },
   paletteOf:            { en: 'of', he: 'מתוך' },
@@ -337,7 +346,8 @@ export interface ChatUIHandle {
   confirmAction(spec: ConfirmSpec, signal?: AbortSignal): Promise<boolean>
   /** stoppable=false (a direct tool call) keeps the stop button visible but inert, with a hover note saying why */
   setBusy(busy: boolean, stoppable?: boolean): void
-  showError(message: string): void
+  /** `detail` (the raw error) rides along as the hover title. */
+  showError(message: string, detail?: string): void
   resetToEmpty(): void
   showHistoric(messages: Array<{ role: 'user' | 'assistant'; text: string }>): void
   /** `preview` is Word's quoted-text-excerpt form; `extent` is Excel/PowerPoint's
@@ -2321,10 +2331,11 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       // or cursor position on an already-focused element.
       if (!busy) textarea.focus()
     },
-    showError(message) {
+    showError(message, detail) {
       const div = document.createElement('div')
       div.className = 'ai-msg-error'
       div.textContent = message
+      if (detail) div.title = detail
       appendToChat(div)
       scrollToBottom()
     },
