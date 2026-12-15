@@ -12,7 +12,8 @@ const cases: Array<[string, string | null]> = [
   ['Gemini HTTP 400: {"error":{"code":400,"message":"The input token count exceeds the maximum number of tokens allowed 1048576.","status":"INVALID_ARGUMENT"}}', 'context'],
   ['Gemini HTTP 429: {"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED"}}', 'rateLimit'],
   ['Gemini HTTP 503: {"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}', 'overloaded'],
-  ['Gemini HTTP 403: {"error":{"code":403,"message":"API key not valid"}}', 'auth'],
+  ['Gemini HTTP 400: {"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}', 'auth'],
+  ['Gemini HTTP 403: {"error":{"code":403,"message":"Permission denied"}}', 'auth'],
   // OpenAI-compatible
   ['HTTP 400: {"error":{"message":"This model\'s maximum context length is 128000 tokens.","code":"context_length_exceeded"}}', 'context'],
   ['HTTP 429: {"error":{"message":"You exceeded your current quota","type":"insufficient_quota"}}', 'credits'],
