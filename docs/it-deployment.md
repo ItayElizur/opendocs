@@ -342,3 +342,11 @@ cd deploy
 - **A mode is grayed out.** That mode is in `disabledModes` for that app.
 - **The add-in fails to load with a runtime error.** Check the prerequisites above, then look in Event Viewer →
   Windows Logs → Application for a `.NET Runtime` or `VSTO 4.0` error at the time Office started.
+- **Outlook (or another app) disabled the add-in for loading slowly.** Re-enable it as above. Each launch writes
+  `StartupTrace` timing lines to `%TEMP%\OpenDocsDebug.log` (before our code runs, static constructor, `Startup`, first
+  pane); send those lines with Office's Application event log entries (Event ID 45, add-in load time) when reporting.
+  To stop Office disabling it, set the per-user DWORD `HKCU\Software\Microsoft\Office\16.0\<App>\Resiliency\DoNotDisableAddinList\<ProgID>`
+  (ProgID is `OutlookAiAddIn`, `WordAiAddIn`, and so on; value 1 to 10, the reason code, documented by Microsoft Learn in
+  "Add-ins are user re-enabled after being disabled"). Not verified: which reason value fits a slow load, and any
+  machine-wide location. Test on one machine. No timings have been taken against live Office yet; see each app's
+  `ThisAddIn.cs.md` for the procedure.

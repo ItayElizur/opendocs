@@ -9,7 +9,7 @@ namespace WordAiAddIn
     public partial class ThisAddIn
     {
         // Before VSTO creates the add-in, so its own DLLs load even where Office ignores the .dll.config.
-        static ThisAddIn() { DependencyResolver.Register(); }
+        static ThisAddIn() { DependencyResolver.Register(); StartupTrace.Mark("static ctor"); }
 
         private sealed class PaneEntry
         {
@@ -29,6 +29,7 @@ namespace WordAiAddIn
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+            StartupTrace.Mark("Startup begin");
             this.Application.WindowActivate += Application_WindowActivate;
             this.Application.DocumentBeforeClose += Application_DocumentBeforeClose;
             this.Application.WindowSelectionChange += Application_WindowSelectionChange;
@@ -42,6 +43,8 @@ namespace WordAiAddIn
                 if (active != null) EnsurePaneFor(active);
             }
             catch { }
+            StartupTrace.Mark("Startup end");
+            StartupTrace.Flush("Word");
         }
 
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
@@ -91,6 +94,8 @@ namespace WordAiAddIn
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
                 pane.Width = 420;
                 pane.Visible = true;
+                StartupTrace.Mark("first pane built");
+                StartupTrace.Flush("Word");
 
                 PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
                 control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);

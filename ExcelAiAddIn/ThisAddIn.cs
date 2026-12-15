@@ -9,7 +9,7 @@ namespace ExcelAiAddIn
     public partial class ThisAddIn
     {
         // Before VSTO creates the add-in, so its own DLLs load even where Office ignores the .dll.config.
-        static ThisAddIn() { DependencyResolver.Register(); }
+        static ThisAddIn() { DependencyResolver.Register(); StartupTrace.Mark("static ctor"); }
 
         private sealed class PaneEntry
         {
@@ -29,6 +29,7 @@ namespace ExcelAiAddIn
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+            StartupTrace.Mark("Startup begin");
             this.Application.WindowActivate += Application_WindowActivate;
             this.Application.WorkbookBeforeClose += Application_WorkbookBeforeClose;
             this.Application.SheetSelectionChange += Application_SheetSelectionChange;
@@ -42,6 +43,8 @@ namespace ExcelAiAddIn
                 if (active != null) EnsurePaneFor(active);
             }
             catch { }
+            StartupTrace.Mark("Startup end");
+            StartupTrace.Flush("Excel");
         }
 
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
@@ -93,6 +96,8 @@ namespace ExcelAiAddIn
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
                 pane.Width = 420;
                 pane.Visible = true;
+                StartupTrace.Mark("first pane built");
+                StartupTrace.Flush("Excel");
 
                 PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
                 control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
