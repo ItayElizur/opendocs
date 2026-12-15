@@ -89,6 +89,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Read slide master', he: 'קריאת אב השקופיות' },
     description: { en: 'Lists the slide master\'s or a layout\'s shapes, or the deck\'s layout names.', he: 'מציג את האובייקטים באב השקופיות או בפריסה, או את שמות הפריסות במצגת.' },
   },
+  apply_theme: {
+    label: { en: 'Apply theme', he: 'החלת ערכת נושא' },
+    description: { en: 'Restyles the whole presentation with a theme already in it or from a skill.', he: 'מעצב מחדש את כל המצגת בערכת נושא קיימת בה או של מיומנות.' },
+  },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },
     description: { en: "Reverses the presentation's last action, like Ctrl+Z.", he: 'מבטל את הפעולה האחרונה במצגת, כמו Ctrl+Z.' },

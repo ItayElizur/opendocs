@@ -519,6 +519,21 @@ const MUTATION_TOOLS = [
     },
   },
   {
+    name: 'apply_theme',
+    description:
+      'Restyles the WHOLE presentation with a theme: every existing slide changes (colors, fonts, backgrounds, layouts), and the slide master and layouts may be replaced, so master elements added with edit_master_element and custom layouts can be lost and text can reflow. ' +
+      'Give EITHER designName (a design already in this presentation, from read_master view "layouts"; each slide moves to the layout of the same name) OR skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
+      'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        designName: { type: 'string', description: 'Name of a design already in the presentation.' },
+        skill: { type: 'string', description: 'The skill name (with path).' },
+        path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
+      },
+    },
+  },
+  {
     name: 'undo_last_action',
     description:
       "Reverses the presentation's last action, like Ctrl+Z (dispatched via PowerPoint's own ribbon Undo command, since the object model has no direct Undo method). " +

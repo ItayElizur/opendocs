@@ -93,6 +93,7 @@ namespace PowerPointAiAddIn
                     case "set_headers_footers": return SetHeadersFooters(input);
                     case "save": return SavePresentation(input);
                     case "insert_skill_template": return InsertSkillTemplate(input);
+                    case "apply_theme": return ApplyTheme(input);
                     case "undo_last_action": return UndoLastAction();
                     case "redo_last_action": return RedoLastAction();
                     default: return new ToolResult { Output = "Unknown tool: " + name, IsError = true, Summary = name };
