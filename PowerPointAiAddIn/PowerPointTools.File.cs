@@ -96,21 +96,28 @@ namespace PowerPointAiAddIn
             return files;
         }
 
+        // list_themes (read-only): what apply_theme can take as designName and officeTheme.
+        private static ToolResult ListThemes()
+        {
+            PowerPoint.Presentation pres = ActivePresentation;
+            var inDeck = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (PowerPoint.Design d in pres.Designs) inDeck.Add(d.Name);
+            var office = new System.Collections.Generic.List<string>();
+            foreach (string n in OfficeThemes.Names(OfficeThemeFiles())) office.Add(n + (inDeck.Contains(n) ? " (already in the deck)" : ""));
+            return new ToolResult
+            {
+                Output = "Designs in this presentation (apply_theme designName): " + string.Join(", ", DesignNames(pres)) + ".\nOffice's own installed themes (apply_theme officeTheme, exact name): " + (office.Count == 0 ? "none found" : string.Join(", ", office))
+                    + ".\nTheme files of skills (.thmx/.potx/.pptx) are listed by the skill tools: load_skill shows a skill's files, read_skill_file describes one.",
+            };
+        }
+
         private static ToolResult ApplyTheme(JsonElement input)
         {
             PowerPoint.Presentation pres = ActivePresentation;
             string designName = Opt(input, "designName");
             string skill = Opt(input, "skill");
             string officeTheme = Opt(input, "officeTheme");
-            if (designName == null && skill == null && officeTheme == null)
-            {
-                var inDeck = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (PowerPoint.Design d in pres.Designs) inDeck.Add(d.Name);
-                var office = new System.Collections.Generic.List<string>();
-                foreach (string n in OfficeThemes.Names(OfficeThemeFiles())) office.Add(n + (inDeck.Contains(n) ? " (already in the deck)" : ""));
-                return new ToolResult { Output = "Designs in this presentation: " + string.Join(", ", DesignNames(pres)) + ". Office's own themes (officeTheme, exact name): " + (office.Count == 0 ? "none found" : string.Join(", ", office))
-                    + ". Call apply_theme again with designName, officeTheme, or skill + path (a .thmx/.potx/.pptx theme file of a skill), optionally with slides (1-based slide numbers; omit for all).", Summary = "apply_theme" };
-            }
+            if (designName == null && skill == null && officeTheme == null) return ThemeError("give one of designName, officeTheme, or skill + path. Call list_themes first to see the names.");
             if ((designName != null ? 1 : 0) + (skill != null ? 1 : 0) + (officeTheme != null ? 1 : 0) > 1) return ThemeError("give exactly one of designName, officeTheme, or skill + path.");
             System.Collections.Generic.List<int> chosen;
             string argError;
