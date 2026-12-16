@@ -63,7 +63,7 @@ namespace OutlookAiAddIn
             return false;
         }
 
-        private static string SpecialRefusal(Outlook.Folder f) { return "\"" + f.Name + "\" is a built-in Outlook folder (Inbox, Sent, Drafts, Deleted Items, ...) and cannot be renamed, moved or deleted."; }
+        private static string SpecialRefusal(Outlook.Folder f) { return "\"" + f.Name + "\" is a built-in Outlook folder (Inbox, Sent, Drafts, Deleted Items, ..., or a Gmail/IMAP system folder such as [Gmail]\\Sent Mail) and cannot be renamed, moved or deleted."; }
 
         // Folder tools only: "\\" or "/" is the mailbox root (beside Inbox); everything else resolves as in ResolveFolder.
         private static Outlook.Folder ResolveParent(string name)
@@ -71,24 +71,33 @@ namespace OutlookAiAddIn
             return FolderName.IsRootAlias(name) ? (Outlook.Folder)Ns.DefaultStore.GetRootFolder() : ResolveFolder(name);
         }
 
-        // Deleting is gated at Actions with approval, so the Draft-tier tools must not end up in a trash folder: the
-        // store's default Deleted Items tree, or (Gmail/IMAP, whose default Deleted Items is not "[Gmail]\\Trash") any
-        // folder whose own name or an ancestor's is a trash name.
-        private static bool InDeletedItems(Outlook.Folder f)
+        // Folder names from the mailbox root down, root itself excluded ("Finance\\Bin" -> Finance, Bin).
+        private static System.Collections.Generic.List<string> PathOf(Outlook.Folder f)
         {
-            Outlook.Folder deleted = (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems);
-            if (IsInFolderTree(f, deleted)) return true;
             var names = new System.Collections.Generic.List<string>();
             Outlook.Folder cur = f;
-            while (cur != null && names.Count < 12)
+            while (cur != null && names.Count < 30)
             {
                 Outlook.Folder up = null;
                 try { up = cur.Parent as Outlook.Folder; } catch { }
-                if (up != null) names.Add(cur.Name); // the mailbox root itself is not a folder name
+                if (up != null) names.Add(cur.Name); // the mailbox root has no folder as parent
                 cur = up;
             }
-            return FolderName.IsTrashPath(names, deleted.Name);
+            names.Reverse();
+            return names;
         }
+
+        // Deleting is gated at Actions with approval, so the Draft-tier tools must not end up in a trash folder: the
+        // store's default Deleted Items tree, or (Gmail/IMAP, whose default Deleted Items is not "[Gmail]\\Trash") a
+        // trash name by position (FolderName.IsTrashPath).
+        private static bool InDeletedItems(Outlook.Folder f)
+        {
+            Outlook.Folder deleted = (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems);
+            return IsInFolderTree(f, deleted) || FolderName.IsTrashPath(PathOf(f), deleted.Name);
+        }
+
+        // A built-in folder: the store's default folders, or a system name by position (Gmail/IMAP "[Gmail]\\Sent Mail").
+        private static bool IsSystemFolder(Outlook.Folder f) { return IsSpecialFolder(f) || FolderName.IsSystemPath(PathOf(f)); }
 
         private const string DeletedItemsRefusal = "Deleted Items is off limits for this tool: use delete_folder to delete a folder (needs Actions with approval).";
 
@@ -129,7 +138,7 @@ namespace OutlookAiAddIn
         private static ToolResult RenameFolder(string mbxKey, JsonElement input)
         {
             Outlook.Folder f = ResolveFolder(ReqStr(input, "folder"));
-            if (IsSpecialFolder(f)) return FolderFail("rename_folder", SpecialRefusal(f));
+            if (IsSystemFolder(f)) return FolderFail("rename_folder", SpecialRefusal(f));
             string name = (Str(input, "name", null) ?? "").Trim();
             string bad = FolderName.Error(name);
             if (bad != null) return FolderFail("rename_folder", bad);
@@ -144,7 +153,7 @@ namespace OutlookAiAddIn
         private static ToolResult MoveFolder(string mbxKey, JsonElement input)
         {
             Outlook.Folder f = ResolveFolder(ReqStr(input, "folder"));
-            if (IsSpecialFolder(f)) return FolderFail("move_folder", SpecialRefusal(f));
+            if (IsSystemFolder(f)) return FolderFail("move_folder", SpecialRefusal(f));
             Outlook.Folder dest = ResolveParent(ReqStr(input, "parent"));
             if (InDeletedItems(dest)) return FolderFail("move_folder", DeletedItemsRefusal);
             if (IsInFolderTree(dest, f)) return FolderFail("move_folder", "Cannot move a folder into itself or its own subfolder.");
@@ -160,8 +169,7 @@ namespace OutlookAiAddIn
         private static ToolResult DeleteFolder(string mbxKey, JsonElement input)
         {
             Outlook.Folder f = ResolveFolder(ReqStr(input, "folder"));
-            if (IsSpecialFolder(f)) return FolderFail("delete_folder", SpecialRefusal(f));
-            Outlook.Folder deleted = (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems);
+            if (IsSystemFolder(f)) return FolderFail("delete_folder", SpecialRefusal(f));
             if (InDeletedItems(f)) return FolderFail("delete_folder", "\"" + f.Name + "\" is, or is inside, a Deleted Items/Trash folder. Nothing was changed.");
             Outlook.Folder from = (Outlook.Folder)f.Parent;
             FolderRef before = FolderRef.Of(f);

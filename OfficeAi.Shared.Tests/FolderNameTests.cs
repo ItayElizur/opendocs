@@ -25,24 +25,43 @@ namespace OfficeAi.Shared.Tests
         [InlineData(null, false)]
         public void RootAlias(string name, bool expected) => Assert.Equal(expected, FolderName.IsRootAlias(name));
     
+        static string[] P(string path) => path.Length == 0 ? new string[0] : path.Split('\\');
+
         [Theory]
         [InlineData("[Gmail]\\Trash", true)]
-        [InlineData("[Gmail]/Bin", true)]
+        [InlineData("[Gmail]\\Trash\\Old", true)]
+        [InlineData("[Google Mail]\\Bin", true)]
         [InlineData("Trash", true)]
-        [InlineData("deleted items", true)]
-        [InlineData("Finance\\Trash\\Old", true)]
+        [InlineData("Trash\\x", true)]
+        [InlineData("deleted items\\x", true)]
+        [InlineData("Finance\\Bin", false)]
+        [InlineData("Projects\\Deleted", false)]
+        [InlineData("[Gmail]\\Finance", false)]
         [InlineData("Trash talk", false)]
         [InlineData("My Trash folder", false)]
         [InlineData("Finance", false)]
         [InlineData("", false)]
-        public void TrashPath(string path, bool expected) => Assert.Equal(expected, FolderName.IsTrashPath(new[] { path }, null));
+        public void TrashPath(string path, bool expected) => Assert.Equal(expected, FolderName.IsTrashPath(P(path), null));
 
         [Fact]
-        public void TrashPathLocalizedAndAncestors()
+        public void TrashPathLocalized()
         {
-            Assert.True(FolderName.IsTrashPath(new[] { "Sub", "Papierkorb" }, "Papierkorb"));
-            Assert.False(FolderName.IsTrashPath(new[] { "Sub", "Papierkorb" }, "Corbeille"));
-            Assert.True(FolderName.IsTrashPath(new[] { "Sub", "Trash", "[Gmail]" }, null));
+            Assert.True(FolderName.IsTrashPath(new[] { "Papierkorb", "x" }, "Papierkorb"));
+            Assert.True(FolderName.IsTrashPath(new[] { "[Gmail]", "Papierkorb" }, "Papierkorb"));
+            Assert.False(FolderName.IsTrashPath(new[] { "Finance", "Papierkorb" }, "Papierkorb"));
         }
+
+        [Theory]
+        [InlineData("Inbox", true)]
+        [InlineData("spam", true)]
+        [InlineData("[Gmail]", true)]
+        [InlineData("[Gmail]\\Sent Mail", true)]
+        [InlineData("[Gmail]\\All Mail", true)]
+        [InlineData("Inbox\\Sub", false)]
+        [InlineData("[Gmail]\\Finance", false)]
+        [InlineData("Finance\\Archive", false)]
+        [InlineData("Finance", false)]
+        [InlineData("", false)]
+        public void SystemPath(string path, bool expected) => Assert.Equal(expected, FolderName.IsSystemPath(P(path)));
     }
 }

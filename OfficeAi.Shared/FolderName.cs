@@ -14,21 +14,37 @@ namespace OfficeAi.Shared
         }
 
         private static readonly string[] TrashNames = { "Trash", "Bin", "Deleted Items", "Deleted Messages", "Deleted" };
-
-        // True when any whole segment (split on \ and /) of any name is a trash name, or equals the account's own
-        // Deleted Items name (localized). Pass the folder's name and each ancestor's name: a Gmail/IMAP trash
-        // ("[Gmail]\Trash", "[Gmail]/Bin") is not the store's default Deleted Items folder.
-        public static bool IsTrashPath(IEnumerable<string> names, string localizedDeletedName)
+        private static readonly string[] SystemNames =
         {
-            foreach (string name in names)
-                foreach (string seg in (name ?? "").Split('\\', '/'))
-                {
-                    string t = seg.Trim();
-                    if (t.Length == 0) continue;
-                    if (string.Equals(t, localizedDeletedName == null ? null : localizedDeletedName.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
-                    foreach (string n in TrashNames) if (string.Equals(t, n, StringComparison.OrdinalIgnoreCase)) return true;
-                }
+            "Inbox", "Sent", "Sent Items", "Sent Mail", "Drafts", "Outbox", "Deleted Items", "Deleted Messages", "Trash", "Bin", "Deleted",
+            "Junk", "Junk Email", "Junk E-mail", "Spam", "All Mail", "Starred", "Important", "Archive", "Notes", "Calendar", "Contacts", "Tasks", "Journal",
+        };
+
+        private static bool IsBracketed(string s) { return s != null && s.Length > 2 && s[0] == '[' && s[s.Length - 1] == ']'; }
+
+        private static bool In(string name, string[] names, string extra)
+        {
+            string t = (name ?? "").Trim();
+            if (extra != null && string.Equals(t, extra.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+            foreach (string n in names) if (string.Equals(t, n, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
+        }
+
+        // path = folder names from the mailbox root down, root excluded. Trash by POSITION: the first segment is a trash
+        // name, or a bracketed IMAP/Gmail container ("[Gmail]") followed by a trash name. Anything below such a folder
+        // counts too (prefix match); a user folder that is merely called Bin ("Finance\Bin") does not.
+        public static bool IsTrashPath(IList<string> path, string localizedDeletedName)
+        {
+            int i = path.Count > 0 && IsBracketed(path[0]) ? 1 : 0;
+            return i < path.Count && In(path[i], TrashNames, localizedDeletedName);
+        }
+
+        // A built-in folder itself (not its subfolders): a system name at the top level, or under a bracketed container,
+        // or the bracketed container.
+        public static bool IsSystemPath(IList<string> path)
+        {
+            if (path.Count == 1) return IsBracketed(path[0]) || In(path[0], SystemNames, null);
+            return path.Count == 2 && IsBracketed(path[0]) && In(path[1], SystemNames, null);
         }
 
         // Returns null when the name is usable, otherwise the message for the model.
