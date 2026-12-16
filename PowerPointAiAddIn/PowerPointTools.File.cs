@@ -52,57 +52,91 @@ namespace PowerPointAiAddIn
             return input.TryGetProperty(name, out v) && v.ValueKind == JsonValueKind.String && v.GetString().Length > 0 ? v.GetString() : null;
         }
 
+        private static ToolResult ThemeError(string msg)
+        {
+            return new ToolResult { Output = "apply_theme: " + msg, IsError = true, Summary = "apply_theme" };
+        }
+
+        private static System.Collections.Generic.List<string> DesignNames(PowerPoint.Presentation pres)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (PowerPoint.Design d in pres.Designs) names.Add("\"" + d.Name + "\"");
+            return names;
+        }
+
+        // Moves the chosen slides (all when chosen is empty) to the layout of the same name in target; a slide with no match stays.
+        private static void MoveToDesign(PowerPoint.Presentation pres, PowerPoint.Design target, System.Collections.Generic.List<int> chosen,
+            System.Collections.Generic.List<int> moved, System.Collections.Generic.List<int> left)
+        {
+            foreach (PowerPoint.Slide slide in pres.Slides)
+            {
+                int n = slide.SlideIndex;
+                PowerPoint.CustomLayout match = null;
+                if (chosen.Count == 0 || chosen.Contains(n))
+                    foreach (PowerPoint.CustomLayout l in target.SlideMaster.CustomLayouts)
+                        if (l.Name == slide.CustomLayout.Name) { match = l; break; }
+                if (match == null) { left.Add(n); continue; }
+                slide.CustomLayout = match;
+                moved.Add(n);
+            }
+        }
+
         private static ToolResult ApplyTheme(JsonElement input)
         {
             PowerPoint.Presentation pres = ActivePresentation;
             string designName = Opt(input, "designName");
             string skill = Opt(input, "skill");
-            if ((designName != null) == (skill != null))
-                return new ToolResult { Output = "apply_theme: give either designName (a design already in the presentation) or skill + path (a theme file of a skill), not both and not neither.", IsError = true, Summary = "apply_theme" };
+            if (designName == null && skill == null)
+                return new ToolResult { Output = "Designs in this presentation: " + string.Join(", ", DesignNames(pres)) + ". Call apply_theme again with designName (one of these) or skill + path (a .thmx/.potx/.pptx theme file of a skill), optionally with slides (1-based slide numbers; omit for all).", Summary = "apply_theme" };
+            if (designName != null && skill != null) return ThemeError("give either designName or skill + path, not both.");
+            System.Collections.Generic.List<int> chosen;
+            string argError;
+            if (!SlideSelection.TryParse(input, pres.Slides.Count, out chosen, out argError)) return ThemeError(argError);
 
-            string source;
+            var moved = new System.Collections.Generic.List<int>();
+            var left = new System.Collections.Generic.List<int>();
+            string source, how;
             if (designName != null)
             {
                 PowerPoint.Design target = null;
                 foreach (PowerPoint.Design d in pres.Designs)
                     if (string.Equals(d.Name, designName, StringComparison.OrdinalIgnoreCase)) { target = d; break; }
-                if (target == null)
-                {
-                    var names = new System.Collections.Generic.List<string>();
-                    foreach (PowerPoint.Design d in pres.Designs) names.Add("\"" + d.Name + "\"");
-                    return new ToolResult { Output = "apply_theme: no design named '" + designName + "'. This presentation has: " + string.Join(", ", names) + ".", IsError = true, Summary = "apply_theme" };
-                }
-                // Keep each slide on the layout of the same name; one with no match keeps its layout (and so its old design).
-                int moved = 0;
-                var kept = new System.Collections.Generic.List<int>();
-                foreach (PowerPoint.Slide slide in pres.Slides)
-                {
-                    PowerPoint.CustomLayout match = null;
-                    foreach (PowerPoint.CustomLayout l in target.SlideMaster.CustomLayouts)
-                        if (l.Name == slide.CustomLayout.Name) { match = l; break; }
-                    if (match == null) { kept.Add(slide.SlideIndex); continue; }
-                    slide.CustomLayout = match;
-                    moved++;
-                }
-                source = "the design \"" + target.Name + "\" already in the presentation: " + moved + " slide(s) moved to its layout of the same name" + (kept.Count > 0 ? ", slide(s) " + string.Join(", ", kept) + " left in their old design because the new one has no layout of their name (fix them with set_slide)" : "");
+                if (target == null) return ThemeError("no design named '" + designName + "'. This presentation has: " + string.Join(", ", DesignNames(pres)) + ".");
+                MoveToDesign(pres, target, chosen, moved, left);
+                source = "the design \"" + target.Name + "\" already in the presentation";
+                how = "each slide moved to that design's layout of the same name";
             }
             else
             {
                 string full;
                 ToolResult bad;
                 if (!SkillCatalog.ResolveFile(SkillCatalog.For("PowerPointAiAddIn"), input, "apply_theme", null, out full, out bad)) return bad;
-                if (!SkillOfficeFile.IsThemeFile(full))
-                    return new ToolResult { Output = "apply_theme: '" + System.IO.Path.GetFileName(full) + "' is not a .thmx, .potx or .pptx file.", IsError = true, Summary = "apply_theme" };
+                if (!SkillOfficeFile.IsThemeFile(full)) return ThemeError("'" + System.IO.Path.GetFileName(full) + "' is not a .thmx, .potx or .pptx file.");
                 string unsafeFile = SkillOfficeFile.Check(full);
-                if (unsafeFile != null) return new ToolResult { Output = "apply_theme: " + unsafeFile, IsError = true, Summary = "apply_theme" };
-                if (string.Equals(System.IO.Path.GetExtension(full), ".thmx", StringComparison.OrdinalIgnoreCase)) pres.ApplyTheme(full); else pres.ApplyTemplate(full);
+                if (unsafeFile != null) return ThemeError(unsafeFile);
                 source = "the file " + System.IO.Path.GetFileName(full);
+                if (chosen.Count == 0)
+                {
+                    if (string.Equals(System.IO.Path.GetExtension(full), ".thmx", StringComparison.OrdinalIgnoreCase)) pres.ApplyTheme(full); else pres.ApplyTemplate(full);
+                    for (int i = 1; i <= pres.Slides.Count; i++) moved.Add(i);
+                    how = "Presentation.ApplyTheme/ApplyTemplate, which replaces the slide master and layouts";
+                }
+                else
+                {
+                    // A subset: load the file as an extra design (Designs.Load) and move the chosen slides to its same-named layouts.
+                    // Smaller and safer than Slide.ApplyTemplate (also in the PIA), which may add a design per call; the loaded design stays in the deck.
+                    PowerPoint.Design loaded = pres.Designs.Load(full, pres.Designs.Count + 1);
+                    MoveToDesign(pres, loaded, chosen, moved, left);
+                    how = "the file loaded as an extra design (Designs.Load), the chosen slides moved to its layout of the same name";
+                }
             }
             return new ToolResult
             {
-                Output = "Applied the theme from " + source + ". All " + pres.Slides.Count + " existing slide(s) were restyled (colors, fonts, backgrounds and layouts come from the new theme), and the slide master and layouts may have been replaced: "
-                    + "elements added with edit_master_element and custom layouts may be gone, and text may reflow. Call read_slide on a few slides to check. Unsaved until the user saves; undo_last_action may reverse it (not verified).",
-                Mutated = true,
+                Output = "Applied the theme from " + source + " (" + how + "). Restyled slide(s): " + (moved.Count == 0 ? "none" : string.Join(", ", moved)) + "."
+                    + (left.Count > 0 ? " Left alone: " + string.Join(", ", left) + " (not chosen, or no layout of their name in the new design; fix with set_slide)" + "." : "")
+                    + " Colors, fonts, backgrounds and layouts come from the new theme; with the whole deck the master and layouts may be replaced, so master elements from edit_master_element and custom layouts may be gone, and text may reflow. Call read_slide on a few slides to check."
+                    + " Unsaved until the user saves; undo_last_action may reverse it (NOT VERIFIED against live PowerPoint).",
+                Mutated = moved.Count > 0,
                 Summary = "apply_theme",
             };
         }
