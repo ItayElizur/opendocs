@@ -73,29 +73,29 @@ namespace PowerPointAiAddIn
                     return new ToolResult { Output = "apply_theme: no design named '" + designName + "'. This presentation has: " + string.Join(", ", names) + ".", IsError = true, Summary = "apply_theme" };
                 }
                 // Keep each slide on the layout of the same name; one with no match keeps its layout (and so its old design).
-                int moved = 0, kept = 0;
+                int moved = 0;
+                var kept = new System.Collections.Generic.List<int>();
                 foreach (PowerPoint.Slide slide in pres.Slides)
                 {
                     PowerPoint.CustomLayout match = null;
                     foreach (PowerPoint.CustomLayout l in target.SlideMaster.CustomLayouts)
                         if (l.Name == slide.CustomLayout.Name) { match = l; break; }
-                    if (match == null) { kept++; continue; }
+                    if (match == null) { kept.Add(slide.SlideIndex); continue; }
                     slide.CustomLayout = match;
                     moved++;
                 }
-                source = "the design \"" + target.Name + "\" already in the presentation: " + moved + " slide(s) moved to its layout of the same name" + (kept > 0 ? ", " + kept + " slide(s) left as they were because that design has no layout of their name" : "");
+                source = "the design \"" + target.Name + "\" already in the presentation: " + moved + " slide(s) moved to its layout of the same name" + (kept.Count > 0 ? ", slide(s) " + string.Join(", ", kept) + " left in their old design because the new one has no layout of their name (fix them with set_slide)" : "");
             }
             else
             {
                 string full;
                 ToolResult bad;
                 if (!SkillCatalog.ResolveFile(SkillCatalog.For("PowerPointAiAddIn"), input, "apply_theme", null, out full, out bad)) return bad;
-                string ext = System.IO.Path.GetExtension(full).ToLowerInvariant();
-                if (ext != ".thmx" && ext != ".potx" && ext != ".pptx")
+                if (!SkillOfficeFile.IsThemeFile(full))
                     return new ToolResult { Output = "apply_theme: '" + System.IO.Path.GetFileName(full) + "' is not a .thmx, .potx or .pptx file.", IsError = true, Summary = "apply_theme" };
                 string unsafeFile = SkillOfficeFile.Check(full);
                 if (unsafeFile != null) return new ToolResult { Output = "apply_theme: " + unsafeFile, IsError = true, Summary = "apply_theme" };
-                if (ext == ".thmx") pres.ApplyTheme(full); else pres.ApplyTemplate(full);
+                if (string.Equals(System.IO.Path.GetExtension(full), ".thmx", StringComparison.OrdinalIgnoreCase)) pres.ApplyTheme(full); else pres.ApplyTemplate(full);
                 source = "the file " + System.IO.Path.GetFileName(full);
             }
             return new ToolResult
