@@ -21,7 +21,7 @@ namespace OutlookAiAddIn
             if (includeFlaggedEmails && n < limit) n += AppendFlaggedEmails(sb, limit - n, includeCompleted);
 
             if (n == 0) return new ToolResult { Output = includeCompleted ? "No tasks." : "No open tasks.", Summary = "list_tasks" };
-            return new ToolResult { Output = sb.ToString(), Summary = "list_tasks" };
+            return new ToolResult { Output = sb + SearchResultNote.Suffix(n, limit, false), Summary = "list_tasks" };
         }
 
         // Shared by AppendTasks/AppendFlaggedEmails - the task_id/kind/subject/

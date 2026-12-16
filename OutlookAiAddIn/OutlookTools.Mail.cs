@@ -59,8 +59,8 @@ namespace OutlookAiAddIn
                 sb.AppendLine("  received: " + received + "  unread: " + unread + "  has_attachments: " + hasAtt);
             }
 
-            if (n == 0) return new ToolResult { Output = "No messages in " + folder.Name + (unreadOnly ? " (unread only)." : "."), Summary = "search_emails" };
-            return new ToolResult { Output = "Folder: " + folder.Name + "\n" + sb, Summary = "search_emails" };
+            if (n == 0) return new ToolResult { Output = "No messages in " + folder.Name + (unreadOnly ? " (unread only)" : "") + " (searched only this folder). Nothing was found: do not describe any message.", Summary = "search_emails" };
+            return new ToolResult { Output = "Folder: " + folder.Name + "\n" + sb + SearchResultNote.Suffix(n, limit, false), Summary = "search_emails" };
         }
 
         private static ToolResult GetEmail(JsonElement input)

@@ -32,7 +32,7 @@ namespace OutlookAiAddIn
                 StringBuilder ownSb;
                 int ownN;
                 QueryCalendarItems(ownCal, start, end, limit, null, null, out ownSb, out ownN);
-                return BuildListEventsResult(ownSb, ownN, start, end, null);
+                return BuildListEventsResult(ownSb, ownN, start, end, null, limit);
             }
 
             Outlook.Recipient recipient = Ns.CreateRecipient(mailbox);
@@ -119,7 +119,7 @@ namespace OutlookAiAddIn
 
             string text = SharedCalendarEventFormat.Format(rows, limit, displayName, storeId);
             int n = Math.Min(rows.Count, limit);
-            return BuildListEventsResult(new StringBuilder(text), n, start, end, displayName);
+            return BuildListEventsResult(new StringBuilder(text), n, start, end, displayName, limit);
         }
 
         // Ordering is load-bearing: Sort("[Start]") -> IncludeRecurrences = true
@@ -164,7 +164,7 @@ namespace OutlookAiAddIn
             }
         }
 
-        private static ToolResult BuildListEventsResult(StringBuilder sb, int n, DateTime start, DateTime end, string mailbox)
+        private static ToolResult BuildListEventsResult(StringBuilder sb, int n, DateTime start, DateTime end, string mailbox, int limit)
         {
             // mailbox == null must produce the exact pre-feature message
             // ("No events between X and Y.") with zero format change - see
@@ -173,7 +173,7 @@ namespace OutlookAiAddIn
             string whoseCalendar = mailbox != null ? " on " + mailbox + "'s calendar" : "";
             if (n == 0)
                 return new ToolResult { Output = "No events" + whoseCalendar + " between " + start.ToShortDateString() + " and " + end.AddDays(-1).ToShortDateString() + ".", Summary = "list_events" };
-            return new ToolResult { Output = sb + "\n(Recurring instances share the master event_id.)", Summary = "list_events" };
+            return new ToolResult { Output = sb + "\n(Recurring instances share the master event_id.)" + SearchResultNote.Suffix(n, limit, false), Summary = "list_events" };
         }
 
         // The when / where / who / response lines shared by get_event and get_email (for a meeting invitation).
