@@ -118,6 +118,42 @@ export const ALL_OUTLOOK_TOOLS = [
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
+    name: 'create_folder',
+    description: 'Creates a new mail folder in your own mailbox. Fails if a folder with that name already exists in the parent. Returns the folder name and folder_id; use the name as move_email destination. Creating a folder is a separate step from moving messages. Undo removes it (to Deleted Items) only while it is still empty.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'New folder name (no backslash).' }, parent: { type: 'string', description: 'Parent folder name or path (see list_folders), or "\\" for the mailbox root beside Inbox. Default: Inbox.' } },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'rename_folder',
+    description: 'Renames a mail folder. Fails if a sibling already has the new name, and for built-in folders (Inbox, Sent, Drafts, Deleted Items, ...).',
+    inputSchema: {
+      type: 'object',
+      properties: { folder: { type: 'string', description: 'The existing folder: name or path as list_folders prints it.' }, name: { type: 'string', description: 'The new folder name (no backslash).' } },
+      required: ['folder', 'name'],
+    },
+  },
+  {
+    name: 'move_folder',
+    description: 'Moves a mail folder, with its contents, under another folder. Fails if the target already has a folder of that name, if the target is inside the folder itself, and for built-in folders. Cannot move into Deleted Items: use delete_folder.',
+    inputSchema: {
+      type: 'object',
+      properties: { folder: { type: 'string', description: 'The existing folder: name or path as list_folders prints it.' }, parent: { type: 'string', description: 'The new parent folder (name or path, see list_folders), or "\\" for the mailbox root beside Inbox.' } },
+      required: ['folder', 'parent'],
+    },
+  },
+  {
+    name: 'delete_folder',
+    description: 'Deletes a mail folder by moving it, with its messages, to Deleted Items (not permanent; undo_last_action restores it). Requires Actions with approval mode or higher. Refuses built-in folders and folders already in Deleted Items. Ask the user before deleting a folder that holds messages.',
+    inputSchema: {
+      type: 'object',
+      properties: { folder: { type: 'string', description: 'The existing folder: name or path as list_folders prints it.' } },
+      required: ['folder'],
+    },
+  },
+  {
     name: 'search_contacts',
     description:
       'Resolves a name or email fragment against Exchange via server-side ambiguous-name resolution (EWS ResolveName): your personal Contacts first, then the Global Address List. Each result line is "- Name <email>", or "- Name (Directory Label) <email>" when the directory\'s own display name differs from the person\'s actual name (e.g. an org-formatted label like "Department/Unit/Title") - the leading name is always the one to match against your query; the parenthesized label is just extra context, not a second candidate. A result with no parenthesized label and only a label-like name (e.g. a shared/role mailbox like "IT Helpdesk") has no separate person name available. Work, mobile and home phone numbers are appended as "[work ..., mobile ..., home ...]" when the directory has them. A query shaped like org/unit/person is a hierarchy: search the person (last segment) first, then org/unit/person, then org/unit, then org, stopping at the first query that returns at least one clear match (or once you have as many matches as the result limit). On-prem Exchange only; returns a clear error if Exchange cannot be reached.',
@@ -261,7 +297,7 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'undo_last_action',
     description:
-      "Reverses YOUR most recent action in this chat (call repeatedly to step further back). Covers mark_email_read (read or unread), flag_email_important, move_email, " +
+      "Reverses YOUR most recent action in this chat (call repeatedly to step further back). Covers mark_email_read (read or unread), flag_email_important, move_email, create_folder (only while the folder is still empty), rename_folder, move_folder, delete_folder (moves it back out of Deleted Items), " +
       'delete_email (non-permanent - moves it back out of Deleted Items), create_task, update_task, set_reminder, set_email_reminder, set_event_categories, ' +
       'set_category_color, set_event_availability, send_event with action edit on a plain (non-meeting) event that is not becoming a meeting in that call - a non-recurring event, a single occurrence, or a whole recurring series\' subject/body/location only (not a time change), send_event with action cancel on a plain or already-canceled whole event (moved back out of Deleted Items), and send_event with action new without attendees (moved to Deleted Items). Sends, meeting invites, respond_meeting, send_event cancel on a still-active organized meeting, send_event cancel on any single occurrence (always, whether plain or meeting - Outlook has no API to restore a deleted occurrence), send_event edit whenever it sends an update or changes a whole recurring series\' time, and permanent deletes ' +
       "can't be reversed and block undo past them. Never touches changes the user made directly in Outlook, and refuses if the item was changed since. " +
