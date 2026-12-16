@@ -24,5 +24,25 @@ namespace OfficeAi.Shared.Tests
         [InlineData("", false)]
         [InlineData(null, false)]
         public void RootAlias(string name, bool expected) => Assert.Equal(expected, FolderName.IsRootAlias(name));
+    
+        [Theory]
+        [InlineData("[Gmail]\\Trash", true)]
+        [InlineData("[Gmail]/Bin", true)]
+        [InlineData("Trash", true)]
+        [InlineData("deleted items", true)]
+        [InlineData("Finance\\Trash\\Old", true)]
+        [InlineData("Trash talk", false)]
+        [InlineData("My Trash folder", false)]
+        [InlineData("Finance", false)]
+        [InlineData("", false)]
+        public void TrashPath(string path, bool expected) => Assert.Equal(expected, FolderName.IsTrashPath(new[] { path }, null));
+
+        [Fact]
+        public void TrashPathLocalizedAndAncestors()
+        {
+            Assert.True(FolderName.IsTrashPath(new[] { "Sub", "Papierkorb" }, "Papierkorb"));
+            Assert.False(FolderName.IsTrashPath(new[] { "Sub", "Papierkorb" }, "Corbeille"));
+            Assert.True(FolderName.IsTrashPath(new[] { "Sub", "Trash", "[Gmail]" }, null));
+        }
     }
 }

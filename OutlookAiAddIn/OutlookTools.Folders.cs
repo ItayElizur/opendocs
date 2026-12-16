@@ -71,10 +71,23 @@ namespace OutlookAiAddIn
             return FolderName.IsRootAlias(name) ? (Outlook.Folder)Ns.DefaultStore.GetRootFolder() : ResolveFolder(name);
         }
 
-        // Deleting is gated at Actions with approval, so the Draft-tier tools must not end up in Deleted Items.
+        // Deleting is gated at Actions with approval, so the Draft-tier tools must not end up in a trash folder: the
+        // store's default Deleted Items tree, or (Gmail/IMAP, whose default Deleted Items is not "[Gmail]\\Trash") any
+        // folder whose own name or an ancestor's is a trash name.
         private static bool InDeletedItems(Outlook.Folder f)
         {
-            return IsInFolderTree(f, (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems));
+            Outlook.Folder deleted = (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems);
+            if (IsInFolderTree(f, deleted)) return true;
+            var names = new System.Collections.Generic.List<string>();
+            Outlook.Folder cur = f;
+            while (cur != null && names.Count < 12)
+            {
+                Outlook.Folder up = null;
+                try { up = cur.Parent as Outlook.Folder; } catch { }
+                if (up != null) names.Add(cur.Name); // the mailbox root itself is not a folder name
+                cur = up;
+            }
+            return FolderName.IsTrashPath(names, deleted.Name);
         }
 
         private const string DeletedItemsRefusal = "Deleted Items is off limits for this tool: use delete_folder to delete a folder (needs Actions with approval).";
@@ -149,12 +162,24 @@ namespace OutlookAiAddIn
             Outlook.Folder f = ResolveFolder(ReqStr(input, "folder"));
             if (IsSpecialFolder(f)) return FolderFail("delete_folder", SpecialRefusal(f));
             Outlook.Folder deleted = (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems);
-            if (IsInFolderTree(f, deleted)) return FolderFail("delete_folder", "\"" + f.Name + "\" is already in Deleted Items. Nothing was changed.");
+            if (InDeletedItems(f)) return FolderFail("delete_folder", "\"" + f.Name + "\" is, or is inside, a Deleted Items/Trash folder. Nothing was changed.");
             Outlook.Folder from = (Outlook.Folder)f.Parent;
             FolderRef before = FolderRef.Of(f);
             f.Delete();
-            PushFolderEntry(mbxKey, "delete_folder", "delete", f, before.Name, from, deleted, before);
-            return new ToolResult { Output = "Moved folder \"" + before.Name + "\" to Deleted Items (not permanently deleted); undo_last_action can restore it.", Mutated = true, Summary = "delete_folder" };
+            // Where it really went decides what undo may claim: an IMAP/Gmail account may trash elsewhere, or remove it for good.
+            try
+            {
+                Outlook.Folder after = (Outlook.Folder)Ns.GetFolderFromID(before.EntryId, before.StoreId);
+                Outlook.Folder landed = (Outlook.Folder)after.Parent;
+                if (InDeletedItems(landed))
+                {
+                    PushFolderEntry(mbxKey, "delete_folder", "delete", after, before.Name, from, landed);
+                    return new ToolResult { Output = "Moved folder \"" + before.Name + "\" to " + landed.Name + " (not permanently deleted); undo_last_action can restore it.", Mutated = true, Summary = "delete_folder" };
+                }
+            }
+            catch (Exception ex) { DebugLog.WriteException("DeleteFolder landing", ex); }
+            RecordIrreversible(mbxKey, "delete_folder of \"" + before.Name + "\", destination not confirmed");
+            return new ToolResult { Output = "Deleted folder \"" + before.Name + "\". Could not confirm it is in a Deleted Items/Trash folder (an IMAP/Gmail account may remove it for good), so undo_last_action cannot restore it.", Mutated = true, Summary = "delete_folder" };
         }
 
         // Each action is a (name, parent) change, undone by changing it back
