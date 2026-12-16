@@ -91,7 +91,7 @@ export const POWERPOINT_TOOL_DISPLAY = {
   },
   apply_theme: {
     label: { en: 'Apply theme', he: 'החלת ערכת נושא' },
-    description: { en: 'Restyles all or chosen slides with a theme already in the presentation or from a skill.', he: 'מעצב מחדש את כל השקופיות או שקופיות נבחרות בערכת נושא קיימת במצגת או של מיומנות.' },
+    description: { en: "Restyles all or chosen slides with a theme from the presentation, PowerPoint's own themes, or a skill.", he: 'מעצב מחדש את כל השקופיות או שקופיות נבחרות בערכת נושא מהמצגת, מערכות הנושא של PowerPoint או של מיומנות.' },
   },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },

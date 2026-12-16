@@ -522,13 +522,14 @@ const MUTATION_TOOLS = [
     name: 'apply_theme',
     description:
       'Restyles the presentation with a theme (all slides, or only those in `slides`): slides change colors, fonts, backgrounds and layouts, and for the whole deck the slide master and layouts may be replaced, so master elements added with edit_master_element and custom layouts can be lost and text can reflow. ' +
-      'Call it with NO arguments to list the design names in this presentation. Then give EITHER designName (one of those; each slide moves to the layout of the same name) OR skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
+      'Call it with NO arguments to list the design names in this presentation and the Office built-in themes you can use. Then give exactly ONE of: designName (one of the deck\'s designs; each slide moves to the layout of the same name), officeTheme (the exact name of one of PowerPoint\'s own installed themes from that list, e.g. "Film Burn"; if the user\'s name is not in the list, say so and offer the closest names), or skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
       'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result.',
     inputSchema: {
       type: 'object',
       properties: {
         designName: { type: 'string', description: 'Name of a design already in the presentation.' },
         skill: { type: 'string', description: 'The skill name (with path).' },
+        officeTheme: { type: 'string', description: "Exact name of an installed Office theme from the no-argument listing (not a path)." },
         slides: { type: 'array', items: { type: 'number' }, description: '1-based slide numbers to restyle; omit or leave empty for all slides.' },
         path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
       },

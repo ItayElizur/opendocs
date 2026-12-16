@@ -81,14 +81,37 @@ namespace PowerPointAiAddIn
             }
         }
 
+        // Office's own theme files: the install's "Document Themes 16" (next to the Office16 folder that Application.Path names),
+        // then the per-user folder. Top level only, .thmx only; the model never supplies a path.
+        private static System.Collections.Generic.List<string> OfficeThemeFiles()
+        {
+            string app = Globals.ThisAddIn.Application.Path;
+            var files = new System.Collections.Generic.List<string>();
+            foreach (string dir in new[] { System.IO.Path.Combine(app, "..", "Document Themes 16"), System.IO.Path.Combine(app, "Document Themes 16"),
+                System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Templates", "Document Themes") })
+            {
+                try { if (System.IO.Directory.Exists(dir)) files.AddRange(System.IO.Directory.GetFiles(dir, "*.thmx")); }
+                catch (Exception ex) { DebugLog.WriteException("OfficeThemeFiles " + dir, ex); }
+            }
+            return files;
+        }
+
         private static ToolResult ApplyTheme(JsonElement input)
         {
             PowerPoint.Presentation pres = ActivePresentation;
             string designName = Opt(input, "designName");
             string skill = Opt(input, "skill");
-            if (designName == null && skill == null)
-                return new ToolResult { Output = "Designs in this presentation: " + string.Join(", ", DesignNames(pres)) + ". Call apply_theme again with designName (one of these) or skill + path (a .thmx/.potx/.pptx theme file of a skill), optionally with slides (1-based slide numbers; omit for all).", Summary = "apply_theme" };
-            if (designName != null && skill != null) return ThemeError("give either designName or skill + path, not both.");
+            string officeTheme = Opt(input, "officeTheme");
+            if (designName == null && skill == null && officeTheme == null)
+            {
+                var inDeck = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (PowerPoint.Design d in pres.Designs) inDeck.Add(d.Name);
+                var office = new System.Collections.Generic.List<string>();
+                foreach (string n in OfficeThemes.Names(OfficeThemeFiles())) office.Add(n + (inDeck.Contains(n) ? " (already in the deck)" : ""));
+                return new ToolResult { Output = "Designs in this presentation: " + string.Join(", ", DesignNames(pres)) + ". Office's own themes (officeTheme, exact name): " + (office.Count == 0 ? "none found" : string.Join(", ", office))
+                    + ". Call apply_theme again with designName, officeTheme, or skill + path (a .thmx/.potx/.pptx theme file of a skill), optionally with slides (1-based slide numbers; omit for all).", Summary = "apply_theme" };
+            }
+            if ((designName != null ? 1 : 0) + (skill != null ? 1 : 0) + (officeTheme != null ? 1 : 0) > 1) return ThemeError("give exactly one of designName, officeTheme, or skill + path.");
             System.Collections.Generic.List<int> chosen;
             string argError;
             if (!SlideSelection.TryParse(input, pres.Slides.Count, out chosen, out argError)) return ThemeError(argError);
@@ -109,12 +132,22 @@ namespace PowerPointAiAddIn
             else
             {
                 string full;
-                ToolResult bad;
-                if (!SkillCatalog.ResolveFile(SkillCatalog.For("PowerPointAiAddIn"), input, "apply_theme", null, out full, out bad)) return bad;
-                if (!SkillOfficeFile.IsThemeFile(full)) return ThemeError("'" + System.IO.Path.GetFileName(full) + "' is not a .thmx, .potx or .pptx file.");
+                if (officeTheme != null)
+                {
+                    string nameError = OfficeThemes.CheckName(officeTheme);
+                    if (nameError != null) return ThemeError(nameError);
+                    full = OfficeThemes.Pick(officeTheme, OfficeThemeFiles());
+                    if (full == null) return ThemeError("Office has no installed theme named '" + officeTheme + "' (exact name needed; call apply_theme with no arguments to list them).");
+                }
+                else
+                {
+                    ToolResult bad;
+                    if (!SkillCatalog.ResolveFile(SkillCatalog.For("PowerPointAiAddIn"), input, "apply_theme", null, out full, out bad)) return bad;
+                    if (!SkillOfficeFile.IsThemeFile(full)) return ThemeError("'" + System.IO.Path.GetFileName(full) + "' is not a .thmx, .potx or .pptx file.");
+                }
                 string unsafeFile = SkillOfficeFile.Check(full);
                 if (unsafeFile != null) return ThemeError(unsafeFile);
-                source = "the file " + System.IO.Path.GetFileName(full);
+                source = (officeTheme != null ? "Office's theme " : "the file ") + System.IO.Path.GetFileName(full);
                 if (chosen.Count == 0)
                 {
                     if (string.Equals(System.IO.Path.GetExtension(full), ".thmx", StringComparison.OrdinalIgnoreCase)) pres.ApplyTheme(full); else pres.ApplyTemplate(full);
