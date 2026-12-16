@@ -41,7 +41,9 @@ function startMainWindow(): void {
       'mark_email_read',
       'flag_email_important',
       'move_email',
-      'edit_folder',
+      'create_folder',
+      'rename_folder',
+      'move_folder',
       'delete_email',
       'create_task',
       'update_task',
@@ -56,10 +58,10 @@ function startMainWindow(): void {
       'undo_last_action',
       'redo_last_action',
     ],
-    // Tier 3 ("Actions with approval"), on top of tier 2: respond_meeting, which notifies the organizer (plus a
+    // Tier 3 ("Actions with approval"), on top of tier 2: respond_meeting, which notifies the organizer, and delete_folder (plus a
     // permanent delete, gated by its argument in C#). The panel asks before each call as the administrator's
     // policy.json sets. Must stay in sync with OutlookTools.cs's ApprovalTierTools.
-    trackChangesExtraTools: ['respond_meeting'],
+    trackChangesExtraTools: ['respond_meeting', 'delete_folder'],
     // send_email/send_event are deliberately in no list above: that alone confines them to Full autonomy, which shows
     // every tool and never asks. The reviewed way to send is a draft.
     useSelectionContext: true,
