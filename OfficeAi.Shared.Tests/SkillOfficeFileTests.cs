@@ -398,4 +398,17 @@ public class SkillOfficeFileTests : IDisposable
     {
         Assert.Equal(blank, SkillOfficeFile.IsBlankDocument(text, tables, shapes));
     }
+
+    [Theory]
+    [InlineData("t/College.THMX", true)]
+    [InlineData("t/a.potx", true)]
+    [InlineData("t/a.pptx", true)]
+    [InlineData("t/a.pptm", false)]
+    [InlineData("t/a.potm", false)]
+    [InlineData("t/a.docx", false)]
+    [InlineData("t/a.pdf", false)]
+    public void IsThemeFile_OnlyThmxPotxPptx(string path, bool ok)
+    {
+        Assert.Equal(ok, SkillOfficeFile.IsThemeFile(path));
+    }
 }
