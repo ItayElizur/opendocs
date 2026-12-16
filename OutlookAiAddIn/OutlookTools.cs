@@ -71,7 +71,7 @@ namespace OutlookAiAddIn
         // commentOnlyExtraTools.
         private static readonly HashSet<string> DraftTierTools = new HashSet<string>
         {
-            "mark_email_read", "flag_email_important", "move_email", "delete_email",
+            "mark_email_read", "flag_email_important", "move_email", "create_folder", "rename_folder", "move_folder", "delete_email",
             "create_task", "update_task", "set_reminder", "set_email_reminder",
             "draft_email", "draft_event",
             "set_event_categories", "set_category_color", "set_event_availability", "apply_search",
@@ -82,13 +82,13 @@ namespace OutlookAiAddIn
             "undo_last_action", "redo_last_action",
         };
 
-        // Tier 3 ("Actions with approval" / TrackChanges): a meeting response, which notifies the organizer (and,
+        // Tier 3 ("Actions with approval" / TrackChanges): a meeting response, which notifies the organizer, a folder delete (and,
         // input-aware below, a permanent delete). Kept out of the draft tier so "Draft only" honestly means nothing
         // sends. In this mode the panel asks before each call as the administrator's policy.json sets. Must stay in
         // sync with entry.ts's trackChangesExtraTools.
         private static readonly HashSet<string> ApprovalTierTools = new HashSet<string>
         {
-            "respond_meeting",
+            "respond_meeting", "delete_folder",
         };
 
         // Tier 4 (Full autonomy only): sends or creates brand-new mail and events immediately, with no review window
@@ -172,6 +172,10 @@ namespace OutlookAiAddIn
                     case "get_email": return GetEmail(input);
                     case "open_email": return OpenEmail(input);
                     case "list_folders": return ListFolders(input);
+                    case "create_folder": return CreateFolder(mbxKey, input);
+                    case "rename_folder": return RenameFolder(mbxKey, input);
+                    case "move_folder": return MoveFolder(mbxKey, input);
+                    case "delete_folder": return DeleteFolder(mbxKey, input);
                     case "search_contacts": return await SearchContactsAsync(input);
                     case "get_group_members": return await GetGroupMembersAsync(input);
                     case "get_member_groups": return GetMemberGroups(input);
