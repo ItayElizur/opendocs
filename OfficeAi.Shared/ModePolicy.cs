@@ -11,7 +11,8 @@ namespace OfficeAi.Shared
     //   requireApproval - tool -> modes in which the user must Approve the call first ("*" = every tool that is not
     //                     read-only; Full autonomy never asks). Enforced by the page only; see ModePolicy.cs.md.
     // And for all apps: skillServer - the organization's skill marketplace ({ url, allowUpload });
-    //   aiDefaults - the AI connection a user starts with ({ provider, baseUrl, model, apiKey }).
+    //   aiDefaults - the AI connection a user starts with ({ provider, baseUrl, model, apiKey });
+    //   memory - false turns long-term memory off (MemoryStore).
     // A wrong app or mode name, or a broken file, switches every mode off in every app rather than silently leaving
     // one open. Tool names are not checked: a name the app does not have is ignored (the administrator's to get right).
     public static class ModePolicy
@@ -30,6 +31,8 @@ namespace OfficeAi.Shared
             public Dictionary<string, Dictionary<string, HashSet<string>>> Approvals = new Dictionary<string, Dictionary<string, HashSet<string>>>();
             /// <summary>The organization's skill marketplace, or null: no Marketplace screen.</summary>
             public SkillServerPolicy SkillServer;
+            /// <summary>False when policy.json says "memory": false: no memory tools, prompt section or settings button.</summary>
+            public bool Memory = true;
             /// <summary>The AI connection a new user starts with, or null: the add-in's own defaults.</summary>
             public AiDefaultsPolicy AiDefaults;
         }
@@ -76,6 +79,12 @@ namespace OfficeAi.Shared
         public static SkillServerPolicy SkillServer()
         {
             return Policy.Value.SkillServer;
+        }
+
+        /// <summary>Whether long-term memory is on (the same for every app); only an explicit "memory": true or a missing key leaves it on.</summary>
+        public static bool MemoryEnabled()
+        {
+            return Policy.Value.Memory;
         }
 
         /// <summary>The page's window.__opendocsSkillServer: {"url":...,"allowUpload":...} or null.</summary>
@@ -170,6 +179,9 @@ namespace OfficeAi.Shared
 
                     // Not a safety rule, so a mistake here only drops the Marketplace; it never switches modes off.
                     if (root.TryGetProperty("skillServer", out var server)) result.SkillServer = ReadSkillServer(server);
+                    // Not a mode rule, so it never switches modes off; but a value that is not true or false turns memory off, since
+                    // reading a typo as "on" would send the user's notes to the AI provider against the administrator's intent.
+                    if (root.TryGetProperty("memory", out var memory)) result.Memory = memory.ValueKind == JsonValueKind.True;
                     // Not a safety rule either: a mistake here only drops the defaults.
                     if (root.TryGetProperty("aiDefaults", out var ai)) result.AiDefaults = ReadAiDefaults(ai);
                 }

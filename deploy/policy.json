@@ -33,6 +33,12 @@
   // "skillServer": { "url": "https://skills.example.local", "allowUpload": true }
   "skillServer": null,
 
+  // Long-term memory: the assistant can save facts the user tells it (people, preferences, work) as Markdown notes in
+  // %LOCALAPPDATA%\OpenDocs\Memory on the user's computer, and read them back later. What it reads is sent to the AI provider
+  // with the conversation. false removes the memory tools, the prompt section and the settings button in every app.
+  // Missing or true leaves it on. A value that is not true or false turns it off; it never switches modes off.
+  "memory": true,
+
   // The AI connection each user starts with, until they change it in Settings (it does not lock anything).
   // "provider": "anthropic", "gemini", "deepseek", "openai" or "custom" (an OpenAI-compatible server; give "baseUrl").
   // "baseUrl" is only for "custom": the others always use their own public service, so for an internal gateway, even
