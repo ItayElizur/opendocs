@@ -16,5 +16,13 @@ namespace OfficeAi.Shared.Tests
         [InlineData("   ")]
         [InlineData("a\\b")]
         public void Rejects(string name) => Assert.NotNull(FolderName.Error(name));
+    
+        [Theory]
+        [InlineData("\\", true)]
+        [InlineData(" / ", true)]
+        [InlineData("Inbox\\Sub", false)]
+        [InlineData("", false)]
+        [InlineData(null, false)]
+        public void RootAlias(string name, bool expected) => Assert.Equal(expected, FolderName.IsRootAlias(name));
     }
 }

@@ -11,6 +11,7 @@ namespace OutlookAiAddIn
         private static ToolResult ListFolders(JsonElement input)
         {
             var sb = new StringBuilder();
+            sb.AppendLine("- \\  (the mailbox root, beside Inbox: use as parent in create_folder / move_folder)");
             int total = 0;
             try
             {
@@ -64,6 +65,20 @@ namespace OutlookAiAddIn
 
         private static string SpecialRefusal(Outlook.Folder f) { return "\"" + f.Name + "\" is a built-in Outlook folder (Inbox, Sent, Drafts, Deleted Items, ...) and cannot be renamed, moved or deleted."; }
 
+        // Folder tools only: "\\" or "/" is the mailbox root (beside Inbox); everything else resolves as in ResolveFolder.
+        private static Outlook.Folder ResolveParent(string name)
+        {
+            return FolderName.IsRootAlias(name) ? (Outlook.Folder)Ns.DefaultStore.GetRootFolder() : ResolveFolder(name);
+        }
+
+        // Deleting is gated at Actions with approval, so the Draft-tier tools must not end up in Deleted Items.
+        private static bool InDeletedItems(Outlook.Folder f)
+        {
+            return IsInFolderTree(f, (Outlook.Folder)f.Store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDeletedItems));
+        }
+
+        private const string DeletedItemsRefusal = "Deleted Items is off limits for this tool: use delete_folder to delete a folder (needs Actions with approval).";
+
         private static ToolResult FolderDone(string tool, string verb, Outlook.Folder f, Outlook.Folder parent, string note)
         {
             return new ToolResult { Output = verb + " \"" + f.Name + "\" in " + parent.Name + "." + note + "\nfolder: " + f.Name + "\nfolder_id: " + f.EntryID, Mutated = true, Summary = tool };
@@ -89,7 +104,9 @@ namespace OutlookAiAddIn
             string name = (Str(input, "name", null) ?? "").Trim();
             string bad = FolderName.Error(name);
             if (bad != null) return FolderFail("create_folder", bad);
-            Outlook.Folder parent = ResolveFolder(Str(input, "parent", null));
+            string parentArg = Str(input, "parent", null);
+            Outlook.Folder parent = string.IsNullOrEmpty(parentArg) ? ResolveFolder(null) : ResolveParent(parentArg);
+            if (InDeletedItems(parent)) return FolderFail("create_folder", DeletedItemsRefusal);
             if (HasSibling(parent, name, null)) return FolderFail("create_folder", "A folder named \"" + name + "\" already exists in " + parent.Name + ".");
             Outlook.Folder f = (Outlook.Folder)parent.Folders.Add(name, Outlook.OlDefaultFolders.olFolderInbox);
             PushFolderEntry(mbxKey, "create_folder", "create", f, null, null, parent);
@@ -115,7 +132,8 @@ namespace OutlookAiAddIn
         {
             Outlook.Folder f = ResolveFolder(ReqStr(input, "folder"));
             if (IsSpecialFolder(f)) return FolderFail("move_folder", SpecialRefusal(f));
-            Outlook.Folder dest = ResolveFolder(ReqStr(input, "parent"));
+            Outlook.Folder dest = ResolveParent(ReqStr(input, "parent"));
+            if (InDeletedItems(dest)) return FolderFail("move_folder", DeletedItemsRefusal);
             if (IsInFolderTree(dest, f)) return FolderFail("move_folder", "Cannot move a folder into itself or its own subfolder.");
             if (HasSibling(dest, f.Name, f.EntryID)) return FolderFail("move_folder", "A folder named \"" + f.Name + "\" already exists in " + dest.Name + ".");
             Outlook.Folder from = (Outlook.Folder)f.Parent;

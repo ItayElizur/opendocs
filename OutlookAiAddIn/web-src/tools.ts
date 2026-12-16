@@ -122,7 +122,7 @@ export const ALL_OUTLOOK_TOOLS = [
     description: 'Creates a new mail folder in your own mailbox. Fails if a folder with that name already exists in the parent. Returns the folder name and folder_id; use the name as move_email destination. Creating a folder is a separate step from moving messages. Undo removes it (to Deleted Items) only while it is still empty.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: 'New folder name (no backslash).' }, parent: { type: 'string', description: 'Parent folder name or path (see list_folders). Default: Inbox.' } },
+      properties: { name: { type: 'string', description: 'New folder name (no backslash).' }, parent: { type: 'string', description: 'Parent folder name or path (see list_folders), or "\\" for the mailbox root beside Inbox. Default: Inbox.' } },
       required: ['name'],
     },
   },
@@ -137,10 +137,10 @@ export const ALL_OUTLOOK_TOOLS = [
   },
   {
     name: 'move_folder',
-    description: 'Moves a mail folder, with its contents, under another folder. Fails if the target already has a folder of that name, if the target is inside the folder itself, and for built-in folders.',
+    description: 'Moves a mail folder, with its contents, under another folder. Fails if the target already has a folder of that name, if the target is inside the folder itself, and for built-in folders. Cannot move into Deleted Items: use delete_folder.',
     inputSchema: {
       type: 'object',
-      properties: { folder: { type: 'string', description: 'The existing folder: name or path as list_folders prints it.' }, parent: { type: 'string', description: 'The new parent folder (name or path, see list_folders).' } },
+      properties: { folder: { type: 'string', description: 'The existing folder: name or path as list_folders prints it.' }, parent: { type: 'string', description: 'The new parent folder (name or path, see list_folders), or "\\" for the mailbox root beside Inbox.' } },
       required: ['folder', 'parent'],
     },
   },
