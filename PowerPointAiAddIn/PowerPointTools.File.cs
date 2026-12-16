@@ -68,13 +68,17 @@ namespace PowerPointAiAddIn
         private static void MoveToDesign(PowerPoint.Presentation pres, PowerPoint.Design target, System.Collections.Generic.List<int> chosen,
             System.Collections.Generic.List<int> moved, System.Collections.Generic.List<int> left)
         {
+            // Known limitation: layouts match by exact name only (owner decision), so a theme that names its layouts differently leaves slides alone; untested (needs live COM).
             foreach (PowerPoint.Slide slide in pres.Slides)
             {
                 int n = slide.SlideIndex;
                 PowerPoint.CustomLayout match = null;
                 if (chosen.Count == 0 || chosen.Contains(n))
+                {
+                    string layoutName = slide.CustomLayout.Name;
                     foreach (PowerPoint.CustomLayout l in target.SlideMaster.CustomLayouts)
-                        if (l.Name == slide.CustomLayout.Name) { match = l; break; }
+                        if (l.Name == layoutName) { match = l; break; }
+                }
                 if (match == null) { left.Add(n); continue; }
                 slide.CustomLayout = match;
                 moved.Add(n);
@@ -126,6 +130,7 @@ namespace PowerPointAiAddIn
             var moved = new System.Collections.Generic.List<int>();
             var left = new System.Collections.Generic.List<int>();
             string source, how;
+            bool designAdded = false;
             if (designName != null)
             {
                 PowerPoint.Design target = null;
@@ -144,7 +149,7 @@ namespace PowerPointAiAddIn
                     string nameError = OfficeThemes.CheckName(officeTheme);
                     if (nameError != null) return ThemeError(nameError);
                     full = OfficeThemes.Pick(officeTheme, OfficeThemeFiles());
-                    if (full == null) return ThemeError("Office has no installed theme named '" + officeTheme + "' (exact name needed; call apply_theme with no arguments to list them).");
+                    if (full == null) return ThemeError("Office has no installed theme named '" + officeTheme + "' (exact name needed; call list_themes to see them).");
                 }
                 else
                 {
@@ -165,9 +170,15 @@ namespace PowerPointAiAddIn
                 {
                     // A subset: load the file as an extra design (Designs.Load) and move the chosen slides to its same-named layouts.
                     // Smaller and safer than Slide.ApplyTemplate (also in the PIA), which may add a design per call; the loaded design stays in the deck.
-                    PowerPoint.Design loaded = pres.Designs.Load(full, pres.Designs.Count + 1);
+                    // Reuse a design loaded by an earlier call so repeated subset applies do not pile up copies. Matched on the file name
+                    // (a loaded design is expected to take it; NOT VERIFIED live), so a deck's own design of that name is reused too.
+                    string fileTheme = System.IO.Path.GetFileNameWithoutExtension(full);
+                    PowerPoint.Design loaded = null;
+                    foreach (PowerPoint.Design d in pres.Designs)
+                        if (string.Equals(d.Name, fileTheme, StringComparison.OrdinalIgnoreCase)) { loaded = d; break; }
+                    if (loaded == null) { loaded = pres.Designs.Load(full, pres.Designs.Count + 1); designAdded = true; }
                     MoveToDesign(pres, loaded, chosen, moved, left);
-                    how = "the file loaded as an extra design (Designs.Load), the chosen slides moved to its layout of the same name";
+                    how = (designAdded ? "the file loaded as an extra design (Designs.Load; the deck now holds it even if no slide moved)" : "the design from that file, already in the deck, reused") + ", the chosen slides moved to its layout of the same name";
                 }
             }
             return new ToolResult
@@ -176,7 +187,7 @@ namespace PowerPointAiAddIn
                     + (left.Count > 0 ? " Left alone: " + string.Join(", ", left) + " (not chosen, or no layout of their name in the new design; fix with set_slide)" + "." : "")
                     + " Colors, fonts, backgrounds and layouts come from the new theme; with the whole deck the master and layouts may be replaced, so master elements from edit_master_element and custom layouts may be gone, and text may reflow. Call read_slide on a few slides to check."
                     + " Unsaved until the user saves; undo_last_action may reverse it (NOT VERIFIED against live PowerPoint).",
-                Mutated = moved.Count > 0,
+                Mutated = moved.Count > 0 || designAdded,
                 Summary = "apply_theme",
             };
         }
