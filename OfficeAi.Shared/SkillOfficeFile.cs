@@ -29,6 +29,8 @@ namespace OfficeAi.Shared
         private static readonly string[] Supported = { ".docx", ".xlsx", ".pptx", ".thmx" };
         private static readonly string[] Macro = { ".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm" };
 
+        /// <summary>The files PowerPoint's apply_theme accepts: a theme, or a template or presentation whose theme is used.</summary>
+        public static bool IsThemeFile(string path) { return new[] { ".thmx", ".potx", ".pptx" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase); }
         public static bool IsSupported(string path) { return Supported.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase); }
         /// <summary>True when a Word document holds nothing yet, so the template's styles may replace its own.</summary>
         public static bool IsBlankDocument(string text, int tables, int shapes)

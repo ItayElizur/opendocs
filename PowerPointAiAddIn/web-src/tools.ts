@@ -68,6 +68,12 @@ export const READER_TOOLS = [
       },
     },
   },
+  {
+    name: 'list_themes',
+    description:
+      'Lists the themes apply_theme can use: the designs already in this presentation (designName), the exact names of PowerPoint\'s own installed themes (officeTheme; marked when already in the deck), and where skill theme files are found. Call it before apply_theme.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ]
 
 const MUTATION_TOOLS = [
@@ -516,6 +522,23 @@ const MUTATION_TOOLS = [
         name: { type: 'string', description: 'add only. Name, shown by read_master.' },
       },
       required: ['kind'],
+    },
+  },
+  {
+    name: 'apply_theme',
+    description:
+      'Restyles the presentation with a theme (all slides, or only those in `slides`): slides change colors, fonts, backgrounds and layouts, and for the whole deck the slide master and layouts may be replaced, so master elements added with edit_master_element and custom layouts can be lost and text can reflow. ' +
+      'Call list_themes first for the names. Give exactly ONE of: designName (one of the deck\'s designs; each slide moves to the layout of the same name), officeTheme (the exact name of one of PowerPoint\'s own installed themes from list_themes, e.g. "Film Burn"; if the user\'s name is not in the list, say so and offer the closest names), or skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
+      'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        designName: { type: 'string', description: 'Name of a design already in the presentation.' },
+        skill: { type: 'string', description: 'The skill name (with path).' },
+        officeTheme: { type: 'string', description: "Exact name of an installed Office theme from list_themes (not a path)." },
+        slides: { type: 'array', items: { type: 'number' }, description: '1-based slide numbers to restyle; omit or leave empty for all slides.' },
+        path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
+      },
     },
   },
   {
