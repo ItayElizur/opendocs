@@ -118,12 +118,17 @@ export const ALL_OUTLOOK_TOOLS = [
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
-    name: 'create_folder',
-    description: 'Creates a new mail folder in your own mailbox, inside parent (default: Inbox). Fails if a folder with that name already exists there. Returns the new folder name and folder_id; use the name as move_email destination. Creating a folder is a separate step from moving messages. Undo deletes it only if it is still empty.',
+    name: 'edit_folder',
+    description: 'Creates, renames or moves a mail folder in your own mailbox. action create: new folder name inside parent (default Inbox). action rename: folder gets the new name. action move: folder is re-parented under parent. Fails if a same-named folder already exists at the target. Returns the folder name and folder_id; use the name as move_email destination. Creating a folder is a separate step from moving messages. Undo reverses each action (a created folder is moved to Deleted Items only while still empty).',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: 'New folder name (no backslash).' }, parent: { type: 'string', description: 'Parent folder name or path (see list_folders). Default: Inbox.' } },
-      required: ['name'],
+      properties: {
+        action: { type: 'string', enum: ['create', 'rename', 'move'] },
+        name: { type: 'string', description: 'create/rename: the folder name (no backslash).' },
+        folder: { type: 'string', description: 'rename/move: the existing folder (name or path, see list_folders).' },
+        parent: { type: 'string', description: 'create: parent folder (default Inbox). move: the new parent folder.' },
+      },
+      required: ['action'],
     },
   },
   {
@@ -270,7 +275,7 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'undo_last_action',
     description:
-      "Reverses YOUR most recent action in this chat (call repeatedly to step further back). Covers mark_email_read (read or unread), flag_email_important, move_email, create_folder (only while the folder is still empty), " +
+      "Reverses YOUR most recent action in this chat (call repeatedly to step further back). Covers mark_email_read (read or unread), flag_email_important, move_email, edit_folder (create only while the folder is still empty), " +
       'delete_email (non-permanent - moves it back out of Deleted Items), create_task, update_task, set_reminder, set_email_reminder, set_event_categories, ' +
       'set_category_color, set_event_availability, send_event with action edit on a plain (non-meeting) event that is not becoming a meeting in that call - a non-recurring event, a single occurrence, or a whole recurring series\' subject/body/location only (not a time change), send_event with action cancel on a plain or already-canceled whole event (moved back out of Deleted Items), and send_event with action new without attendees (moved to Deleted Items). Sends, meeting invites, respond_meeting, send_event cancel on a still-active organized meeting, send_event cancel on any single occurrence (always, whether plain or meeting - Outlook has no API to restore a deleted occurrence), send_event edit whenever it sends an update or changes a whole recurring series\' time, and permanent deletes ' +
       "can't be reversed and block undo past them. Never touches changes the user made directly in Outlook, and refuses if the item was changed since. " +

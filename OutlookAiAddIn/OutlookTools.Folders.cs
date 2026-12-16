@@ -35,43 +35,116 @@ namespace OutlookAiAddIn
             return new ToolResult { Output = sb.ToString(), Summary = "list_folders" };
         }
 
-        private static ToolResult CreateFolder(string mbxKey, JsonElement input)
+        private static ToolResult FolderFail(string msg) { return new ToolResult { Output = msg, IsError = true, Summary = "edit_folder" }; }
+
+        private static bool HasSibling(Outlook.Folder parent, string name, string exceptEntryId)
         {
-            string name = ReqStr(input, "name").Trim();
-            if (name.Length == 0 || name.IndexOf('\\') >= 0)
-                return new ToolResult { Output = "name must be non-empty and contain no backslash.", IsError = true, Summary = "create_folder" };
-            Outlook.Folder parent = ResolveFolder(Str(input, "parent", null));
             foreach (Outlook.Folder sib in parent.Folders)
-                if (string.Equals(sib.Name, name, StringComparison.OrdinalIgnoreCase))
-                    return new ToolResult { Output = "A folder named \"" + name + "\" already exists in " + parent.Name + ".", IsError = true, Summary = "create_folder" };
-            Outlook.Folder made = (Outlook.Folder)parent.Folders.Add(name, Outlook.OlDefaultFolders.olFolderInbox);
-            HistoryFor(mbxKey).Push(new CreateFolderEntry { ToolName = "create_folder", Subject = name, Parent = FolderRef.Of(parent), Made = FolderRef.Of(made) });
-            return new ToolResult { Output = "Created folder \"" + name + "\" in " + parent.Name + ".\nfolder: " + name + "\nfolder_id: " + made.EntryID, Mutated = true, Summary = "create_folder" };
+                if (string.Equals(sib.Name, name, StringComparison.OrdinalIgnoreCase) && sib.EntryID != exceptEntryId) return true;
+            return false;
         }
 
-        // Undo deletes the folder only if still empty; redo recreates it.
-        private sealed class CreateFolderEntry : UndoEntry
+        // action create: name + optional parent (default Inbox). rename: folder + name. move: folder + parent.
+        private static ToolResult EditFolder(string mbxKey, JsonElement input)
         {
-            public FolderRef Parent;
-            public FolderRef Made;
+            string action = ReqStr(input, "action");
+            string name = Str(input, "name", null);
+            string fromName = null;
+            Outlook.Folder f = null, oldParent = null, newParent = null;
+            if (action == "create" || action == "rename")
+            {
+                name = (name ?? "").Trim();
+                string bad = FolderName.Error(name);
+                if (bad != null) return FolderFail(bad);
+            }
+            else if (action != "move") return FolderFail("action must be create, rename or move.");
+
+            if (action == "create") newParent = ResolveFolder(Str(input, "parent", null));
+            else
+            {
+                f = ResolveFolder(ReqStr(input, "folder"));
+                oldParent = (Outlook.Folder)f.Parent;
+                fromName = f.Name;
+                if (action == "move")
+                {
+                    newParent = ResolveFolder(ReqStr(input, "parent"));
+                    if (IsInFolderTree(newParent, f)) return FolderFail("Cannot move a folder into itself or its own subfolder.");
+                    name = f.Name;
+                }
+                else newParent = oldParent;
+            }
+            if (HasSibling(newParent, name, f == null ? null : f.EntryID))
+                return FolderFail("A folder named \"" + name + "\" already exists in " + newParent.Name + ".");
+
+            if (action == "create") f = (Outlook.Folder)newParent.Folders.Add(name, Outlook.OlDefaultFolders.olFolderInbox);
+            else if (action == "rename") f.Name = name;
+            else f.MoveTo(newParent);
+
+            HistoryFor(mbxKey).Push(new EditFolderEntry
+            {
+                ToolName = "edit_folder",
+                Subject = name,
+                Action = action,
+                Cur = FolderRef.Of(f),
+                OldName = fromName,
+                OldParent = oldParent == null ? null : FolderRef.Of(oldParent),
+                NewParent = FolderRef.Of(newParent),
+            });
+            return new ToolResult { Output = "Folder " + action + " done: \"" + name + "\" in " + newParent.Name + ".\nfolder: " + name + "\nfolder_id: " + f.EntryID, Mutated = true, Summary = "edit_folder" };
+        }
+
+        // Each action is a (name, parent) change, undone by changing it back
+        // only if the folder still sits where the assistant left it. A created
+        // folder is deleted (to Deleted Items) only while it is still empty.
+        private sealed class EditFolderEntry : UndoEntry
+        {
+            public string Action;
+            public FolderRef Cur;
+            public string OldName;
+            public FolderRef OldParent;
+            public FolderRef NewParent;
 
             public override string Undo(ActionHistory<UndoEntry> history)
             {
-                Outlook.Folder f = (Outlook.Folder)Ns.GetFolderFromID(Made.EntryId, Made.StoreId);
-                if (f.Items.Count > 0 || f.Folders.Count > 0)
-                    throw new UndoConflictException("the folder is no longer empty, so it was left in place.");
-                f.Delete();
-                return "Undid create_folder: deleted the empty folder \"" + Subject + "\".";
+                if (Action == "create")
+                {
+                    Outlook.Folder f = Get(Cur);
+                    if (f.Items.Count > 0 || f.Folders.Count > 0)
+                        throw new UndoConflictException("the folder is no longer empty, so it was left in place.");
+                    f.Delete();
+                    return "Undid edit_folder: moved the empty folder \"" + Subject + "\" to Deleted Items.";
+                }
+                Change(Subject, NewParent, OldName, OldParent);
+                return "Undid edit_folder " + Action + ": the folder is \"" + OldName + "\" in " + OldParent.Name + " again.";
             }
 
             public override string Redo(ActionHistory<UndoEntry> history)
             {
-                Outlook.Folder p = (Outlook.Folder)Ns.GetFolderFromID(Parent.EntryId, Parent.StoreId);
-                foreach (Outlook.Folder sib in p.Folders)
-                    if (string.Equals(sib.Name, Subject, StringComparison.OrdinalIgnoreCase))
-                        throw new UndoConflictException("a folder with that name exists again.");
-                Made = FolderRef.Of((Outlook.Folder)p.Folders.Add(Subject, Outlook.OlDefaultFolders.olFolderInbox));
-                return "Redid create_folder: created \"" + Subject + "\" again.";
+                if (Action == "create")
+                {
+                    Outlook.Folder p = Get(NewParent);
+                    if (HasSibling(p, Subject, null)) throw new UndoConflictException("a folder with that name exists again.");
+                    Cur = FolderRef.Of((Outlook.Folder)p.Folders.Add(Subject, Outlook.OlDefaultFolders.olFolderInbox));
+                    return "Redid edit_folder create: created \"" + Subject + "\" again.";
+                }
+                Change(OldName, OldParent, Subject, NewParent);
+                return "Redid edit_folder " + Action + ": the folder is \"" + Subject + "\" in " + NewParent.Name + ".";
+            }
+
+            private static Outlook.Folder Get(FolderRef r) { return (Outlook.Folder)Ns.GetFolderFromID(r.EntryId, r.StoreId); }
+
+            // Moves the folder from (fromName, fromParent) to (toName, toParent).
+            private void Change(string fromName, FolderRef fromParent, string toName, FolderRef toParent)
+            {
+                Outlook.Folder f = Get(Cur);
+                Outlook.Folder cur = (Outlook.Folder)f.Parent;
+                if (f.Name != fromName || cur.EntryID != fromParent.EntryId)
+                    throw new UndoConflictException("the folder was renamed or moved since.");
+                Outlook.Folder dest = Get(toParent);
+                if (HasSibling(dest, toName, f.EntryID))
+                    throw new UndoConflictException("a folder named \"" + toName + "\" already exists in " + dest.Name + ".");
+                if (Action == "rename") f.Name = toName; else f.MoveTo(dest);
+                Cur = FolderRef.Of(f);
             }
         }
 
