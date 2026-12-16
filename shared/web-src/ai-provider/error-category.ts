@@ -1,4 +1,4 @@
-export type ErrorCategory = 'context' | 'rateLimit' | 'credits' | 'overloaded' | 'connect' | 'auth' | 'timeout' | 'cancelled' | 'empty'
+export type ErrorCategory = 'context' | 'rateLimit' | 'credits' | 'overloaded' | 'connect' | 'auth' | 'timeout' | 'cancelled' | 'empty' | 'model'
 
 /** Sorts a failed turn's message (errorText's output) into an actionable category, or null when unrecognized. */
 export function classifyError(raw: string): ErrorCategory | null {
@@ -7,6 +7,7 @@ export function classifyError(raw: string): ErrorCategory | null {
   if (t.includes('operation was aborted')) return 'cancelled'
   if (t.includes('timed out')) return 'timeout'
   if (t.includes('empty stream')) return 'empty'
+  if (status === 404 || t.includes('not_found')) return 'model'
   if (status === 402 || /insufficient[_ ]quota|credits? (have been |are |is )?(exhausted|insufficient|too low)|(exhausted|insufficient) credit/.test(t)) return 'credits'
   if (status === 413 || /context[_ ]length|context window|prompt is too long|too many tokens|token count exceeds|maximum number of tokens/.test(t)) return 'context'
   if (status === 429 || t.includes('rate limit') || t.includes('resource_exhausted')) return 'rateLimit'

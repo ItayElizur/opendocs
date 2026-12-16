@@ -13,6 +13,7 @@ const cases: Array<[string, string | null]> = [
   ['Gemini HTTP 429: {"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED"}}', 'rateLimit'],
   ['Gemini HTTP 503: {"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}', 'overloaded'],
   ['Gemini HTTP 400: {"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}', 'auth'],
+  ['HTTP 404: [{ "error": { "code": 404, "message": "Publisher model `projects/1/locations/global/publishers/google/models/gemini-3.5-flashs` was not found or your project does not have access to it.", "status": "NOT_FOUND" } } ]', 'model'],
   ['Gemini HTTP 403: {"error":{"code":403,"message":"Permission denied"}}', 'auth'],
   // OpenAI-compatible
   ['HTTP 400: {"error":{"message":"This model\'s maximum context length is 128000 tokens.","code":"context_length_exceeded"}}', 'context'],

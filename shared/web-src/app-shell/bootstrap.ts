@@ -1155,7 +1155,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
         const category = classifyError(error)
         const shown = category ? ui.translate(`err_${category}`) : error
         const placeholder = `[Error: ${shown}]`
-        ui.endAssistantMessage(placeholder)
+        ui.endAssistantMessage('') // the red error line below is the only live display; the placeholder is for saved history
         persistMessage('assistant', placeholder)
         ui.showError(shown, category ? error : undefined)
         ui.setBusy(false)

@@ -127,6 +127,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   err_auth:             { en: 'The API key is invalid or lacks access.', he: 'מפתח ה-API אינו תקין או חסרה לו הרשאה.' },
   err_timeout:          { en: 'The model did not respond in time. Try again.', he: 'המודל לא הגיב בזמן. נסה שוב.' },
   err_cancelled:        { en: 'Stopped.', he: 'נעצר.' },
+  err_model:            { en: 'Model not found or not available to your account. Check the model name in the settings.', he: 'המודל לא נמצא או שאינו זמין לחשבון שלך. בדוק את שם המודל בהגדרות.' },
   err_empty:            { en: 'The model returned nothing. Try again.', he: 'המודל לא החזיר תוכן. נסה שוב.' },
   paletteTitle:         { en: 'Direct call', he: 'קריאה ישירה' },
   paletteRun:           { en: 'runs the call without the model', he: 'מריץ את הקריאה בלי המודל' },
