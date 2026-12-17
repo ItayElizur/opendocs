@@ -139,7 +139,7 @@ const MUTATION_TOOLS = [
     description:
       'Changes ONE thing about a slide per call (0-based slideIndex): layout, background, entry transition, or speaker notes. Fields from more than one of these error - make a separate call for each. ' +
       'Layout: layout (a classic preset) or layoutName (free text matched against the slide\'s theme layouts, exact preferred else substring; no match lists the real names, several matches asks for a more specific one) - one, not both. ' +
-      'Background: a solid color; slideIndex -1 applies it to every slide (the only change that allows -1). ' +
+      'Background: a solid color, or "master" to drop the slide\'s own background so the theme\'s shows (read_slide tells which); slideIndex -1 applies it to every slide (the only change that allows -1). ' +
       'Notes: replaces the speaker notes. ' +
       'Transition: effect sets or removes the transition ("none" removes it); durationSeconds, advanceOnClick (PowerPoint default true) and advanceAfterSeconds (timed advance) are independent, may be combined, and can change without restating effect. With both advance options off the slide advances only from the keyboard or menu.',
     inputSchema: {
@@ -151,7 +151,7 @@ const MUTATION_TOOLS = [
           enum: ['title', 'titleOnly', 'blank', 'text', 'twoColumnText', 'object', 'objectAndText', 'textAndObject', 'twoObjects', 'twoObjectsAndText', 'fourObjects', 'table', 'chart', 'sectionHeader', 'comparison', 'contentWithCaption', 'pictureWithCaption'],
         },
         layoutName: { type: 'string' },
-        background: { type: 'string', description: 'Solid color, e.g. "#F2F2F2".' },
+        background: { type: 'string', description: 'Solid color, e.g. "#F2F2F2", or "master" to follow the slide master (the theme\'s background).' },
         notes: { type: 'string' },
         effect: {
           type: 'string',
@@ -538,6 +538,7 @@ const MUTATION_TOOLS = [
         officeTheme: { type: 'string', description: "Exact name of an installed Office theme from list_themes (not a path)." },
         slides: { type: 'array', items: { type: 'number' }, description: '1-based slide numbers to restyle; omit or leave empty for all slides.' },
         path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
+        followMasterBackground: { type: 'boolean', description: "Default true: restyled slides that have their own background (read_slide says so) go back to the theme's, so the theme shows. false keeps their own backgrounds, and the theme's background will not be visible on them." },
       },
     },
   },

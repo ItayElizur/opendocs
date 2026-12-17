@@ -127,6 +127,15 @@ namespace PowerPointAiAddIn
             string argError;
             if (!SlideSelection.TryParse(input, pres.Slides.Count, out chosen, out argError)) return ThemeError(argError);
 
+            // followMasterBackground (default true): slides the theme restyles go back to the theme's own background. A
+            // slide that set its own (set_slide background) otherwise keeps it and hides the theme; false leaves those alone.
+            bool followMaster = true;
+            if (input.TryGetProperty("followMasterBackground", out var fmb))
+            {
+                if (fmb.ValueKind != JsonValueKind.True && fmb.ValueKind != JsonValueKind.False) return ThemeError("followMasterBackground must be true or false.");
+                followMaster = fmb.ValueKind == JsonValueKind.True;
+            }
+
             var moved = new System.Collections.Generic.List<int>();
             var left = new System.Collections.Generic.List<int>();
             string source, how;
@@ -181,11 +190,23 @@ namespace PowerPointAiAddIn
                     how = (designAdded ? "the file loaded as an extra design (Designs.Load; the deck now holds it even if no slide moved)" : "the design from that file, already in the deck, reused") + ", the chosen slides moved to its layout of the same name";
                 }
             }
+            var bgReset = new System.Collections.Generic.List<int>();
+            var bgOwn = new System.Collections.Generic.List<int>();
+            foreach (int n in moved)
+            {
+                PowerPoint.Slide s = pres.Slides[n];
+                if (s.FollowMasterBackground == Microsoft.Office.Core.MsoTriState.msoTrue) continue;
+                if (followMaster) { s.FollowMasterBackground = Microsoft.Office.Core.MsoTriState.msoTrue; bgReset.Add(n); }
+                else bgOwn.Add(n);
+            }
             return new ToolResult
             {
                 Output = "Applied the theme from " + source + " (" + how + "). Restyled slide(s): " + (moved.Count == 0 ? "none" : string.Join(", ", moved)) + "."
                     + (left.Count > 0 ? " Left alone: " + string.Join(", ", left) + " (not chosen, or no layout of their name in the new design; fix with set_slide)" + "." : "")
-                    + " Colors, fonts, backgrounds and layouts come from the new theme; with the whole deck the master and layouts may be replaced, so master elements from edit_master_element and custom layouts may be gone, and text may reflow. Call read_slide on a few slides to check."
+                    + " Colors, fonts and layouts come from the new theme"
+                    + (bgReset.Count > 0 ? "; slide(s) " + string.Join(", ", bgReset) + " had their own background and now follow the theme's (followMasterBackground)" : "")
+                    + (bgOwn.Count > 0 ? "; slide(s) " + string.Join(", ", bgOwn) + " keep their own background, so the theme's is NOT visible there (call again with followMasterBackground true, or set_slide background \"master\")" : "")
+                    + ". Text with its own color or font set earlier keeps it. With the whole deck the master and layouts may be replaced, so master elements from edit_master_element and custom layouts may be gone, and text may reflow. Call read_slide on a few slides to check."
                     + " Unsaved until the user saves; undo_last_action may reverse it (NOT VERIFIED against live PowerPoint).",
                 Mutated = moved.Count > 0 || designAdded,
                 Summary = "apply_theme",
