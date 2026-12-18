@@ -82,6 +82,10 @@ failed)."`) — not an all-or-nothing abort.
 No `dataSource`/provenance-enforcement mechanism exists (see
 [`docs/architecture.md`](../architecture.md)).
 
+## Cursor position
+
+With nothing selected, the panel tells the model which paragraph the text cursor is in (0-based, from `TaskPaneHost.OnSelectionChanged`) and to use it as `afterBlockIndex` (`insert_content`) or `position` (`insert_skill_template`) only when the user says "here" or "at the cursor". The default placement is unchanged: the end of the document. Not verified in live Word (compiles; the paragraph count is the one already used for a selection).
+
 ## Skill tools (shared by every app)
 
 Offered only when this app has at least one skill, in every editing mode (both only read). See

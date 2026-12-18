@@ -141,6 +141,19 @@ namespace WordAiAddIn
                 DebugLog.WriteException("OnSelectionChanged: object detection", ex);
             }
 
+            // Nothing selected and no object: the paragraph the text cursor is in (0-based, same count as startBlockIndex), so
+            // "insert here" can name a block. One Range(0, start) count per caret move, like the selection case above.
+            int caretBlockIndex = -1;
+            if (!hasSelection && objectKind == null)
+            {
+                try
+                {
+                    int paraStart = selection.Paragraphs.First.Range.Start;
+                    caretBlockIndex = paraStart == 0 ? 0 : selection.Document.Range(0, paraStart).Paragraphs.Count;
+                }
+                catch (System.Exception ex) { DebugLog.WriteException("OnSelectionChanged: caret paragraph", ex); }
+            }
+
             // A plain click inside a table cell or on a chart/SmartArt shape does
             // NOT set Start != End the way dragging across text does, so a detected
             // object also counts as "has selection" downstream. See TaskPaneHost.cs.md.
@@ -162,6 +175,7 @@ namespace WordAiAddIn
                 listItems,
                 objectKind,
                 objectIndex,
+                caretBlockIndex,
             }, signature);
         }
 
