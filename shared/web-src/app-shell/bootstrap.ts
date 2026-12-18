@@ -68,7 +68,7 @@ export interface ToolDisplayInfo {
  * slide/shape index - see `bootstrap.ts.md`). */
 export type SelectionContext =
   | { kind: 'none' }
-  | { kind: 'caret'; blockIndex: number }
+  | { kind: 'caret' }
   | {
       kind: 'text'
       preview: string
@@ -124,9 +124,7 @@ export type SelectionContext =
     }
 
 export function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
-  if (!raw.hasSelection) {
-    return raw.caretBlockIndex !== undefined && raw.caretBlockIndex >= 0 ? { kind: 'caret', blockIndex: raw.caretBlockIndex } : { kind: 'none' }
-  }
+  if (!raw.hasSelection) return raw.caretInBody ? { kind: 'caret' } : { kind: 'none' }
   if (raw.app === 'excel') {
     if (raw.selKind === 'objects') return { kind: 'excelObjects', sheet: raw.sheet ?? '', objects: raw.objects ?? [] }
     return {
@@ -235,11 +233,10 @@ export function defaultDescribeSelection(ctx: SelectionContext): string {
     case 'none':
       return ''
     case 'caret':
-      // Only a hint: the default placement is unchanged, the model uses it when the user means "here".
+      // Only a hint: the default placement is unchanged; the tool finds the paragraph itself when it runs.
       return (
-        `The user's text cursor is in paragraph ${ctx.blockIndex} (0-based); nothing is selected. If they ask to insert or add something "here", ` +
-        `"at the cursor" or "where I am", place it after that paragraph (afterBlockIndex ${ctx.blockIndex} for insert_content, position ${ctx.blockIndex} for insert_skill_template). ` +
-        `Otherwise use the tool's default placement.`
+        `The user's text cursor is in the document body; nothing is selected. If they ask to insert or add something "here", "at the cursor" or ` +
+        `"where I am", pass atCursor:true to insert_content or insert_skill_template (not afterBlockIndex or position). Otherwise use the tool's default placement.`
       )
     case 'text':
       // A table/chart/SmartArt's own selection.Text is empty or a placeholder

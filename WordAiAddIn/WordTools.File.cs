@@ -28,7 +28,13 @@ namespace WordAiAddIn
             ToolResult bad;
             if (!SkillCatalog.ResolveFile(SkillCatalog.For("WordAiAddIn"), input, "insert_skill_template", ".docx", out full, out bad)) return bad;
             Word.Document doc = ActiveDoc;
-            int after = ToolArgs.OptionalInt(input, "position", doc.Paragraphs.Count - 1);
+            int after;
+            if (ToolArgs.OptionalFlag(input, "atCursor"))
+            {
+                if (input.TryGetProperty("position", out _)) throw new ArgumentException("insert_skill_template: give atCursor or position, not both.");
+                after = CursorBlockIndex();
+            }
+            else after = ToolArgs.OptionalInt(input, "position", doc.Paragraphs.Count - 1);
             // InsertFile keeps this document's definition of a same-named style, so into a blank document the
             // template's styles are copied first (that replaces ALL styles, so never into one that has content).
             bool blank = SkillOfficeFile.IsBlankDocument(doc.Content.Text, doc.Tables.Count, doc.InlineShapes.Count + doc.Shapes.Count);

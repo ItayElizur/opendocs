@@ -67,7 +67,8 @@ const INSERT_SKILL_TEMPLATE_TOOL = {
     properties: {
       skill: { type: 'string', description: 'The skill name.' },
       path: { type: 'string', description: "The template's path inside the skill, as listed, e.g. templates/report.docx." },
-      position: { type: 'number', description: 'Word: insert after this 0-based block index (when the user says "here" or "at the cursor", use the cursor paragraph given in the context). PowerPoint: insert after this slide number. Ignored in Excel. Default: the end.' },
+      position: { type: 'number', description: 'Word: insert after this 0-based block index. PowerPoint: insert after this slide number. Ignored in Excel. Default: the end.' },
+      atCursor: { type: 'boolean', description: 'Word only: insert after the paragraph the text cursor is in, read when the call runs. Use it when the user says "here" or "at the cursor"; do not combine with position.' },
     },
     required: ['skill', 'path'],
   },

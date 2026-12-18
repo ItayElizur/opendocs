@@ -184,6 +184,18 @@ namespace WordAiAddIn
         // not fixed here. See WordTools.cs.md.
         private static Word.Document ActiveDoc => Globals.ThisAddIn.Application.ActiveDocument;
 
+        // atCursor: the 0-based paragraph the text cursor (or the end of a selection) is in, read when the tool runs, so it is
+        // current whatever was edited since the user wrote the message. Main text only: in a footnote, header or text box the
+        // positions are not body positions.
+        private static int CursorBlockIndex()
+        {
+            Word.Selection sel = Globals.ThisAddIn.Application.Selection;
+            if (sel == null || sel.StoryType != Word.WdStoryType.wdMainTextStory)
+                throw new ArgumentException("atCursor: the text cursor is not in the document body (it is in a footnote, header, text box or elsewhere); give the paragraph index instead.");
+            int paraStart = sel.Range.Paragraphs.Last.Range.Start;
+            return paraStart == 0 ? 0 : sel.Document.Range(0, paraStart).Paragraphs.Count;
+        }
+
         // Shared insertion-point resolver. afterBlockIndex is 0-based over
         // ActiveDoc.Paragraphs, matching every other block-addressed tool; -1 means
         // "before the first paragraph". Consumed by insert_content, chart anchoring,

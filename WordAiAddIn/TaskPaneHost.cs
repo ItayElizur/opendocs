@@ -141,21 +141,9 @@ namespace WordAiAddIn
                 DebugLog.WriteException("OnSelectionChanged: object detection", ex);
             }
 
-            // Nothing selected and no object: the paragraph the text cursor is in (0-based, same count as startBlockIndex), so
-            // "insert here" can name a block. One Range(0, start) count per caret move, like the selection case above.
-            int caretBlockIndex = -1;
-            // Main text only: in a footnote, header or text box Start is a position in that other story, not in the body.
-            // shortcut: no caret past ~300,000 characters (about 4,500 paragraphs), where the count took 40-100 ms of Word's UI thread
-            // per caret pause (measured 36 ms at 2,000 and 220 ms at 20,000 paragraphs); raise it or count lazily if that proves too low.
-            if (!hasSelection && objectKind == null && selection.StoryType == Word.WdStoryType.wdMainTextStory && selection.Start <= 300000)
-            {
-                try
-                {
-                    int paraStart = selection.Paragraphs.First.Range.Start;
-                    caretBlockIndex = paraStart == 0 ? 0 : selection.Document.Range(0, paraStart).Paragraphs.Count;
-                }
-                catch (System.Exception ex) { DebugLog.WriteException("OnSelectionChanged: caret paragraph", ex); }
-            }
+            // Nothing selected and no object, cursor in the body text: only a flag, no paragraph count (that count cost up to a few
+            // hundred ms per caret pause in a very large document). The tools resolve the cursor themselves when they run (atCursor).
+            bool caretInBody = !hasSelection && objectKind == null && selection.StoryType == Word.WdStoryType.wdMainTextStory;
 
             // A plain click inside a table cell or on a chart/SmartArt shape does
             // NOT set Start != End the way dragging across text does, so a detected
@@ -178,7 +166,7 @@ namespace WordAiAddIn
                 listItems,
                 objectKind,
                 objectIndex,
-                caretBlockIndex,
+                caretInBody,
             }, signature);
         }
 

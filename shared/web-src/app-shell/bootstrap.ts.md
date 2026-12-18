@@ -50,13 +50,14 @@ explicitly, matching FT-2's addressable wording for Excel/PowerPoint.
 ## `defaultDescribeSelection` 'caret' case: "insert here"
 
 ```
-Word reports the paragraph the text cursor is in when nothing is
-selected (TaskPaneHost.OnSelectionChanged: caretBlockIndex, same count
-as startBlockIndex). The model gets one sentence: it is a hint for
-"here" / "at the cursor" (afterBlockIndex for insert_content, position
-for insert_skill_template). The tools' default placement (the end of
-the document) is deliberately unchanged. The scope chip still shows
-"Whole document": only the model's context uses the caret.
+Word reports only that the text cursor is in the body with nothing
+selected (TaskPaneHost.OnSelectionChanged: caretInBody). The model gets
+one sentence: for "here" / "at the cursor" pass atCursor:true to
+insert_content or insert_skill_template. The tool reads the live
+selection when it runs, so nothing is counted per caret move (a
+paragraph count cost up to a few hundred ms in a huge document) and the
+position is current. The default placement (the end of the document) is
+unchanged. The scope chip still shows "Whole document".
 ```
 
 ## `toSelectionScopeUpdate`

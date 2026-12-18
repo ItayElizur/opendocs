@@ -53,8 +53,8 @@ export interface RawSelectionPayload {
   // address it with replace_blocks.
   startBlockIndex?: number
   endBlockIndex?: number
-  // Word: with nothing selected, the 0-based paragraph the text cursor is in (-1 or absent when unknown).
-  caretBlockIndex?: number
+  // Word: nothing is selected and the text cursor is in the body text (the tools resolve its paragraph when they run).
+  caretInBody?: boolean
   // Word: "3 bullet L1, 4 number L2" for the list paragraphs in a small selection.
   listItems?: string | null
   // Word: set when the selection is a table/chart/SmartArt object rather than

@@ -277,7 +277,7 @@ export const ALL_WORD_TOOLS = [
       description:
         'Inserts content into the active Word document. Supply exactly one of text (plain; newlines create separate paragraphs) ' +
         'or html (restricted subset: <p> <h1>-<h3> <ul>/<ol>/<li> <b>/<strong> <i>/<em> <u> <br/>, and <table> with <tr> rows of <th>/<td> cells holding text, <b> <i> <u> <br/> - must be well-formed XHTML, no attributes). A <table> is how you add a table: plain, thin borders, <th> cells bold, laid out right to left when its text is; edit_table changes an existing one. Lists may nest up to 9 levels by putting a <ul>/<ol> after the text inside an <li>, e.g. <ul><li>Dairy<ul><li>Milk</li><li>Cheese</li></ul></li><li>Produce</li></ul>; <ol> and <ul> can be mixed. ' +
-        'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). ' +
+        'afterBlockIndex (0-based paragraph index) anchors the insertion after that paragraph; -1 = start of document; omit = end of document (the original behavior). atCursor:true instead inserts after the paragraph the text cursor is in (when the user says "here" or "at the cursor"); not together with afterBlockIndex. ' +
         'Like typing in Word, text inserted right after a list item continues that list (another bullet or number) at the same level, and so does an html <ul>/<ol> of the same kind (bullets after bullets, numbers after numbers); to make it a sub-bullet, follow with apply_commands setListLevel (delta 1). ' +
         'To add a plain paragraph after a list, send it as html <p>...</p>. Every list item, nested ones included, is its own paragraph index, so for "after the list" omit afterBlockIndex or use read_blocks to find its last item. ' +
         'New paragraphs are Normal style (use <h1>-<h3> for headings), whatever the paragraph before them is. ' +
@@ -288,6 +288,7 @@ export const ALL_WORD_TOOLS = [
           text: { type: 'string' },
           html: { type: 'string' },
           afterBlockIndex: { type: 'number' },
+          atCursor: { type: 'boolean', description: 'Insert after the paragraph the text cursor is in; not together with afterBlockIndex.' },
         },
         required: [],
       },
