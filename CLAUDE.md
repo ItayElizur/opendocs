@@ -6,6 +6,12 @@ advice. Read `README.md` first for what the repo is and how to build/test it, an
 `docs/architecture.md` plus the per-app references under `docs/tools/` for the full
 current tool catalog.
 
+## Pull requests go to `dev`; only `dev` merges into `main`
+
+Open every PR against `dev`, never `main`. The only PR allowed into `main` is `dev` itself (a release merge). This is enforced:
+`.github/workflows/base-branch-guard.yml` fails any other PR that targets `main`, and the "Only dev merges into main" ruleset requires
+that check and a pull request. If you opened a PR against `main` by mistake, change its base to `dev`. Use merge commits.
+
 ## The `.csproj` files do not glob — a new `.cs` file is silently dropped otherwise
 
 `WordAiAddIn.csproj`, `ExcelAiAddIn.csproj`, `PowerPointAiAddIn.csproj`,
