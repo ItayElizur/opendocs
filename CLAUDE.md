@@ -12,6 +12,11 @@ Open every PR against `dev`, never `main`. The only PR allowed into `main` is `d
 `.github/workflows/base-branch-guard.yml` fails any other PR that targets `main`, and the "Only dev merges into main" ruleset requires
 that check and a pull request. If you opened a PR against `main` by mistake, change its base to `dev`. Use merge commits.
 
+## Every push to an open PR is followed by a review
+
+After you push to a branch that has an open PR, run `/ponytail:ponytail-review` on that PR, then post the review to the PR as a comment.
+Do this for every push, not only the first one. Fix or answer the findings in the next push, which gets its own review.
+
 ## The `.csproj` files do not glob — a new `.cs` file is silently dropped otherwise
 
 `WordAiAddIn.csproj`, `ExcelAiAddIn.csproj`, `PowerPointAiAddIn.csproj`,
