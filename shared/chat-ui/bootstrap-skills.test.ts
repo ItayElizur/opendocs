@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   approvals: {} as Record<string, string[]>,
   bridge: null as any,
   hostCalls: [] as string[],
+  pdfCalls: [] as Array<{ skill: string; path: string }>,
   skillServer: null as null | { url: string; allowUpload: boolean },
 }))
 
@@ -24,6 +25,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   postTlsBypass: () => {},
   reloadWithNewSkills: () => { h.hostCalls.push('reload-with-new-skills') },
   injectedSkillServer: () => h.skillServer,
+  readSkillPdf: async (skill: string, path: string) => { h.pdfCalls.push({ skill, path }); return { ok: false, code: 'bad_file', error: `refused ${path}` } },
   injectedApp: () => 'Word',
   installSkill: async (s: { apps: string[] }) => { h.hostCalls.push('skill-install'); return { ok: true, data: { apps: s.apps } } },
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
@@ -228,6 +230,21 @@ describe('skills in the app shell', () => {
     h.streams[0]!.cb.onDone()
     await flush()
     expect(h.toolCalls.map((c) => c.name)).toEqual(['read_skill_file'])
+  })
+
+  it('reads a skill .pdf in the page (never in the app), and any other file in the app', async () => {
+    h.pdfCalls = []
+    const { send } = boot()
+    send('read the policy')
+    await flush()
+    h.streams[0]!.cb.onToolCall({ id: 't1', name: 'read_skill_file', input: { skill: 'report', path: 'refs/Policy.PDF ' } })
+    h.streams[0]!.cb.onDone()
+    await flush()
+    expect(h.toolCalls).toEqual([])
+    expect(h.pdfCalls).toEqual([{ skill: 'report', path: 'refs/Policy.PDF' }])
+    const results = h.streams.at(-1)!.req.messages.filter((m: any) => m.role === 'tool')
+    expect(results[0].results[0].output).toBe('refused refs/Policy.PDF')
+    expect(results[0].results[0].isError).toBe(true)
   })
 
   it('without skills, the tools and prompt are what the app configured and /text is sent as typed', async () => {

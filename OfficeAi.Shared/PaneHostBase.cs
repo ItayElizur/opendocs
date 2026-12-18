@@ -182,7 +182,7 @@ namespace OfficeAi.Shared
             // first save (the app would then fall back to Full autonomy), and Outlook panes share one per-mailbox mode.
             if (_mode != null) SetEditingMode(_mode.Value);
             // Read-only and the same in every app, so it is answered here and is in no app's tier set (see SkillCatalog).
-            if (name == SkillCatalog.ReadToolName) return Task.FromResult(SkillCatalog.ReadSkillFile(SkillCatalog.For(_appDataFolderName), input));
+            if (name == SkillCatalog.ReadToolName) return SkillCatalog.ReadSkillFileAsync(SkillCatalog.For(_appDataFolderName), input);
             return ExecuteTool(name, input);
         }
 
@@ -388,6 +388,22 @@ namespace OfficeAi.Shared
                         string path = root.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
                         if (path == null) throw new SkillPackageException("not_folder", "Drop the skill folder itself, or a .zip.");
                         return PackedReply(path);
+                    });
+                    break;
+                // A skill's .pdf for the page's own PDF reader; the page names a skill and a path, never a folder.
+                case "skill-file-pdf":
+                    JsonElement pdfRequest = root.Clone();
+                    System.Threading.Tasks.Task.Run(() => SkillCatalog.ReadPdfBase64(SkillCatalog.For(_appDataFolderName), pdfRequest)).ContinueWith(t =>
+                    {
+                        try
+                        {
+                            BeginInvoke((Action)(() => ReplySkill(pdfRequest, () =>
+                            {
+                                if (t.IsFaulted) throw t.Exception.InnerException;
+                                return new { base64 = t.Result };
+                            })));
+                        }
+                        catch (Exception ex) { DebugLog.WriteException("skill-file-pdf", ex); } // the pane closed meanwhile
                     });
                     break;
                 // The directory lookup can take seconds (or time out) off the domain network, so it runs off the UI thread.

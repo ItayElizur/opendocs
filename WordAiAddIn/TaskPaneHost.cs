@@ -141,6 +141,10 @@ namespace WordAiAddIn
                 DebugLog.WriteException("OnSelectionChanged: object detection", ex);
             }
 
+            // Nothing selected and no object, cursor in the body text: only a flag, no paragraph count (that count cost up to a few
+            // hundred ms per caret pause in a very large document). The tools resolve the cursor themselves when they run (atCursor).
+            bool caretInBody = !hasSelection && objectKind == null && selection.StoryType == Word.WdStoryType.wdMainTextStory;
+
             // A plain click inside a table cell or on a chart/SmartArt shape does
             // NOT set Start != End the way dragging across text does, so a detected
             // object also counts as "has selection" downstream. See TaskPaneHost.cs.md.
@@ -162,6 +166,7 @@ namespace WordAiAddIn
                 listItems,
                 objectKind,
                 objectIndex,
+                caretInBody,
             }, signature);
         }
 

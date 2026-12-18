@@ -32,6 +32,17 @@ describe('skills', () => {
     expect(block).toContain('- assets/logo.png\n- references/style.md')
   })
 
+  it('lists Office files under their own heading, and the skill is still recognised as loaded', () => {
+    const report = skill('report', { files: ['references/style.md', 'templates/Monthly.DOCX', 'theme/brand.thmx'] })
+    const block = skillBlock(report)
+    expect(block).toContain('Files in this skill (read one with read_skill_file; a file\'s full path is the base directory plus its path):\n- references/style.md')
+    expect(block).toContain('Office files in this skill')
+    expect(block).toContain('insert_skill_template')
+    expect(block).toContain('- templates/Monthly.DOCX\n- theme/brand.thmx')
+    expect(block.split('Office files in this skill')[0]).not.toContain('Monthly.DOCX')
+    expect(isLoaded(report, [{ role: 'user', text: invocationText(report, '', []) }])).toBe(true)
+  })
+
   it('parses /name args only for user-invocable skills', () => {
     const skills = [skill('report'), skill('hidden', { userInvocable: false })]
     expect(parseInvocation('/report  last week ', skills)).toEqual({ skill: skills[0], args: 'last week' })

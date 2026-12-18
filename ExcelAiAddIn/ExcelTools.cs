@@ -66,6 +66,7 @@ namespace ExcelAiAddIn
                     case "trace_dependents": return TraceDependents(input);
                     case "propose_operations": return ProposeOperations(input);
                     case "save": return SaveWorkbook(input);
+                    case "insert_skill_template": return InsertSkillTemplate(input);
                     default: return new ToolResult { Output = "Unknown tool: " + name, IsError = true, Summary = name };
                 }
             }
