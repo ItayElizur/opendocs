@@ -9,7 +9,7 @@ namespace PowerPointAiAddIn
     public partial class ThisAddIn
     {
         // Before VSTO creates the add-in, so its own DLLs load even where Office ignores the .dll.config.
-        static ThisAddIn() { DependencyResolver.Register(); }
+        static ThisAddIn() { DependencyResolver.Register(); StartupTrace.Mark("static ctor"); }
 
         private sealed class PaneEntry
         {
@@ -33,6 +33,7 @@ namespace PowerPointAiAddIn
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+            StartupTrace.Mark("Startup begin");
             this.Application.WindowActivate += Application_WindowActivate;
             this.Application.PresentationClose += Application_PresentationClose;
             this.Application.WindowSelectionChange += Application_WindowSelectionChange;
@@ -46,6 +47,8 @@ namespace PowerPointAiAddIn
                 if (active != null) EnsurePaneFor(active);
             }
             catch { }
+            StartupTrace.Mark("Startup end");
+            StartupTrace.Flush("PowerPoint");
         }
 
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
@@ -100,6 +103,8 @@ namespace PowerPointAiAddIn
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
                 pane.Width = 420;
                 pane.Visible = true;
+                StartupTrace.Mark("first pane built");
+                StartupTrace.Flush("PowerPoint");
 
                 PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
                 control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);

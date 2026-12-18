@@ -47,7 +47,7 @@ namespace OfficeAi.Shared.Tests
         public void EveryAddIn_RegistersTheResolver_InItsStaticConstructor(string app)
         {
             string source = File.ReadAllText(Path.Combine(TierListsAgreeTests.Repo(), app + "AiAddIn", "ThisAddIn.cs"));
-            Assert.Matches(new Regex(@"static ThisAddIn\(\)\s*\{\s*DependencyResolver\.Register\(\);\s*\}"), source);
+            Assert.Matches(new Regex(@"static ThisAddIn\(\)\s*\{\s*DependencyResolver\.Register\(\);"), source);
         }
     }
 }
