@@ -85,6 +85,32 @@ msiexec /i OpenDocs-<version>-x64.msi /qn /l*v C:\Windows\Temp\OpenDocs-install.
   `msiexec /i OpenDocs-<version>-x64.msi` from a normal prompt). Double-clicking never installs for every user:
   Windows does not offer "Run as administrator" for an MSI, so use the elevated `msiexec` line above.
 
+### With the setup script (prerequisites, old installs and your policy in one step)
+
+`deploy\install-opendocs.ps1` does the whole install on one computer from a folder you provide (a share or a local
+copy) holding the OpenDocs MSI, the prerequisite installers and optionally your `policy.json`:
+
+```
+powershell -ExecutionPolicy Bypass -File install-opendocs.ps1 -SourceDir \\server\share\OpenDocs -PolicyFile \\server\share\policy.json
+```
+
+1. **Prerequisites:** each one installed on the computer is compared with the installer in the folder. A VSTO runtime
+   older than `vstor40_x64.msi` has its old MSI installs removed, then the new one is installed. A missing (or, with
+   `-MinWebView2Version`, too old) WebView2 runtime is installed from `MicrosoftEdgeWebView2RuntimeInstallerX64.exe`,
+   which upgrades in place. Windows doesn't allow removing WebView2 or .NET, so those are only ever upgraded. .NET 4.8
+   comes from an `ndp48*.exe`, only on Windows that lacks it.
+2. **OpenDocs:** any other installed version is removed: MSI installs with `msiexec /x`, and `install.ps1` installs by
+   their registrations and program files, never user data. Then the MSI is installed. The same version already
+   installed is left alone (`-Force` reinstalls it).
+3. **policy.json** (from `-PolicyFile`, or a `policy.json` in the folder): checked with OpenDocs' own parser, and
+   refused if it would switch every mode off. Then it is copied over the MSI's built-in copy, so one MSI serves
+   different policies. An upgrade puts the MSI's copy back, so run the script again for every upgrade.
+
+Elevated, it installs for all users; not elevated, for the current user (it then cannot install the VSTO runtime or
+.NET). `-WhatIf` shows every step without changing anything. Logs go to `%TEMP%\OpenDocs-setup-<time>\`. Exit code 0
+means done, 3010 means done but a prerequisite needs a restart, and anything else means it failed; the message, and
+for an MSI the reason from its log, says why.
+
 To check one computer: start Excel, open the OpenDocs panel, and open the editing-mode menu next to the message box.
 It should show the four modes, with any your policy switched off grayed out.
 
