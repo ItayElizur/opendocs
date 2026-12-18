@@ -70,6 +70,29 @@ public class SkillOfficeFileTests : IDisposable
         return path;
     }
 
+    private string MakeDocxWithNormal(string name, W.BiDi bidi)
+    {
+        string path = Path_(name);
+        using (var doc = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document))
+        {
+            MainDocumentPart main = doc.AddMainDocumentPart();
+            var normal = new W.Style(new W.StyleName { Val = "Normal" }) { StyleId = "a", Type = W.StyleValues.Paragraph, Default = true };
+            if (bidi != null) normal.Append(new W.StyleParagraphProperties(bidi));
+            main.AddNewPart<StyleDefinitionsPart>().Styles = new W.Styles(normal);
+            main.Document = new W.Document(new W.Body(new W.Paragraph(new W.Run(new W.Text("x")))));
+        }
+        return path;
+    }
+
+    [Fact]
+    public void DefaultParagraphIsRtl_FollowsTheNormalStylesBidi()
+    {
+        Assert.True(SkillOfficeFile.DefaultParagraphIsRtl(MakeDocxWithNormal("rtl.docx", new W.BiDi())));
+        Assert.False(SkillOfficeFile.DefaultParagraphIsRtl(MakeDocxWithNormal("ltr.docx", null)));
+        Assert.False(SkillOfficeFile.DefaultParagraphIsRtl(MakeDocxWithNormal("off.docx", new W.BiDi { Val = false })));
+        Assert.False(SkillOfficeFile.DefaultParagraphIsRtl(Path_("missing.docx")));
+    }
+
     private string MakeXlsx()
     {
         string path = Path_("model.xlsx");

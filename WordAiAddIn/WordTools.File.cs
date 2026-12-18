@@ -33,11 +33,25 @@ namespace WordAiAddIn
             // template's styles are copied first (that replaces ALL styles, so never into one that has content).
             bool blank = SkillOfficeFile.IsBlankDocument(doc.Content.Text, doc.Tables.Count, doc.InlineShapes.Count + doc.Shapes.Count);
             if (blank) doc.CopyStylesFromTemplate(full);
-            RangeAfterBlock(after).InsertFile(full, Type.Missing, false, false, false);
+            Word.Range at = RangeAfterBlock(after);
+            int start = at.Start;
+            int lengthBefore = doc.Content.End;
+            at.InsertFile(full, Type.Missing, false, false, false);
+            // A right-to-left template's direction (and the alignment that goes with it) comes from its Normal style, which this document's
+            // own Normal replaces, so in a left-to-right document the inserted paragraphs would come out left to right. One call on the
+            // inserted range; Word flips the alignment with it. A paragraph the template set left to right on purpose is flipped too.
+            bool rtlApplied = false;
+            object normalStyle = Word.WdBuiltinStyle.wdStyleNormal;
+            if (!blank && SkillOfficeFile.DefaultParagraphIsRtl(full) && doc.Styles[ref normalStyle].ParagraphFormat.ReadingOrder != Word.WdReadingOrder.wdReadingOrderRtl)
+            {
+                doc.Range(start, start + (doc.Content.End - lengthBefore)).ParagraphFormat.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
+                rtlApplied = true;
+            }
             return new ToolResult
             {
                 Output = "Inserted the template after block " + after + " of the open document (unsaved until the user saves)."
-                    + (blank ? " The document was empty, so the template's styles were applied." : " The document already had content, so a style with the same name keeps this document's look.") + " The inserted content is example material from the skill: keep its structure and formatting, but do not copy its example-specific facts, names or figures; replace them with the user's own content.",
+                    + (blank ? " The document was empty, so the template's styles were applied." : " The document already had content, so a style with the same name keeps this document's look.")
+                    + (rtlApplied ? " The template is right to left and this document's Normal style is not, so the inserted paragraphs were set to right to left." : "") + " The inserted content is example material from the skill: keep its structure and formatting, but do not copy its example-specific facts, names or figures; replace them with the user's own content.",
                 Mutated = true,
                 Summary = "insert_skill_template",
             };

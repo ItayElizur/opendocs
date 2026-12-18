@@ -38,6 +38,25 @@ namespace OfficeAi.Shared
             return tables == 0 && shapes == 0 && string.IsNullOrWhiteSpace((text ?? "").Replace("\r", "").Replace("\a", ""));
         }
 
+        /// <summary>True when the .docx's default paragraph style (Normal) is right to left (w:bidi), so its paragraphs read right to left
+        /// unless they say otherwise. False when it is not, or the file cannot be read. Reads one XML part.</summary>
+        public static bool DefaultParagraphIsRtl(string docxPath)
+        {
+            try
+            {
+                using (var doc = WordprocessingDocument.Open(docxPath, false))
+                {
+                    W.Styles styles = doc.MainDocumentPart?.StyleDefinitionsPart?.Styles;
+                    if (styles == null) return false;
+                    W.Style normal = styles.Elements<W.Style>().FirstOrDefault(x => x.Type != null && x.Type.Value == W.StyleValues.Paragraph && x.Default != null && x.Default.Value);
+                    W.BiDi bidi = normal?.StyleParagraphProperties?.GetFirstChild<W.BiDi>()
+                        ?? styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle?.GetFirstChild<W.BiDi>();
+                    return bidi != null && (bidi.Val == null || bidi.Val.Value);
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
         public static bool IsPdf(string path) { return string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase); }
         public static bool IsMacroFormat(string path) { return Macro.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase); }
 
