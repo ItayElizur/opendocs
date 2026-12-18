@@ -144,7 +144,10 @@ namespace WordAiAddIn
             // Nothing selected and no object: the paragraph the text cursor is in (0-based, same count as startBlockIndex), so
             // "insert here" can name a block. One Range(0, start) count per caret move, like the selection case above.
             int caretBlockIndex = -1;
-            if (!hasSelection && objectKind == null)
+            // Main text only: in a footnote, header or text box Start is a position in that other story, not in the body.
+            // shortcut: no caret past ~300,000 characters (about 4,500 paragraphs), where the count took 40-100 ms of Word's UI thread
+            // per caret pause (measured 36 ms at 2,000 and 220 ms at 20,000 paragraphs); raise it or count lazily if that proves too low.
+            if (!hasSelection && objectKind == null && selection.StoryType == Word.WdStoryType.wdMainTextStory && selection.Start <= 300000)
             {
                 try
                 {

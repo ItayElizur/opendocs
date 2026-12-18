@@ -123,7 +123,7 @@ export type SelectionContext =
       bodyPreview: string
     }
 
-function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
+export function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
   if (!raw.hasSelection) {
     return raw.caretBlockIndex !== undefined && raw.caretBlockIndex >= 0 ? { kind: 'caret', blockIndex: raw.caretBlockIndex } : { kind: 'none' }
   }
@@ -230,7 +230,7 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
 /** The per-turn sentence injected via buildContext() - states the addressing
  * vocabulary explicitly (an A1 address or a slideIndex/shapeIndex pair) so the
  * selection is actionable, not merely informative (see `bootstrap.ts.md`). */
-function defaultDescribeSelection(ctx: SelectionContext): string {
+export function defaultDescribeSelection(ctx: SelectionContext): string {
   switch (ctx.kind) {
     case 'none':
       return ''

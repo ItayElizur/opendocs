@@ -529,7 +529,8 @@ const MUTATION_TOOLS = [
     description:
       'Restyles the presentation with a theme (all slides, or only those in `slides`): slides change colors, fonts, backgrounds and layouts, and for the whole deck the slide master and layouts may be replaced, so master elements added with edit_master_element and custom layouts can be lost and text can reflow. ' +
       'Call list_themes first for the names. Give exactly ONE of: designName (one of the deck\'s designs; each slide moves to the layout of the same name), officeTheme (the exact name of one of PowerPoint\'s own installed themes from list_themes, e.g. "Film Burn"; if the user\'s name is not in the list, say so and offer the closest names), or skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
-      'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result.',
+      'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result. ' +
+      'It changes the look only: never rewrite slide text because of it. A slide that has its own background (read_slide says so, e.g. a photo the user chose) loses it to the theme by default: before applying, read the slides, and if any has its own background tell the user which ones and ask whether to keep them (followMasterBackground false) or let the theme replace them, unless they already said.',
     inputSchema: {
       type: 'object',
       properties: {

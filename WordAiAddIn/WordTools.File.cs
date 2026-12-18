@@ -33,7 +33,22 @@ namespace WordAiAddIn
             // template's styles are copied first (that replaces ALL styles, so never into one that has content).
             bool blank = SkillOfficeFile.IsBlankDocument(doc.Content.Text, doc.Tables.Count, doc.InlineShapes.Count + doc.Shapes.Count);
             if (blank) doc.CopyStylesFromTemplate(full);
-            Word.Range at = RangeAfterBlock(after);
+            Word.Range at;
+            // After the last paragraph InsertFile would glue the template's first paragraph onto that paragraph's text (and the
+            // direction fix below would then flip the user's own line). So the template goes into a paragraph of its own,
+            // cleared of the last one's list and style as insert_content does, which the template's last paragraph then fills.
+            if (after >= doc.Paragraphs.Count - 1 && doc.Paragraphs.Last.Range.Text.Length > 1)
+            {
+                doc.Paragraphs.Last.Range.InsertParagraphAfter();
+                Word.Paragraph added = doc.Paragraphs.Last;
+                added.Range.ListFormat.RemoveNumbers();
+                added.set_Style(Word.WdBuiltinStyle.wdStyleNormal);
+                added.Reset();
+                added.Range.Font.Reset();
+                at = added.Range;
+                at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+            }
+            else at = RangeAfterBlock(after);
             int start = at.Start;
             int lengthBefore = doc.Content.End;
             at.InsertFile(full, Type.Missing, false, false, false);
@@ -44,7 +59,15 @@ namespace WordAiAddIn
             object normalStyle = Word.WdBuiltinStyle.wdStyleNormal;
             if (!blank && SkillOfficeFile.DefaultParagraphIsRtl(full) && doc.Styles[ref normalStyle].ParagraphFormat.ReadingOrder != Word.WdReadingOrder.wdReadingOrderRtl)
             {
-                doc.Range(start, start + (doc.Content.End - lengthBefore)).ParagraphFormat.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
+                // Tracking off for this one change: on, it adds a formatting revision per inserted paragraph (2 revisions became 9 in a
+                // check with this template), noise on top of the insertion that is already tracked.
+                bool tracking = doc.TrackRevisions;
+                try
+                {
+                    doc.TrackRevisions = false;
+                    doc.Range(start, start + (doc.Content.End - lengthBefore)).ParagraphFormat.ReadingOrder = Word.WdReadingOrder.wdReadingOrderRtl;
+                }
+                finally { doc.TrackRevisions = tracking; }
                 rtlApplied = true;
             }
             return new ToolResult
