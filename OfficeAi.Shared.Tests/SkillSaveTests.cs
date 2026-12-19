@@ -75,6 +75,8 @@ public class SkillSaveTests : IDisposable
     [InlineData("C:/evil.md")]
     [InlineData(".history/x.md")]
     [InlineData("SKILL.md")]
+    [InlineData("nul.md")]
+    [InlineData("refs/COM1.txt")]
     [InlineData("run.exe")]
     [InlineData("deck.pptx")]
     public void Refuses_unsafe_or_non_text_paths_and_writes_nothing(string path)
@@ -87,6 +89,7 @@ public class SkillSaveTests : IDisposable
     public void Refuses_a_bad_name_a_mismatched_frontmatter_name_and_a_missing_SKILL_md_on_create()
     {
         Assert.Equal("bad_name", Refused(() => SkillSave.Save(_root, Req("Bad Name"), new string[0])).Code);
+        Assert.Equal("bad_name", Refused(() => SkillSave.Save(_root, Req("nul"), new string[0])).Code);
         Assert.Equal("bad_skill_md", Refused(() => SkillSave.Save(_root, Req("one", Md("two")), new string[0])).Code);
         Assert.Equal("bad_skill_md", Refused(() => SkillSave.Save(_root, Req("one", "no frontmatter description"), new string[0])).Code);
         Assert.Equal("no_skill_md", Refused(() => SkillSave.Save(_root, new SkillSaveRequest { Name = "one" }, new string[0])).Code);

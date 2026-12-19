@@ -41,6 +41,7 @@ namespace OfficeAi.Shared
         public static string Save(string root, SkillSaveRequest r, ICollection<string> itNames, Func<DateTime> now = null)
         {
             if (!SkillCatalog.IsValidName(r.Name)) throw SkillPackage.Bad("bad_name", "'" + r.Name + "' is not a skill name: use lowercase letters, digits and hyphens, at most 64.");
+            if (IsDeviceName(r.Name)) throw SkillPackage.Bad("bad_name", "'" + r.Name + "' is a reserved Windows name; choose another.");
             if (itNames != null && itNames.Contains(r.Name)) throw SkillPackage.Bad("it_skill", r.Name + " is a skill your IT department installed; choose another name.");
 
             var target = new DirectoryInfo(Path.Combine(root, r.Name));
@@ -165,7 +166,16 @@ namespace OfficeAi.Shared
             SkillPackage.CheckPath(path);
             if (path.Split('/').Any(s => s.StartsWith(".", StringComparison.Ordinal)))
                 throw SkillPackage.Bad("bad_path", path + ": names that start with a dot are reserved.");
+            if (path.Split('/').Any(IsDeviceName)) throw SkillPackage.Bad("bad_path", path + ": a reserved Windows name (con, nul, aux, com1...).");
             return path;
+        }
+
+        // Windows opens CON, NUL, AUX, PRN, COM1-9 and LPT1-9 as devices whatever the extension, so nothing is written there.
+        private static bool IsDeviceName(string segment)
+        {
+            int dot = segment.IndexOf('.');
+            string stem = (dot < 0 ? segment : segment.Substring(0, dot)).ToLowerInvariant();
+            return stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" || System.Text.RegularExpressions.Regex.IsMatch(stem, "^(com|lpt)[1-9]$");
         }
 
         private static void CheckSkillMd(string name, string text, string dir)
