@@ -15,6 +15,9 @@ export interface InstalledSkillInfo {
   id: string | null
   server: string | null
   publishedId: string | null
+  /** Own skills: how many earlier versions are kept, and whether a published skill's files differ from what was published. */
+  versions?: number
+  changed?: boolean
 }
 
 export interface MarketplaceHost {
@@ -25,6 +28,8 @@ export interface MarketplaceHost {
   listInstalled(): Promise<HostReply<{ items: InstalledSkillInfo[] }>>
   /** Opens one of this app's skill folders in Explorer. */
   openFolder?(name: string): Promise<HostReply<{ name: string }>>
+  /** Puts back the newest earlier version of one of your own skills. */
+  restore?(name: string): Promise<HostReply<{ name: string }>>
 }
 
 /** The user's own skill, packed by the host for upload. */
@@ -635,7 +640,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       .filter((i) => i.source === 'own')
       .map((i) => {
         const up = !i.publishedId && opts.upload ? `<button class="mk-act mk-ghost" data-upown="${esc(i.name)}">${esc(t('upload'))}</button>` : ''
-        return card(i, i.publishedId, i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '', up + removeBtns(i.name))
+        const restore = i.versions && opts.host.restore ? `<button class="mk-act mk-ghost" data-restore="${esc(i.name)}" title="${esc(t('restoreHint', i.versions))}">${esc(t('restore'))}</button>` : ''
+        const foot = (i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '') + (i.changed ? ` <span class="mk-hint">${esc(t('changedSincePublished'))}</span>` : '')
+        return card(i, i.publishedId, foot, up + restore + removeBtns(i.name))
       })
     const it = mine.filter((i) => i.source === 'it').map((i) => card(i, null, esc(t('itNote')), ''))
     return (
@@ -723,12 +730,19 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown],[data-folder]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown],[data-folder],[data-restore]')
     if (!btn || !el.contains(btn)) return
     if (btn.dataset.open && target.closest('.mk-confirm')) return // a click on the question itself opens nothing
     const d = btn.dataset
     const up = st.up
-    if (d.folder) {
+    if (d.restore) {
+      const name = d.restore
+      void opts.host.restore?.(name).then(async (r) => {
+        if (r.ok) opts.onSkillsChanged()
+        else st.installedError = hostText(r)
+        await refreshInstalled()
+      })
+    } else if (d.folder) {
       void opts.host.openFolder?.(d.folder).then((r) => {
         if (!r.ok) {
           st.installedError = hostText(r)

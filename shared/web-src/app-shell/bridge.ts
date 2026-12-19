@@ -202,6 +202,11 @@ export function removeSkill(name: string, apps: OfficeApp[]): Promise<SkillReply
   return skillRequest('skill-remove', { name, apps })
 }
 
+/** Puts back the newest kept version of one of the user's own skills (the current files are kept as a version first). */
+export function restoreSkill(name: string): Promise<SkillReply<{ name: string }>> {
+  return skillRequest('skill-restore', { name })
+}
+
 /** Opens one of this app's skill folders in Explorer (the user's own, or IT's). */
 export function openSkillFolder(name: string): Promise<SkillReply<{ name: string }>> {
   return skillRequest('skill-open-folder', { name })
