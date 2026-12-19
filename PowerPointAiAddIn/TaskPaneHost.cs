@@ -42,6 +42,15 @@ namespace PowerPointAiAddIn
             return Task.FromResult(result);
         }
 
+        // save_skill with includeOpenDocument: SaveCopyAs leaves the open presentation as it is.
+        // NOT VERIFIED inside the running add-in (SaveCopyAs checked in a separate PowerPoint instance).
+        protected override string SaveCopyOfOpenDocument(string folder)
+        {
+            string path = System.IO.Path.Combine(folder, SkillCopyName(_presentation.Name) + ".pptx");
+            _presentation.SaveCopyAs(path, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation);
+            return path;
+        }
+
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
         // the presentation's Path on each call, so the first use after save migrates
         // chat history/doc settings onto the real per-file id. See TaskPaneHost.cs.md
