@@ -53,6 +53,14 @@ namespace OfficeAi.Shared
 
     // Installs marketplace skills into the user's skills folders and removes them again. The zip came from a server, so
     // it is checked here as if nothing had checked it before. See SkillPackage.cs.md.
+    public sealed class LocalFile { public string path; public long size; }
+
+    public sealed class LocalSkill
+    {
+        public string name, description, argumentHint, body;
+        public List<LocalFile> files;
+    }
+
     public static class SkillPackage
     {
         public const string SourceMarker = ".opendocs-source.json";
@@ -213,6 +221,29 @@ namespace OfficeAi.Shared
         /// <summary>Removes a skill the pane installed from every root (one per app), or from none: every folder is checked
         /// before the first is deleted. A folder without the marketplace marker is the user's own and is never deleted
         /// from here.</summary>
+        /// <summary>The folder of one skill for the Detail page: IT's if IT has one of that name (the catalog loads IT's too), else the user's.</summary>
+        public static string FindDir(string userRoot, string itDir, string name)
+        {
+            if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
+            var own = new DirectoryInfo(Path.Combine(userRoot, name));
+            string dir = itDir ?? (own.Exists && !SkillCatalog.IsReparsePoint(own) ? own.FullName : null);
+            if (dir == null || !Directory.Exists(dir)) throw Bad("not_installed", name + " is not installed.");
+            return dir;
+        }
+
+        /// <summary>A skill's instructions and file list, read from its folder.</summary>
+        public static LocalSkill ReadLocal(string dir)
+        {
+            var md = new FileInfo(Path.Combine(dir, "SKILL.md"));
+            if (!md.Exists || md.Length > SkillCatalog.MaxFileBytes) throw Bad("not_installed", Path.GetFileName(dir) + " has no readable SKILL.md.");
+            string error;
+            Skill s = SkillCatalog.Parse(File.ReadAllText(md.FullName, Encoding.UTF8), dir, null, "user", out error);
+            if (s == null) throw Bad("bad_skill_md", error);
+            var files = SkillCatalog.ScanFiles(new DirectoryInfo(dir))
+                .ConvertAll(f => new LocalFile { path = f, size = new FileInfo(Path.Combine(dir, f.Replace('/', '\\'))).Length });
+            return new LocalSkill { name = s.Name, description = s.Description, argumentHint = s.ArgumentHint, body = s.Body, files = files };
+        }
+
         public static void Uninstall(IList<string> roots, string name)
         {
             if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
