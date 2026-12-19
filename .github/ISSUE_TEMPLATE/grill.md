@@ -15,6 +15,10 @@ Parent: #
 
 <!-- Constraints and decisions that are already settled. -->
 
+## How
+
+Run the `/grill-me` skill on this ticket.
+
 ## Done when
 
 Close this ticket with a **Decisions** comment (what was decided and why) that links

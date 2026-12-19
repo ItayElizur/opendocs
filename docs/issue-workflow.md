@@ -10,7 +10,7 @@ Every ticket carries exactly one type label.
 
 | Label      | Meaning                                                              | Blocked on        | Ends with                                                         |
 | ---------- | -------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------- |
-| `grill`    | Something is not finalised yet; interview the owner until it is.     | the owner (live)  | a **Decisions** comment, plus any follow-up tickets               |
+| `grill`    | Something is not finalised yet; run the `/grill-me` skill with the owner until it is. | the owner (live)  | a **Decisions** comment, plus any follow-up tickets               |
 | `research` | Compare options or search the web/docs to answer a specific question. | nobody (can run unattended) | a **Findings** comment with a recommendation, plus any follow-up tickets |
 | `develop`  | Write the code (and update docs).                                    | nobody            | a merged PR                                                        |
 
@@ -32,6 +32,12 @@ For each new issue, decide in about a minute:
    `needs-reporter`. Don't grill the owner about things only the reporter knows.
 
 Grill sessions are batched into one slot a day rather than interleaved with coding.
+
+## Running a grill
+
+Run the `/grill-me` skill against the ticket. The ticket's question and "Already known"
+section are the input; the session's output is the **Decisions** comment and any
+follow-up tickets (see below). Stop when the shape is settled, not when every detail is.
 
 ## Tickets are created lazily
 
