@@ -95,3 +95,7 @@ Offered only when this app has at least one skill, in every editing mode (both o
 |---|---|
 | `load_skill` | Returns a skill's instructions, starting with `Base directory for this skill: <dir>` and ending with the skill's file list. Answered by the panel from the catalog the host injected; refuses a skill marked `disable-model-invocation`. Never reaches the add-in. |
 | `read_skill_file` | Returns one file from that list as text (at most 256 KB), or, for a binary file, its full path for a tool that takes a file path. Answered once for every app in `PaneHostBase`; only files found when the skill folder was scanned, never through a link (`OfficeAi.Shared/SkillCatalog.cs.md`). **NOT VERIFIED AGAINST LIVE OFFICE**: unit-tested and built clean in Debug and Release, never called from a running pane. |
+
+## `save_skill` (shared)
+
+Offered only when the app has a skill named `create-skill` (it ships in the package), from Track Changes up; not a COM tool: `PaneHostBase.SaveSkill` and `SkillSave.Save` write the user's own skills folder. `includeOpenDocument` stores a copy of the open document under `templates/` with `Range.ExportFragment` (at most 256 KB). Details: `docs/architecture.md`, "Creating and improving skills". **NOT VERIFIED AGAINST LIVE WORD** inside the add-in; the copy call was run in a separate instance.
