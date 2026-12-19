@@ -39,7 +39,7 @@ import {
 import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
-import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { SAVE_SKILL_DISPLAY, SAVE_SKILL_TOOL, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
 import { catalogPrompt, loadSkill, LOAD_SKILL, READ_SKILL_FILE, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
@@ -567,8 +567,10 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // two skill tools only read, so this page counts them read-only in every mode and no app's tier list names them.
   const skills = injectedSkills()
   const skillTools = skills.length > 0 ? SKILL_TOOLS : []
-  const tools = [...config.tools, ...skillTools]
-  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}) }
+  // save_skill (writes the user's own skills) exists only when the app has the create-skill skill, and never in Outlook.
+  const saveSkillTools = skills.some((s) => s.name === 'create-skill') && injectedApp() !== 'Outlook' ? [SAVE_SKILL_TOOL] : []
+  const tools = [...config.tools, ...skillTools, ...saveSkillTools]
+  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}), ...(saveSkillTools.length > 0 ? SAVE_SKILL_DISPLAY : {}) }
   const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name)]
 
   const readOnlySet = new Set(readOnlyTools)
