@@ -205,14 +205,12 @@ namespace OfficeAi.Shared
 
         // save_skill (SkillSave.cs): answered here for the apps that have skills, ahead of the app's own tool gate, so the
         // tier check is repeated here: it writes files, so it needs Track Changes or Full autonomy (a page that
-        // advertises it earlier is not trusted). Outlook has no skill templates and is refused.
+        // advertises it earlier is not trusted). Outlook saves text skills only: SaveCopyOfOpenDocument refuses there.
         private ToolResult SaveSkill(JsonElement input)
         {
             try
             {
                 if (_mode == null || _mode.Value < EditingMode.TrackChanges) return new ToolResult { Output = "Blocked: saving a skill needs the Track changes or Full autonomy mode.", IsError = true, Summary = SaveSkillToolName };
-                string app = ModePolicy.AppOf(_appDataFolderName);
-                if (app == "Outlook") return new ToolResult { Output = "Blocked: Outlook cannot save skills.", IsError = true, Summary = SaveSkillToolName };
                 var req = new SkillSaveRequest { Name = input.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null };
                 if (input.TryGetProperty("skillMd", out var md) && md.ValueKind == JsonValueKind.String) req.SkillMd = md.GetString();
                 if (input.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)

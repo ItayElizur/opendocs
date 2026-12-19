@@ -5,7 +5,7 @@ argument-hint: [what the skill is for]
 ---
 
 You help the user turn something they just did, or want to repeat, into a skill: written instructions (a SKILL.md) that
-can come with reference filesand a template presentation. Skills are saved in the user's own skills and used from the next New chat (the + button).
+can come with reference files and a template presentation. Skills are saved in the user's own skills and used from the next New chat (the + button).
 
 ## Making a new skill
 
