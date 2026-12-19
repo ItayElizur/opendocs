@@ -85,10 +85,14 @@ A skill's Detail page that can't load for that reason shows the same message, wi
 
 ## Installed tab
 
-One card per skill in this app, grouped as from the marketplace, your own, and IT's, each with where it came from.
-A card with something on the server (a marketplace install, or one of yours you published) opens its Detail page
-from anywhere on the card; your unpublished own skills and IT's have nothing to open. The tab has its own ↻, which
-reads the installed list again.
+A search box (name and description, all words) and three sections, "From the marketplace", "Your own" and "Installed by IT", each a
+secondary title with a line above it that folds on click (the folds last while the screen is open). A card has no source badge: its
+section is the source. Its buttons (Open folder, Upload, Remove or Uninstall) sit in a row under the text, so the name has the full width.
+A card opens a Detail page: the server's when the skill has an id there and the server answers, otherwise a page built from the local
+files (`skill-local-detail`: instructions, file list, where it came from, Open folder, Remove or Uninstall, and "View in marketplace"
+when the server answers). So your own skills, and marketplace skills while the server is off or down, have a Detail page too. The tab
+has its own ↻, which reads the installed list again. While the server is down, Upload shows the same "Can't reach the skill server"
+screen as Browse instead of its form.
 
 Your own skills with kept earlier versions have **Restore previous version** (`skill-restore`; it is its own undo, so it does not ask). A published skill
 whose files changed since it was published says so (`changed` in the installed list: a hash in `.opendocs-published.json`).
