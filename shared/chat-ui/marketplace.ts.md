@@ -96,6 +96,9 @@ when the server answers). So your own skills, and marketplace skills while the s
 has its own ↻, which reads the installed list again. While the server is down, Upload shows the same "Can't reach the skill server"
 screen as Browse instead of its form.
 
+Your own skills with kept earlier versions have **Restore previous version** (`skill-restore`; it is its own undo, so it does not ask). A published skill
+whose files changed since it was published says so (`changed` in the installed list: a hash in `.opendocs-published.json`).
+
 Uninstall and Remove ask once more, in a strip under the card (or under the Detail box), never beside the buttons,
 which would squeeze the skill's name. Your own skills have Remove instead of Uninstall. It asks ("Move to Recycle Bin") and the host
 (`skill-remove`, `SkillPackage.RemoveOwn`) moves the folder to the Recycle Bin rather than deleting it, because a

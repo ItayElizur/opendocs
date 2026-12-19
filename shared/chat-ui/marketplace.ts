@@ -15,6 +15,9 @@ export interface InstalledSkillInfo {
   id: string | null
   server: string | null
   publishedId: string | null
+  /** Own skills: how many earlier versions are kept, and whether a published skill's files differ from what was published. */
+  versions?: number
+  changed?: boolean
 }
 
 /** A skill read from its local folder, for the Installed tab's Detail page. */
@@ -34,6 +37,8 @@ export interface MarketplaceHost {
   listInstalled(): Promise<HostReply<{ items: InstalledSkillInfo[] }>>
   /** Opens one of this app's skill folders in Explorer. */
   openFolder?(name: string): Promise<HostReply<{ name: string }>>
+  /** Puts back the newest earlier version of one of your own skills. */
+  restore?(name: string): Promise<HostReply<{ name: string }>>
   /** One of this app's skills read from disk (instructions and file list). */
   readLocal?(name: string): Promise<HostReply<LocalSkillDetail>>
 }
@@ -634,14 +639,15 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     if (busy) return folder + spinner(t('removing'))
     if (i.source === 'marketplace') return folder + `<button class="mk-act mk-danger" data-ask="uninstall:${esc(i.name)}">${esc(t('uninstall'))}</button>`
     const up = !i.publishedId && opts.upload ? `<button class="mk-act mk-ghost" data-upown="${esc(i.name)}">${esc(t('upload'))}</button>` : ''
-    return folder + up + `<button class="mk-act mk-danger" data-ask="remove:${esc(i.name)}">${esc(t('remove'))}</button>`
+    const restore = i.versions && opts.host.restore ? `<button class="mk-act mk-ghost" data-restore="${esc(i.name)}" title="${esc(t('restoreHint', i.versions))}">${esc(t('restore'))}</button>` : ''
+    return folder + up + restore + `<button class="mk-act mk-danger" data-ask="remove:${esc(i.name)}">${esc(t('remove'))}</button>`
   }
 
   // The line under a skill's name: where it came from.
   function skillFoot(i: InstalledSkillInfo): string {
     if (i.source === 'marketplace') return esc(t('idLabel', i.id ?? ''))
     if (i.source === 'it') return esc(t('itNote'))
-    return (i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '')
+    return (i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '') + (i.changed ? ` <span class="mk-hint">${esc(t('changedSincePublished'))}</span>` : '')
   }
 
   const SECTIONS: Array<{ key: InstalledSkillInfo['source']; title: string; hint?: string; empty: (a: OfficeApp) => string }> = [
@@ -721,6 +727,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       `<div class="mk-d-name" dir="ltr">${esc(d.name)}</div>` +
       (srcLine ? `<div class="mk-d-id">${esc(srcLine)}</div>` : '') +
       `<p class="mk-d-desc" dir="auto">${esc(d.description)}</p>` +
+      (info?.changed ? `<div class="mk-hint">${esc(t('changedSincePublished'))}</div>` : '') +
       `<div class="mk-box"><div class="mk-box-actions">${info ? skillButtons(info) : ''}${market}</div>` +
       (info ? askHtml(info) : '') +
       `<div class="mk-hint mk-start">${esc(t('startWith'))} <code dir="ltr">/${esc(d.name)}${d.argumentHint ? ' ' + esc(d.argumentHint) : ''}</code></div></div>` +
@@ -807,7 +814,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown],[data-folder],[data-local],[data-localback],[data-sec]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown],[data-folder],[data-local],[data-localback],[data-sec],[data-restore]')
     if (!btn || !el.contains(btn)) return
     if ((btn.dataset.open || btn.dataset.local) && target.closest('.mk-confirm')) return // a click on the question itself opens nothing
     const d = btn.dataset
@@ -825,6 +832,14 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       const id = i?.source === 'marketplace' ? i.id : i?.publishedId
       if (hasServer && id && !serverIsDown()) void openDetail(id)
       else void openLocal(d.local)
+    } else if (d.restore) {
+      const name = d.restore
+      void opts.host.restore?.(name).then(async (r) => {
+        if (r.ok) opts.onSkillsChanged()
+        else st.installedError = hostText(r)
+        await refreshInstalled()
+        if (st.local) await openLocal(st.local.name) // the files changed: read them again
+      })
     } else if (d.folder) {
       void opts.host.openFolder?.(d.folder).then((r) => {
         if (!r.ok) {
