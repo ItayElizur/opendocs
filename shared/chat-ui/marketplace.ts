@@ -385,9 +385,10 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     return !up.tagErr
   }
 
+  const serverIsDown = () => st.error?.code === 'timeout' || st.error?.code === 'unreachable'
   const publishBlocker = (): string => {
     const up = st.up
-    if (st.error) return t('serverDown')
+    if (serverIsDown()) return t('serverDown')
     if (!up.src?.skill || up.src.error) return t('needSkill')
     if (up.apps.size === 0) return t('needApp')
     if (up.cats.size === 0) return t('needCategory')
@@ -640,7 +641,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     return (
       `<div class="mk-top">${refreshBtn(st.installedLoading)}</div>` +
       (st.installedError ? `<div class="mk-note mk-err" role="alert">${esc(t('hostError', st.installedError))}</div>` : '') +
-      `<div class="mk-group">${esc(t('groupMarketplace'))}</div>${list(fromMarket, t('emptyMarketplace'))}` +
+      `<div class="mk-group">${esc(t('groupMarketplace'))}</div>${list(fromMarket, t(hasServer ? 'emptyMarketplace' : 'emptyMarketplaceOffline'))}` +
       `<div class="mk-group">${esc(t('groupOwn'))} <span class="mk-hint">${esc(t('groupOwnNote'))}</span></div>${list(own, t('emptyOwn', app))}` +
       `<div class="mk-group">${esc(t('groupIt'))}</div>${list(it, t('emptyIt'))}`
     )
@@ -669,7 +670,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
           `</div>`
     const blocker = publishBlocker()
     return (
-      (st.error ? `<div class="mk-note mk-err" role="alert">${esc(t('serverDown'))}</div>` : '') +
+      (serverIsDown() ? `<div class="mk-note mk-err" role="alert">${esc(t('serverDown'))}</div>` : '') +
       `<div class="mk-warnbox">${esc(t('uploadWarning'))}</div>` +
       `<div class="mk-field"><span class="mk-lab">${esc(t('fieldSkill'))}</span>${source}</div>` +
       `<div class="mk-field"><span class="mk-lab">${esc(t('fieldApps'))}</span><div class="mk-checks">` +

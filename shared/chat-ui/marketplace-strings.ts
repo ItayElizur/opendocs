@@ -103,6 +103,7 @@ export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
   groupOwnNote: { en: '(folders you made; Remove moves one to the Recycle Bin)', he: '(תיקיות שיצרת; מחיקה מעבירה לסל המחזור)' },
   groupIt: { en: 'Installed by IT', he: 'הותקנו על ידי IT' },
   emptyMarketplace: { en: 'Nothing yet. Install one from Browse.', he: 'עדיין כלום. התקינו כישור מ"עיון".' },
+  emptyMarketplaceOffline: { en: 'Nothing yet.', he: 'עדיין כלום.' },
   emptyOwn: { en: 'No skills of your own in {0}.', he: 'אין כישורים משלך ב-{0}.' },
   emptyIt: { en: 'None.', he: 'אין.' },
   sourceMarketplace: { en: 'Marketplace', he: 'מהחנות' },
