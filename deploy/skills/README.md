@@ -14,6 +14,8 @@ A skill is a folder in the Agent Skills format (the one Claude Code uses): a `SK
 templates or images it mentions. By the format's convention these go in subfolders (`references/`, `assets/`, `scripts/`), but any
 layout works. OpenDocs only reads them as text and never runs a script. `SKILL.md` starts with frontmatter:
 
+The package already contains `create-skill` for Word, Excel and PowerPoint (it lets users create and improve their own skills from the panel). Delete its folders before building the MSI if your organization should not have that.
+
 ```markdown
 ---
 name: weekly-report

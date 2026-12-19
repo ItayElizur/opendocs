@@ -118,7 +118,7 @@ namespace OfficeAi.Shared
 
         // Every file under the skill folder except SKILL.md, as '/'-separated relative paths. Links (symlinks, junctions)
         // and dot-entries are never followed, so the list can only name files that physically sit inside the folder.
-        private static List<string> ScanFiles(DirectoryInfo skillDir)
+        internal static List<string> ScanFiles(DirectoryInfo skillDir)
         {
             var files = new List<string>();
             var pending = new Stack<Tuple<DirectoryInfo, string>>();
