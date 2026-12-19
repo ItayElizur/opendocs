@@ -207,6 +207,11 @@ export function restoreSkill(name: string): Promise<SkillReply<{ name: string }>
   return skillRequest('skill-restore', { name })
 }
 
+/** One of this app's skills read from its folder (the user's own, a marketplace install, or IT's): instructions and file list. */
+export function readLocalSkill(name: string): Promise<SkillReply<{ name: string; description: string; argumentHint: string; body: string; files: Array<{ path: string; size: number }> }>> {
+  return skillRequest('skill-local-detail', { name })
+}
+
 /** Opens one of this app's skill folders in Explorer (the user's own, or IT's). */
 export function openSkillFolder(name: string): Promise<SkillReply<{ name: string }>> {
   return skillRequest('skill-open-folder', { name })

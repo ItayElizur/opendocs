@@ -426,10 +426,7 @@ namespace OfficeAi.Shared
                     ReplySkill(root, () =>
                     {
                         string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
-                        if (!SkillCatalog.IsValidName(name)) throw new SkillPackageException("bad_name", "'" + name + "' is not a skill name.");
-                        var own = new System.IO.DirectoryInfo(System.IO.Path.Combine(SkillCatalog.UserRoot(_appDataFolderName), name));
-                        string dir = own.Exists && !SkillCatalog.IsReparsePoint(own) ? own.FullName : SkillCatalog.For(_appDataFolderName).Find(s => s.Name == name && s.Source == "machine")?.Dir;
-                        if (dir == null || !System.IO.Directory.Exists(dir)) throw new SkillPackageException("not_installed", name + " is not installed.");
+                        string dir = FindSkillDir(name);
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = false });
                         return new { name };
                     });
@@ -440,6 +437,22 @@ namespace OfficeAi.Shared
                         string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
                         SkillPackage.RestorePrevious(SkillCatalog.UserRoot(_appDataFolderName), name);
                         return new { name };
+                    });
+                    break;
+                // A skill's instructions and file list, read from its folder, for the Installed tab's Detail page.
+                case "skill-local-detail":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        string dir = FindSkillDir(name);
+                        var md = new System.IO.FileInfo(System.IO.Path.Combine(dir, "SKILL.md"));
+                        if (!md.Exists || md.Length > SkillCatalog.MaxFileBytes) throw new SkillPackageException("not_installed", name + " has no readable SKILL.md.");
+                        string error;
+                        Skill s = SkillCatalog.Parse(System.IO.File.ReadAllText(md.FullName, System.Text.Encoding.UTF8), dir, null, "user", out error);
+                        if (s == null) throw new SkillPackageException("bad_skill_md", error);
+                        var files = SkillCatalog.ScanFiles(new System.IO.DirectoryInfo(dir))
+                            .ConvertAll(f => new { path = f, size = new System.IO.FileInfo(System.IO.Path.Combine(dir, f.Replace('/', '\\'))).Length });
+                        return new { name = s.Name, description = s.Description, argumentHint = s.ArgumentHint, body = s.Body, files };
                     });
                     break;
                 case "skills-installed":
@@ -610,6 +623,17 @@ namespace OfficeAi.Shared
 
         // Runs one skill request and answers it as { kind: "skill-reply", requestId, ok, data | code + error }. Nothing
         // may escape: the message handler runs on Office's UI thread.
+        // The folder of one of this app's skills by name: the user's own folder (own or marketplace), else IT's. The page names
+        // the skill; the path always comes from here.
+        private string FindSkillDir(string name)
+        {
+            if (!SkillCatalog.IsValidName(name)) throw new SkillPackageException("bad_name", "'" + name + "' is not a skill name.");
+            var own = new System.IO.DirectoryInfo(System.IO.Path.Combine(SkillCatalog.UserRoot(_appDataFolderName), name));
+            string dir = own.Exists && !SkillCatalog.IsReparsePoint(own) ? own.FullName : SkillCatalog.For(_appDataFolderName).Find(s => s.Name == name && s.Source == "machine")?.Dir;
+            if (dir == null || !System.IO.Directory.Exists(dir)) throw new SkillPackageException("not_installed", name + " is not installed.");
+            return dir;
+        }
+
         private void ReplySkill(JsonElement root, Func<object> work)
         {
             string requestId = root.TryGetProperty("requestId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "";

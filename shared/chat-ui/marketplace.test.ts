@@ -357,15 +357,14 @@ describe('Installed', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    // One card per skill in this app, in group order, each with where it came from.
+    // One card per skill in this app, in section order; the source is the section, not a badge on the card.
     const cards = [...t.el.querySelectorAll<HTMLElement>('.mk-card')]
-    expect(cards.map((c) => [c.querySelector('.mk-name')!.textContent, c.querySelector('.mk-src')!.textContent])).toEqual([
-      ['from-market', 'Marketplace'], ['my-own', 'Yours'], ['by-it', 'IT'],
-    ])
+    expect(cards.map((c) => c.querySelector('.mk-name')!.textContent)).toEqual(['from-market', 'my-own', 'by-it'])
+    expect(t.el.querySelector('.mk-src')).toBeNull()
+    expect([...t.el.querySelectorAll('.mk-sec')].map((b) => b.textContent)).toEqual(['▾From the marketplace1', '▾Your own1', '▾Installed by IT1'])
     expect(cards[1]!.textContent).toContain('Mine, made by hand')
     expect(cards[1]!.textContent).toContain('published, id p9')
-    // A card with something on the server opens it from anywhere on the card; IT's has nothing to open.
-    expect(cards.map((c) => c.dataset.open ?? null)).toEqual(['a1', 'p9', null])
+    expect(cards.map((c) => c.dataset.local)).toEqual(['from-market', 'my-own', 'by-it'])
     t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
     // Clicking the question itself opens nothing; its button uninstalls.
     t.el.querySelector<HTMLElement>('.mk-confirm span')!.click()
@@ -398,7 +397,8 @@ describe('Installed', () => {
     t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
     const yes = t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
     yes.click()
-    expect(t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.disabled).toBe(true)
+    expect(t.el.querySelector('[data-ask="uninstall:from-market"]')).toBeNull() // a spinner stands in for the button
+    expect(t.el.querySelector('.mk-spin')).not.toBeNull()
     // The guard covers a second click that lands on the old button before the re-render.
     yes.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     done()
@@ -775,8 +775,70 @@ describe('Skills screen without a server, and the remembered tab (issue #188)', 
     t.view.show()
     await flush()
     t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
-    expect(t.el.textContent).toContain("skill server can't be reached")
-    expect(t.el.querySelector<HTMLButtonElement>('[data-publish]')!.disabled).toBe(true)
+    // The same screen as Browse, with Retry, instead of the form.
+    expect(t.el.textContent).toContain("Can't reach the skill server")
+    expect(t.el.querySelector('[data-retry]')).not.toBeNull()
+    expect(t.el.querySelector('[data-publish]')).toBeNull()
+  })
+
+  it('sections fold, and the search filters the installed skills by name and description', async () => {
+    const t = setup([], [
+      { name: 'weekly-recap', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+      { name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null },
+    ])
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-sec="own"]')!.click()
+    expect(t.el.querySelector('[data-local="my-own"]')).toBeNull()
+    expect(t.el.querySelector('[data-local="from-market"]')).not.toBeNull()
+    expect(t.el.querySelector('[data-sec="own"]')!.getAttribute('aria-expanded')).toBe('false')
+    t.el.querySelector<HTMLElement>('[data-sec="own"]')!.click()
+    const q = t.el.querySelector<HTMLInputElement>('#mkIQ')!
+    q.focus()
+    q.value = 'made by hand' // matches my-own's description only
+    q.dispatchEvent(new Event('input', { bubbles: true }))
+    expect([...t.el.querySelectorAll('.mk-card')].map((c) => c.querySelector('.mk-name')!.textContent)).toEqual(['my-own'])
+    expect(t.el.querySelector('[data-sec="marketplace"]')).toBeNull() // a section with no match is hidden
+    const q2 = t.el.querySelector<HTMLInputElement>('#mkIQ')! // the box is drawn again after each keystroke
+    expect(document.activeElement).toBe(q2)
+    q2.value = 'zzz'
+    q2.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(t.el.querySelector('.mk-card')).toBeNull()
+    expect(t.el.textContent).toContain('No skills match')
+  })
+
+  it('opens a local Detail page for a skill with no server page, and for a marketplace skill while the server is down', async () => {
+    const t = setup([], [
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+      { name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null },
+    ])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: name + ' does things', argumentHint: '[x]', body: '# Steps\nDo it.', files: [{ path: 'references/a.md', size: 2048 }] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal }).readLocal = readLocal
+    t.api.list.mockRejectedValue(new ApiError('unreachable', 'down'))
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-local="from-market"]')!.click() // the server is down: local page, not the server's
+    await flush()
+    expect(readLocal).toHaveBeenCalledWith('from-market')
+    expect(t.api.get).not.toHaveBeenCalled()
+    expect(t.el.textContent).toContain('from-market does things')
+    expect(t.el.textContent).toContain('Installed from the marketplace (id a1)')
+    expect(t.el.querySelector('[data-open]')).toBeNull() // no "View in marketplace" while it is down
+    t.el.querySelector<HTMLElement>('[data-dtab="files"]')!.click()
+    expect(t.el.textContent).toContain('references/a.md')
+    t.el.querySelector<HTMLElement>('[data-localback]')!.click()
+    expect(t.el.querySelector('[data-local="my-own"]')).not.toBeNull()
+    t.el.querySelector<HTMLElement>('[data-local="my-own"]')!.click()
+    await flush()
+    expect(t.el.textContent).toContain('Your own skill')
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
+    await flush()
+    expect(t.host.remove).toHaveBeenCalledWith('my-own', ['Word'])
+    expect(t.el.querySelector('[data-localback]')).toBeNull() // back on the list once it is gone
   })
 
   it('shows Restore previous version for an own skill with versions and refreshes after it', async () => {
