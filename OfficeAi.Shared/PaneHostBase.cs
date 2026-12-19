@@ -434,6 +434,14 @@ namespace OfficeAi.Shared
                         return new { name };
                     });
                     break;
+                case "skill-restore":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        SkillPackage.RestorePrevious(SkillCatalog.UserRoot(_appDataFolderName), name);
+                        return new { name };
+                    });
+                    break;
                 case "skills-installed":
                     ReplySkill(root, () =>
                     {
@@ -444,7 +452,7 @@ namespace OfficeAi.Shared
                             if (s.Source == "machine") items.Add(new InstalledSkill { Name = s.Name, App = current, Source = "it" });
                         return new
                         {
-                            items = items.ConvertAll(i => new { name = i.Name, app = i.App, source = i.Source, id = i.Id, server = i.Server, publishedId = i.PublishedId }),
+                            items = items.ConvertAll(i => new { name = i.Name, app = i.App, source = i.Source, id = i.Id, server = i.Server, publishedId = i.PublishedId, versions = i.Versions, changed = i.ChangedSincePublished }),
                         };
                     });
                     break;

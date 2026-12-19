@@ -23,6 +23,7 @@ import {
   uninstallSkill,
   removeSkill,
   openSkillFolder,
+  restoreSkill,
   postNewChatDivider,
   postTlsBypass,
   reloadWithNewSkills,
@@ -806,7 +807,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     ? (el: HTMLElement) => mountMarketplace(el, {
         serverUrl: skillServer?.url,
         app,
-        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills, openFolder: openSkillFolder },
+        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills, openFolder: openSkillFolder, restore: restoreSkill },
         upload: skillServer?.allowUpload
           ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished, packDropped: packDroppedFolder, whoami: whoAmI }
           : undefined,

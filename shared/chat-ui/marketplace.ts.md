@@ -90,6 +90,9 @@ A card with something on the server (a marketplace install, or one of yours you 
 from anywhere on the card; your unpublished own skills and IT's have nothing to open. The tab has its own ↻, which
 reads the installed list again.
 
+Your own skills with kept earlier versions have **Restore previous version** (`skill-restore`; it is its own undo, so it does not ask). A published skill
+whose files changed since it was published says so (`changed` in the installed list: a hash in `.opendocs-published.json`).
+
 Uninstall and Remove ask once more, in a strip under the card (or under the Detail box), never beside the buttons,
 which would squeeze the skill's name. Your own skills have Remove instead of Uninstall. It asks ("Move to Recycle Bin") and the host
 (`skill-remove`, `SkillPackage.RemoveOwn`) moves the folder to the Recycle Bin rather than deleting it, because a
