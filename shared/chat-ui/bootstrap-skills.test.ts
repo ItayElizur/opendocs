@@ -30,6 +30,8 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   installSkill: async (s: { apps: string[] }) => { h.hostCalls.push('skill-install'); return { ok: true, data: { apps: s.apps } } },
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
   removeSkill: async () => ({ ok: true, data: { apps: [] } }),
+  openSkillFolder: async () => ({ ok: true, data: { name: 'x' } }),
+  readLocalSkill: async () => ({ ok: true, data: { name: 'x', description: '', argumentHint: '', body: '', files: [] } }),
   listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   pickSkillFolder: async () => ({ ok: true, data: null }),
   packSkill: async () => ({ ok: false, code: 'x', error: 'x' }),
@@ -261,9 +263,12 @@ describe('skills in the app shell', () => {
 describe('the Marketplace in the app shell', () => {
   beforeEach(() => { h.skills = []; h.approvals = {} })
 
-  it('has no marketplace button without a skill server in the policy', () => {
+  it('has the Skills button without a skill server, with only the Installed tab', () => {
     h.skillServer = null
-    expect(boot().root.querySelector('[data-t-title="marketplace"]')).toBeNull()
+    const { root } = boot()
+    root.querySelector<HTMLElement>('[data-t-title="marketplace"]')!.click()
+    const tabs = [...root.querySelectorAll<HTMLElement>('.mk-tab')].map((b) => b.dataset.tab)
+    expect(tabs).toEqual(['installed'])
   })
 
   it('installing from the marketplace shows the banner, and the next new chat reloads with it', async () => {

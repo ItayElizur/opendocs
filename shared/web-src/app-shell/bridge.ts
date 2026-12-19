@@ -202,6 +202,16 @@ export function removeSkill(name: string, apps: OfficeApp[]): Promise<SkillReply
   return skillRequest('skill-remove', { name, apps })
 }
 
+/** One of this app's skills read from its folder (the user's own, a marketplace install, or IT's): instructions and file list. */
+export function readLocalSkill(name: string): Promise<SkillReply<{ name: string; description: string; argumentHint: string; body: string; files: Array<{ path: string; size: number }> }>> {
+  return skillRequest('skill-local-detail', { name })
+}
+
+/** Opens one of this app's skill folders in Explorer (the user's own, or IT's). */
+export function openSkillFolder(name: string): Promise<SkillReply<{ name: string }>> {
+  return skillRequest('skill-open-folder', { name })
+}
+
 /** Every New chat: the host re-reads the skill folders and, only if they changed, rebuilds the page's startup script
  * and reloads the page, which opens on the new (empty) chat. Sent after the new-chat divider, which the host handles first. */
 export function reloadWithNewSkills(): void {

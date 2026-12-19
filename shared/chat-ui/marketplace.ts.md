@@ -1,9 +1,15 @@
 # marketplace.ts
 
-The Marketplace screen (issue #137): Browse, a skill's Detail page, and Installed. It is mounted by `bootstrap.ts` only
-when the administrator's `policy.json` names a `skillServer` (and the host says which app the pane runs in). Without
-one (`"skillServer": null`, or a missing or empty `url`), the header has no marketplace button, so the Marketplace
-can't be reached, and nothing here runs.
+The Skills screen (issues #137, #188): Browse, a skill's Detail page, Installed and Upload. It is mounted by `bootstrap.ts`
+whenever the host says which app the pane runs in. Without a skill server in `policy.json` (`"skillServer": null`, or a
+missing or empty `url`) it has only the Installed tab: no Browse, no Upload, no Detail page, and nothing here calls a server.
+With a server, the screen opens on the tab the user last used (`localStorage` key `opendocs.skills.tab`, one per app
+because each pane has its own browser storage; Browse or Installed, never Upload), falling back to Browse. If the server
+is down, Browse shows "Can't reach the skill server" and Upload says so and is disabled; Installed works as before.
+Installing a marketplace skill whose name an IT skill already has is refused (`skill-install`, code `exists`): IT's skill wins in the catalog, so the install would never run.
+
+The Installed cards have **Open folder** (`skill-open-folder`: the host opens the user's folder for that skill, or IT's,
+in Explorer; the page only names the skill).
 
 ## Who talks to whom
 
@@ -81,10 +87,14 @@ A skill's Detail page that can't load for that reason shows the same message, wi
 
 ## Installed tab
 
-One card per skill in this app, grouped as from the marketplace, your own, and IT's, each with where it came from.
-A card with something on the server (a marketplace install, or one of yours you published) opens its Detail page
-from anywhere on the card; your unpublished own skills and IT's have nothing to open. The tab has its own ↻, which
-reads the installed list again.
+A search box (name and description, all words) and three sections, "From the marketplace", "Your own" and "Installed by IT", each a
+secondary title with a line above it that folds on click (the folds last while the screen is open). A card has no source badge: its
+section is the source. Its buttons (Open folder, Upload, Remove or Uninstall) sit in a row under the text, so the name has the full width.
+A card opens a Detail page: the server's when the skill has an id there and the server answers, otherwise a page built from the local
+files (`skill-local-detail`: instructions, file list, where it came from, Open folder, Remove or Uninstall, and "View in marketplace"
+when the server answers). So your own skills, and marketplace skills while the server is off or down, have a Detail page too. The tab
+has its own ↻, which reads the installed list again. While the server is down, Upload shows the same "Can't reach the skill server"
+screen as Browse instead of its form.
 
 Uninstall and Remove ask once more, in a strip under the card (or under the Detail box), never beside the buttons,
 which would squeeze the skill's name. Your own skills have Remove instead of Uninstall. It asks ("Move to Recycle Bin") and the host

@@ -3,7 +3,7 @@
 export type MarketLang = 'en' | 'he'
 
 export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
-  marketplace: { en: 'Skill marketplace', he: 'חנות הכישורים' },
+  marketplace: { en: 'Skills', he: 'כישורים' },
   tabBrowse: { en: 'Browse', he: 'עיון' },
   tabInstalled: { en: 'Installed', he: 'מותקנים' },
   searchPlaceholder: { en: 'Search skills or #tags, comma separated', he: 'חיפוש כישורים או #תגיות, מופרדים בפסיק' },
@@ -103,12 +103,16 @@ export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
   groupOwnNote: { en: '(folders you made; Remove moves one to the Recycle Bin)', he: '(תיקיות שיצרת; מחיקה מעבירה לסל המחזור)' },
   groupIt: { en: 'Installed by IT', he: 'הותקנו על ידי IT' },
   emptyMarketplace: { en: 'Nothing yet. Install one from Browse.', he: 'עדיין כלום. התקינו כישור מ"עיון".' },
+  emptyMarketplaceOffline: { en: 'Nothing yet.', he: 'עדיין כלום.' },
   emptyOwn: { en: 'No skills of your own in {0}.', he: 'אין כישורים משלך ב-{0}.' },
   emptyIt: { en: 'None.', he: 'אין.' },
-  sourceMarketplace: { en: 'Marketplace', he: 'מהחנות' },
-  sourceOwn: { en: 'Yours', he: 'שלך' },
-  sourceIt: { en: 'IT', he: 'IT' },
+  searchInstalled: { en: 'Search installed skills', he: 'חיפוש בכישורים המותקנים' },
+  viewInMarketplace: { en: 'View in marketplace', he: 'צפייה בחנות' },
+  localFromMarketplace: { en: 'Installed from the marketplace (id {0})', he: 'הותקן מהחנות (מזהה {0})' },
+  localOwn: { en: 'Your own skill', he: 'כישור משלך' },
   publishedId: { en: 'published, id {0}', he: 'פורסם, מזהה {0}' },
+  openFolder: { en: 'Open folder', he: 'פתח תיקייה' },
+  serverDown: { en: "The skill server can't be reached, so nothing can be published now.", he: 'אי אפשר להגיע לשרת הכישורים, ולכן אי אפשר לפרסם עכשיו.' },
   itNote: { en: 'For everyone on this computer', he: 'לכל המשתמשים במחשב הזה' },
   hostError: { en: "Couldn't read the installed skills: {0}", he: 'לא ניתן לקרוא את הכישורים המותקנים: {0}' },
   // upload

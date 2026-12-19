@@ -327,6 +327,10 @@ namespace OfficeAi.Shared
                     ReplySkill(root, () =>
                     {
                         List<string> apps = SkillApps(root);
+                        string wanted = root.GetProperty("name").GetString();
+                        foreach (string a in apps) // IT's skill of that name always wins in the catalog, so an install would never run
+                            if (SkillCatalog.For(a + "AiAddIn").Exists(x => x.Name == wanted && x.Source == "machine"))
+                                throw new SkillPackageException("exists", "Your IT department already provides a skill called " + wanted + " in " + a + ".");
                         SkillPackage.Install(
                             Convert.FromBase64String(root.GetProperty("zipBase64").GetString()),
                             root.GetProperty("sha256").GetString(),
@@ -352,6 +356,26 @@ namespace OfficeAi.Shared
                         List<string> apps = SkillApps(root);
                         foreach (string a in apps) SkillPackage.RemoveOwn(SkillCatalog.UserRoot(a + "AiAddIn"), root.GetProperty("name").GetString());
                         return new { apps };
+                    });
+                    break;
+                // Opens the folder of one of this app's skills (the user's own, or IT's) in Explorer. The page names a
+                // skill; the folder always comes from the user root or the scanned catalog, never from the page.
+                case "skill-open-folder":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        string dir = FindSkillDir(name);
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = false });
+                        return new { name };
+                    });
+                    break;
+                // A skill's instructions and file list, read from its folder, for the Installed tab's Detail page.
+                case "skill-local-detail":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        string dir = FindSkillDir(name);
+                        return SkillPackage.ReadLocal(dir);
                     });
                     break;
                 case "skills-installed":
@@ -522,6 +546,12 @@ namespace OfficeAi.Shared
 
         // Runs one skill request and answers it as { kind: "skill-reply", requestId, ok, data | code + error }. Nothing
         // may escape: the message handler runs on Office's UI thread.
+        // The folder of one of this app's skills by name: the user's own folder (own or marketplace), else IT's. The page names
+        // the skill; the path always comes from here.
+        private string FindSkillDir(string name) =>
+            SkillPackage.FindDir(SkillCatalog.UserRoot(_appDataFolderName),
+                SkillCatalog.IsValidName(name) ? SkillCatalog.For(_appDataFolderName).Find(x => x.Name == name && x.Source == "machine")?.Dir : null, name);
+
         private void ReplySkill(JsonElement root, Func<object> work)
         {
             string requestId = root.TryGetProperty("requestId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "";

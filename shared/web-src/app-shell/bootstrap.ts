@@ -22,6 +22,8 @@ import {
   injectedSkillServer,
   uninstallSkill,
   removeSkill,
+  openSkillFolder,
+  readLocalSkill,
   postNewChatDivider,
   postTlsBypass,
   reloadWithNewSkills,
@@ -796,15 +798,15 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return pref === 'default' ? lastKnownOfficeLanguage : pref
   }
 
-  // The Marketplace screen, only when policy.json names a skill server.
+  // The Skills screen: always (Installed works without a server); Browse and Upload only when policy.json names a skill server.
   const skillServer = injectedSkillServer()
   const app = injectedApp()
-  const marketplace = skillServer && app
+  const marketplace = app
     ? (el: HTMLElement) => mountMarketplace(el, {
-        serverUrl: skillServer.url,
+        serverUrl: skillServer?.url,
         app,
-        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills },
-        upload: skillServer.allowUpload
+        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills, openFolder: openSkillFolder, readLocal: readLocalSkill },
+        upload: skillServer?.allowUpload
           ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished, packDropped: packDroppedFolder, whoami: whoAmI }
           : undefined,
         renderMarkdown,
