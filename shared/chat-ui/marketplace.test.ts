@@ -840,26 +840,4 @@ describe('Skills screen without a server, and the remembered tab (issue #188)', 
     expect(t.host.remove).toHaveBeenCalledWith('my-own', ['Word'])
     expect(t.el.querySelector('[data-localback]')).toBeNull() // back on the list once it is gone
   })
-
-  it('shows Restore previous version for an own skill with versions and refreshes after it', async () => {
-    const items = [{ ...own, versions: 2, changed: true, publishedId: 'p1' }]
-    const state = { items }
-    const restore = vi.fn(async (name: string) => { state.items = [{ ...own, versions: 2, changed: false, publishedId: 'p1' }]; return { ok: true as const, data: { name } } })
-    const host = {
-      listInstalled: vi.fn(async () => ({ ok: true as const, data: { items: state.items } })),
-      restore,
-    } as unknown as MarketplaceHost
-    const el = document.createElement('div')
-    document.body.appendChild(el)
-    const onSkillsChanged = vi.fn()
-    const view = mountMarketplace(el, { app: 'Word', host, onSkillsChanged, renderMarkdown: (x) => x })
-    view.show()
-    await flush()
-    expect(el.textContent).toContain('Changed since published')
-    el.querySelector<HTMLElement>('[data-restore="my-own"]')!.click()
-    await flush()
-    expect(restore).toHaveBeenCalledWith('my-own')
-    expect(onSkillsChanged).toHaveBeenCalled()
-    expect(el.textContent).not.toContain('Changed since published')
-  })
 })

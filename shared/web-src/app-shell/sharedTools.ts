@@ -121,42 +121,6 @@ export const SKILL_TOOLS = [
   },
 ]
 
-/** Added by bootstrap.ts only when the app has a skill named create-skill, and not in Outlook. It writes files, so it is
- * in no read-only list: Word, Excel and PowerPoint offer it from Track Changes up (SaveSkill in PaneHostBase.cs checks the
- * mode again). The create-skill skill tells the model to show the draft and get a yes in chat before calling it. */
-export const SAVE_SKILL_TOOL = {
-  name: 'save_skill',
-  description:
-    "Creates a skill in the user's own skills, or updates one of the user's own skills (never an IT skill or a marketplace one). " +
-    'Call it only after you showed the user the draft (for an update: what changes) and they agreed. skillMd is the WHOLE SKILL.md ' +
-    '(frontmatter with name and description, then the instructions); it is required for a new skill, and optional on an update. ' +
-    'files are extra text files (references, notes) by path, written in full; remove lists paths to delete. Files you do not list stay as they are. ' +
-    'includeOpenDocument adds a copy of the open document as a template under templates/: tell the user first that comments, tracked changes and document properties go with it. ' +
-    'The skill is available from the next New chat. An update keeps the previous version, which the user can restore.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      name: { type: 'string', description: 'Lowercase letters, digits and hyphens, at most 64. Must equal the name in SKILL.md.' },
-      skillMd: { type: 'string', description: 'The whole SKILL.md text, including the --- frontmatter.' },
-      files: {
-        type: 'array',
-        description: 'Text files to write (.md, .txt, .csv, .json, .html, .xml, .yml), each under 256 KB.',
-        items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
-      },
-      remove: { type: 'array', items: { type: 'string' }, description: 'Paths of files to delete (update only).' },
-      includeOpenDocument: { type: 'boolean', description: 'Also store a copy of the open document under templates/ (at most 256 KB).' },
-    },
-    required: ['name'],
-  },
-}
-
-export const SAVE_SKILL_DISPLAY = {
-  save_skill: {
-    label: { en: 'Save skill', he: 'שמירת מיומנות' },
-    description: { en: 'Creates or updates one of your own skills.', he: 'יוצר או מעדכן אחת מהמיומנויות שלך.' },
-  },
-}
-
 export const SKILL_TOOL_DISPLAY = {
   load_skill: {
     label: { en: 'Load skill', he: 'טעינת מיומנות' },
