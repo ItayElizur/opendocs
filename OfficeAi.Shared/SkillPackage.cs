@@ -27,10 +27,6 @@ namespace OfficeAi.Shared
         public string Server;
         /// <summary>For an own skill the user published from the pane: its id on the server.</summary>
         public string PublishedId;
-        /// <summary>For an own skill: how many previous versions are kept (SkillSave's .history).</summary>
-        public int Versions;
-        /// <summary>For an own, published skill: its files differ from what was published.</summary>
-        public bool ChangedSincePublished;
     }
 
     public sealed class PackedFile
@@ -299,7 +295,6 @@ namespace OfficeAi.Shared
                 if (s == null) continue;
                 string[] source = ReadMarker(dir.FullName, SourceMarker);
                 string[] published = source == null ? ReadMarker(dir.FullName, PublishedMarker) : null;
-                string publishedHash = published == null ? null : ReadMarkerHash(dir.FullName);
                 found.Add(new InstalledSkill
                 {
                     Name = s.Name,
@@ -308,8 +303,6 @@ namespace OfficeAi.Shared
                     Id = source?[0],
                     Server = source?[1],
                     PublishedId = published?[0],
-                    Versions = source == null ? HistoryEntries(dir.FullName).Count : 0,
-                    ChangedSincePublished = publishedHash != null && publishedHash != ContentHash(dir.FullName),
                 });
             }
             return found;
@@ -400,75 +393,8 @@ namespace OfficeAi.Shared
         {
             if (!Directory.Exists(dir)) throw Bad("not_found", "The folder " + dir + " doesn't exist any more.");
             if (ReadMarker(dir, SourceMarker) != null) throw Bad("from_marketplace", "This skill came from the marketplace.");
-            string json = JsonSerializer.Serialize(new { server, id, publishedAt = DateTime.UtcNow.ToString("o"), hash = ContentHash(dir) });
+            string json = JsonSerializer.Serialize(new { server, id, publishedAt = DateTime.UtcNow.ToString("o") });
             File.WriteAllText(Path.Combine(dir, PublishedMarker), json, new UTF8Encoding(false));
-        }
-
-        /// <summary>A hash of the skill's files as the catalog sees them (SKILL.md and every non-dot file, by path), to tell whether
-        /// a published skill has changed since. Dot-entries (.history, the markers) are not part of it.</summary>
-        public static string ContentHash(string dir)
-        {
-            var info = new DirectoryInfo(dir);
-            var paths = new List<string> { "SKILL.md" };
-            paths.AddRange(SkillCatalog.ScanFiles(info));
-            using (var sha = SHA256.Create())
-            {
-                var all = new MemoryStream();
-                foreach (string p in paths.OrderBy(x => x, StringComparer.Ordinal))
-                {
-                    string full = Path.Combine(dir, p.Replace('/', '\\'));
-                    byte[] name = Encoding.UTF8.GetBytes(p + "\0");
-                    all.Write(name, 0, name.Length);
-                    byte[] data = File.Exists(full) ? File.ReadAllBytes(full) : new byte[0];
-                    all.Write(data, 0, data.Length);
-                    all.WriteByte(0);
-                }
-                return string.Concat(sha.ComputeHash(all.ToArray()).Select(b => b.ToString("x2")));
-            }
-        }
-
-        private static string ReadMarkerHash(string dir)
-        {
-            try
-            {
-                using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, PublishedMarker), Encoding.UTF8)))
-                    return doc.RootElement.TryGetProperty("hash", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
-            }
-            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException) { return null; }
-        }
-
-        // The kept previous versions of an own skill, oldest first.
-        internal static List<string> HistoryEntries(string skillDir)
-        {
-            string history = Path.Combine(skillDir, SkillSave.HistoryDir);
-            if (!Directory.Exists(history)) return new List<string>();
-            return new DirectoryInfo(history).GetDirectories().Select(d => d.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        }
-
-        /// <summary>Puts the newest kept version of one of the user's own skills back. The current files are kept as a version first,
-        /// so a second call undoes the first. Only non-dot entries are replaced: the markers and .history itself stay.</summary>
-        public static void RestorePrevious(string root, string name, Func<DateTime> now = null)
-        {
-            if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
-            var skill = new DirectoryInfo(Path.Combine(root, name));
-            if (!skill.Exists || SkillCatalog.IsReparsePoint(skill)) throw Bad("not_installed", name + " is not installed.");
-            if (ReadMarker(skill.FullName, SourceMarker) != null) throw Bad("not_own", name + " came from the marketplace; it has no versions of yours.");
-            List<string> entries = HistoryEntries(skill.FullName);
-            if (entries.Count == 0) throw Bad("no_history", name + " has no earlier version.");
-            string newest = Path.Combine(skill.FullName, SkillSave.HistoryDir, entries[entries.Count - 1]);
-            SkillSave.KeepPrevious(skill, (now ?? (() => DateTime.Now))());
-            foreach (FileSystemInfo e in skill.GetFileSystemInfos())
-            {
-                if (e.Name.StartsWith(".", StringComparison.Ordinal)) continue;
-                if (e is DirectoryInfo d) SafeDelete(d.FullName); else { e.Attributes = FileAttributes.Normal; e.Delete(); }
-            }
-            foreach (FileSystemInfo e in new DirectoryInfo(newest).GetFileSystemInfos())
-            {
-                if (e.Name.StartsWith(".", StringComparison.Ordinal) || SkillCatalog.IsReparsePoint(e)) continue;
-                string to = Path.Combine(skill.FullName, e.Name);
-                if (e is DirectoryInfo d) SkillSave.CopyTree(d.FullName, to, null); else ((FileInfo)e).CopyTo(to);
-            }
-            SafeDelete(newest);
         }
 
         // [id, server] from a marker file, or null when it is missing or unreadable.

@@ -136,7 +136,7 @@ namespace OfficeAi.Shared
         }
 
         // The skill as it is now, copied (without .history itself) into .history\<time>\; only the newest MaxHistory stay.
-        internal static string KeepPrevious(DirectoryInfo skill, DateTime now)
+        private static string KeepPrevious(DirectoryInfo skill, DateTime now)
         {
             string history = Path.Combine(skill.FullName, HistoryDir);
             string stamp = now.ToString("yyyyMMdd-HHmmss-fff");
@@ -146,7 +146,7 @@ namespace OfficeAi.Shared
             return HistoryDir + "\\" + stamp;
         }
 
-        internal static void CopyTree(string from, string to, string skipRoot)
+        private static void CopyTree(string from, string to, string skipRoot)
         {
             Directory.CreateDirectory(to);
             var dir = new DirectoryInfo(from);
@@ -155,7 +155,7 @@ namespace OfficeAi.Shared
             foreach (DirectoryInfo d in dir.GetDirectories())
             {
                 if (SkillCatalog.IsReparsePoint(d)) continue;
-                if (skipRoot != null && string.Equals(d.FullName, Path.Combine(skipRoot, HistoryDir), StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(d.FullName, Path.Combine(skipRoot, HistoryDir), StringComparison.OrdinalIgnoreCase)) continue;
                 CopyTree(d.FullName, Path.Combine(to, d.Name), skipRoot);
             }
         }
