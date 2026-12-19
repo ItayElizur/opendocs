@@ -949,6 +949,9 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     if (card && card.dataset.open && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
       void openDetail(card.dataset.open!)
+    } else if (card && card.dataset.local && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      card.click() // an Installed card: the same choice as a click (server page or local page)
     }
   })
 
