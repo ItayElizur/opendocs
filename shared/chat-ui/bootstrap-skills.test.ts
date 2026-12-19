@@ -222,23 +222,6 @@ describe('skills in the app shell', () => {
     expect(results[0].results[0].output).toContain('- references/style.md')
   })
 
-  it('offers save_skill only when the app has create-skill, and not in Read only', async () => {
-    const { send } = boot()
-    send('hi')
-    await flush()
-    expect(toolNames()).not.toContain('save_skill')
-    h.skills = [REPORT, { ...REPORT, name: 'create-skill', dir: 'C:\\skills\\create-skill', files: [] }]
-    const b = boot()
-    b.send('hi')
-    await flush()
-    expect(toolNames()).toContain('save_skill')
-    await b.reply()
-    b.root.querySelector<HTMLElement>('.ai-mode-menu-item[data-mode="readOnly"]')!.click()
-    b.send('again')
-    await flush()
-    expect(toolNames()).not.toContain('save_skill')
-  })
-
   it('sends read_skill_file to the app, also in Read only', async () => {
     const { root, send } = boot()
     root.querySelector<HTMLElement>('.ai-mode-menu-item[data-mode="readOnly"]')!.click()

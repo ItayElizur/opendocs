@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -184,72 +183,7 @@ namespace OfficeAi.Shared
             if (_mode != null) SetEditingMode(_mode.Value);
             // Read-only and the same in every app, so it is answered here and is in no app's tier set (see SkillCatalog).
             if (name == SkillCatalog.ReadToolName) return SkillCatalog.ReadSkillFileAsync(SkillCatalog.For(_appDataFolderName), input);
-            if (name == SaveSkillToolName) return Task.FromResult(SaveSkill(input));
             return ExecuteTool(name, input);
-        }
-
-        public const string SaveSkillToolName = "save_skill";
-
-        /// <summary>The open document's name without its extension, safe as a file name ("Document1" stays, "Q1 plan.docx" becomes "Q1 plan").</summary>
-        protected static string SkillCopyName(string documentName)
-        {
-            string name = System.IO.Path.GetFileNameWithoutExtension(documentName ?? "");
-            foreach (char c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            name = name.Trim().TrimEnd('.');
-            return name == "" ? "document" : name;
-        }
-
-        /// <summary>Word, Excel and PowerPoint: writes a copy of the OPEN document into <paramref name="folder"/> without changing
-        /// the document, and returns the copy's path (its file name ends in .docx, .xlsx or .pptx). Runs on the UI thread.</summary>
-        protected virtual string SaveCopyOfOpenDocument(string folder) { throw new SkillPackageException("not_supported", "This app cannot copy its open item into a skill."); }
-
-        // save_skill (SkillSave.cs): answered here for the apps that have skills, ahead of the app's own tool gate, so the
-        // tier check is repeated here: it writes files, so it needs Track Changes or Full autonomy (a page that
-        // advertises it earlier is not trusted). Outlook has no skill templates and is refused.
-        private ToolResult SaveSkill(JsonElement input)
-        {
-            try
-            {
-                if (_mode == null || _mode.Value < EditingMode.TrackChanges) return new ToolResult { Output = "Blocked: saving a skill needs the Track changes or Full autonomy mode.", IsError = true, Summary = SaveSkillToolName };
-                string app = ModePolicy.AppOf(_appDataFolderName);
-                if (app == "Outlook") return new ToolResult { Output = "Blocked: Outlook cannot save skills.", IsError = true, Summary = SaveSkillToolName };
-                var req = new SkillSaveRequest { Name = input.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null };
-                if (input.TryGetProperty("skillMd", out var md) && md.ValueKind == JsonValueKind.String) req.SkillMd = md.GetString();
-                if (input.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
-                    foreach (JsonElement f in files.EnumerateArray())
-                    {
-                        string p = f.TryGetProperty("path", out var fp) && fp.ValueKind == JsonValueKind.String ? fp.GetString() : null;
-                        if (p == null || !f.TryGetProperty("content", out var fc) || fc.ValueKind != JsonValueKind.String) throw new SkillPackageException("bad_file", "Every entry of files needs a path and content (text).");
-                        if (req.Files.ContainsKey(p)) throw new SkillPackageException("duplicate_path", p + " is listed twice.");
-                        req.Files[p] = fc.GetString();
-                    }
-                if (input.TryGetProperty("remove", out var rem) && rem.ValueKind == JsonValueKind.Array)
-                    foreach (JsonElement x in rem.EnumerateArray()) if (x.ValueKind == JsonValueKind.String) req.Remove.Add(x.GetString());
-                string tempFolder = null;
-                try
-                {
-                    if (input.TryGetProperty("includeOpenDocument", out var inc) && inc.ValueKind == JsonValueKind.True)
-                    {
-                        tempFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "opendocs-skill-" + Guid.NewGuid().ToString("N"));
-                        System.IO.Directory.CreateDirectory(tempFolder);
-                        req.DocumentPath = SaveCopyOfOpenDocument(tempFolder);
-                        req.DocumentName = System.IO.Path.GetFileName(req.DocumentPath);
-                    }
-                    var itNames = SkillCatalog.For(_appDataFolderName).Where(s => s.Source == "machine").Select(s => s.Name).ToList();
-                    string text = SkillSave.Save(SkillCatalog.UserRoot(_appDataFolderName), req, itNames);
-                    return new ToolResult { Output = text, Summary = SaveSkillToolName };
-                }
-                finally
-                {
-                    if (tempFolder != null) try { SkillPackage.SafeDelete(tempFolder); } catch (Exception ex) { DebugLog.WriteException("save_skill temp", ex); }
-                }
-            }
-            catch (SkillPackageException ex) { return new ToolResult { Output = ex.Message, IsError = true, Summary = SaveSkillToolName }; }
-            catch (Exception ex)
-            {
-                DebugLog.WriteException("save_skill", ex);
-                return new ToolResult { Output = "Could not save the skill: " + ex.Message, IsError = true, Summary = SaveSkillToolName };
-            }
         }
 
         // Resolves and executes a tool call against this pane's own document -

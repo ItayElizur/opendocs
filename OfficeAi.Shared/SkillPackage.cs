@@ -66,7 +66,7 @@ namespace OfficeAi.Shared
         private const long MaxTotalBytes = 10L * 1024 * 1024;
         private const int S_IFMT = 0xF000, S_IFLNK = 0xA000;
 
-        internal static SkillPackageException Bad(string code, string message) => new SkillPackageException(code, message);
+        private static SkillPackageException Bad(string code, string message) => new SkillPackageException(code, message);
 
         public static string Sha256Hex(byte[] data)
         {
@@ -135,7 +135,7 @@ namespace OfficeAi.Shared
 
         private static SkillPackageException TooBig(string path) => Bad("file_too_large", path + " is larger than " + SkillCatalog.MaxFileBytes / 1024 + " KB.");
 
-        internal static void CheckPath(string path)
+        private static void CheckPath(string path)
         {
             string[] segments = path.TrimEnd('/').Split('/');
             bool unsafePath = path.IndexOf('\0') >= 0 || path.StartsWith("/", StringComparison.Ordinal) || Regex.IsMatch(path, "^[A-Za-z]:") ||
@@ -266,7 +266,7 @@ namespace OfficeAi.Shared
 
         // Deletes a folder tree without ever following a link: a junction or symlink inside is removed as a link, so its
         // target (anything else on the disk) is untouched.
-        internal static void SafeDelete(string dir)
+        private static void SafeDelete(string dir)
         {
             var info = new DirectoryInfo(dir);
             if (SkillCatalog.IsReparsePoint(info)) { info.Delete(); return; }
