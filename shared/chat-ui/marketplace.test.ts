@@ -862,4 +862,41 @@ describe('Skills screen without a server, and the remembered tab (issue #188)', 
     expect(onSkillsChanged).toHaveBeenCalled()
     expect(el.textContent).not.toContain('Changed since published')
   })
+
+  it('opens the local Detail page for IT and own skills while the server is up', async () => {
+    const t = setup([], [
+      { name: 'it-skill', app: 'Word', source: 'it', id: null, server: null, publishedId: null },
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+    ])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: name + ' does things', argumentHint: '', body: 'Do it.', files: [] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal }).readLocal = readLocal
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    for (const name of ['it-skill', 'my-own']) {
+      t.el.querySelector<HTMLElement>(`[data-local="${name}"]`)!.click()
+      await flush()
+      expect(t.api.get).not.toHaveBeenCalled()
+      expect(readLocal).toHaveBeenCalledWith(name)
+      expect(t.el.textContent).toContain(name + ' does things')
+      t.el.querySelector<HTMLElement>('[data-localback]')!.click()
+    }
+  })
+
+  it('falls back to the local page when the server has no page for an installed skill', async () => {
+    const t = setup([], [{ name: 'gone-skill', app: 'Word', source: 'marketplace', id: 'zz', server: 's', publishedId: null }])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: name + ' does things', argumentHint: '', body: 'Do it.', files: [] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal }).readLocal = readLocal
+    t.api.get.mockRejectedValue(new ApiError('not_found', 'no such skill', 404))
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-local="gone-skill"]')!.click()
+    await flush()
+    expect(readLocal).toHaveBeenCalledWith('gone-skill')
+    expect(t.el.textContent).toContain('gone-skill does things')
+    expect(t.el.querySelector('[data-localback]')).not.toBeNull()
+  })
 })
