@@ -39,6 +39,16 @@ namespace WordAiAddIn
             return Task.FromResult(result);
         }
 
+        // save_skill with includeOpenDocument: an export of the whole body (with styles, headers and footers) as a .docx. Not
+        // Document.SaveCopyAs, which never returned in a live test; ExportFragment leaves the open document untouched.
+        // NOT VERIFIED inside the running add-in (checked in a separate Word instance).
+        protected override string SaveCopyOfOpenDocument(string folder)
+        {
+            string path = System.IO.Path.Combine(folder, SkillCopyName(_document.Name) + ".docx");
+            _document.Content.ExportFragment(path, Word.WdSaveFormat.wdFormatXMLDocument);
+            return path;
+        }
+
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
         // the document's Path on each call, so the first use after save migrates
         // chat history/doc settings onto the real per-file id. See TaskPaneHost.cs.md.
