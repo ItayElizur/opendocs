@@ -393,6 +393,10 @@ namespace OfficeAi.Shared
                     ReplySkill(root, () =>
                     {
                         List<string> apps = SkillApps(root);
+                        string wanted = root.GetProperty("name").GetString();
+                        foreach (string a in apps) // IT's skill of that name always wins in the catalog, so an install would never run
+                            if (SkillCatalog.For(a + "AiAddIn").Exists(x => x.Name == wanted && x.Source == "machine"))
+                                throw new SkillPackageException("exists", "Your IT department already provides a skill called " + wanted + " in " + a + ".");
                         SkillPackage.Install(
                             Convert.FromBase64String(root.GetProperty("zipBase64").GetString()),
                             root.GetProperty("sha256").GetString(),
