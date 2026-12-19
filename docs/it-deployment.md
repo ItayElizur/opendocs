@@ -137,10 +137,10 @@ Claude Code uses); `deploy\skills\README.md` shows the layout and the `SKILL.md`
 - **A user's own skills:** `%LOCALAPPDATA%\OpenDocs\<App>\Skills\` (for example `OpenDocs\Word\Skills\`). A skill IT
   installed wins over a user's skill of the same name.
 - A changed skill applies from the next **New chat** (the + button), or when Office starts.
-- **Users creating their own skills:** the package contains a skill called `create-skill` for Word, Excel and PowerPoint
+- **Users creating their own skills:** the package contains a skill called `create-skill` for Word, Excel, PowerPoint and Outlook
   (`deploy\skills\<App>\create-skill`). While an app has it, the assistant can save and update the user's OWN skills (never IT's or the
-  marketplace's) in the user's folder, from Track changes mode up, and can copy the open document into a skill (at most 256 KB, with its
-  comments, tracked changes and properties). To switch this off, delete those folders before building the MSI. To keep it but ask first,
+  marketplace's) in the user's folder, from Track changes mode up, and can copy the open document into a skill in Word, Excel and PowerPoint (at most 256 KB, with its
+  comments, tracked changes and properties). Outlook skills are text only. To switch this off, delete those folders before building the MSI. To keep it but ask first,
   add `save_skill` to `requireApproval` (see below). The user sees and can restore earlier versions on the panel's Skills screen.
 - **The skill marketplace:** with a skill server (see "The skill marketplace (`skillServer`)" below), users browse,
   install and publish skills from the panel. Installs go into the user's own folder, so a skill IT installed still
