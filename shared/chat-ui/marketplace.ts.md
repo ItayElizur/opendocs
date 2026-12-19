@@ -6,6 +6,8 @@ missing or empty `url`) it has only the Installed tab: no Browse, no Upload, no 
 With a server, the screen opens on the tab the user last used (`localStorage` key `opendocs.skills.tab`, one per app
 because each pane has its own browser storage; Browse or Installed, never Upload), falling back to Browse. If the server
 is down, Browse shows "Can't reach the skill server" and Upload says so and is disabled; Installed works as before.
+Installing a marketplace skill whose name an IT skill already has is refused (`skill-install`, code `exists`): IT's skill wins in the catalog, so the install would never run.
+
 The Installed cards have **Open folder** (`skill-open-folder`: the host opens the user's folder for that skill, or IT's,
 in Explorer; the page only names the skill).
 
