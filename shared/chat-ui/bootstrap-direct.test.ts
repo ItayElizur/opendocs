@@ -28,6 +28,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
   removeSkill: async () => ({ ok: true, data: { apps: [] } }),
   openSkillFolder: async () => ({ ok: true, data: { name: 'x' } }),
+  restoreSkill: async () => ({ ok: true, data: { name: 'x' } }),
   readLocalSkill: async () => ({ ok: true, data: { name: 'x', description: '', argumentHint: '', body: '', files: [] } }),
   listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   pickSkillFolder: async () => ({ ok: true, data: null }),
