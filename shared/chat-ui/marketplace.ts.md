@@ -1,9 +1,13 @@
 # marketplace.ts
 
-The Marketplace screen (issue #137): Browse, a skill's Detail page, and Installed. It is mounted by `bootstrap.ts` only
-when the administrator's `policy.json` names a `skillServer` (and the host says which app the pane runs in). Without
-one (`"skillServer": null`, or a missing or empty `url`), the header has no marketplace button, so the Marketplace
-can't be reached, and nothing here runs.
+The Skills screen (issues #137, #188): Browse, a skill's Detail page, Installed and Upload. It is mounted by `bootstrap.ts`
+whenever the host says which app the pane runs in. Without a skill server in `policy.json` (`"skillServer": null`, or a
+missing or empty `url`) it has only the Installed tab: no Browse, no Upload, no Detail page, and nothing here calls a server.
+With a server, the screen opens on the tab the user last used (`localStorage` key `opendocs.skills.tab`, one per app
+because each pane has its own browser storage; Browse or Installed, never Upload), falling back to Browse. If the server
+is down, Browse shows "Can't reach the skill server" and Upload says so and is disabled; Installed works as before.
+The Installed cards have **Open folder** (`skill-open-folder`: the host opens the user's folder for that skill, or IT's,
+in Explorer; the page only names the skill).
 
 ## Who talks to whom
 

@@ -123,9 +123,9 @@ plus any references, templates or images next to it. Each app has its own skills
 
 An organization can run [opendocs-skill-server](https://github.com/ItayElizur/opendocs-skill-server) (Node + Postgres,
 self-hosted, no sign-in) and name it in `policy.json`'s `skillServer` (`{ url, allowUpload }`, read by
-`ModePolicy.cs`). Without it the pane has no Marketplace.
+`ModePolicy.cs`). Without it the pane's Skills screen has only the Installed tab (manage local skills, open a skill's folder); Browse and Upload need the server.
 
-- **The header** is the same on every screen: chat, Marketplace (only with a `skillServer`), settings. The + (New chat)
+- **The header** is the same on every screen: chat, Skills, settings. The + (New chat)
   button shows only on the chat.
 - **The screen** (`shared/chat-ui/marketplace.ts`, see `marketplace.ts.md`) has Browse (search, filters, sort), a
   skill's Detail page, Installed, and Upload (only with `allowUpload: true`). The page calls the server directly with

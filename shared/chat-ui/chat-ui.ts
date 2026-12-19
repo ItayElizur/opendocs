@@ -29,7 +29,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
   conversation:         { en: 'Conversation', he: 'שיחה' },
-  marketplace:          { en: 'Skill marketplace', he: 'חנות הכישורים' },
+  marketplace:          { en: 'Skills', he: 'כישורים' },
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
   closeBanner:          { en: 'Close', he: 'סגור' },
   loadingSkills:        { en: 'Loading your skills…', he: 'טוען את הכישורים שלך…' },

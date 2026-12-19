@@ -354,6 +354,20 @@ namespace OfficeAi.Shared
                         return new { apps };
                     });
                     break;
+                // Opens the folder of one of this app's skills (the user's own, or IT's) in Explorer. The page names a
+                // skill; the folder always comes from the user root or the scanned catalog, never from the page.
+                case "skill-open-folder":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        if (!SkillCatalog.IsValidName(name)) throw new SkillPackageException("bad_name", "'" + name + "' is not a skill name.");
+                        var own = new System.IO.DirectoryInfo(System.IO.Path.Combine(SkillCatalog.UserRoot(_appDataFolderName), name));
+                        string dir = own.Exists && !SkillCatalog.IsReparsePoint(own) ? own.FullName : SkillCatalog.For(_appDataFolderName).Find(s => s.Name == name && s.Source == "machine")?.Dir;
+                        if (dir == null || !System.IO.Directory.Exists(dir)) throw new SkillPackageException("not_installed", name + " is not installed.");
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = false });
+                        return new { name };
+                    });
+                    break;
                 case "skills-installed":
                     ReplySkill(root, () =>
                     {
