@@ -3,7 +3,7 @@
 export type MarketLang = 'en' | 'he'
 
 export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
-  marketplace: { en: 'Skill marketplace', he: 'חנות הכישורים' },
+  marketplace: { en: 'Skills', he: 'כישורים' },
   tabBrowse: { en: 'Browse', he: 'עיון' },
   tabInstalled: { en: 'Installed', he: 'מותקנים' },
   searchPlaceholder: { en: 'Search skills or #tags, comma separated', he: 'חיפוש כישורים או #תגיות, מופרדים בפסיק' },
@@ -109,6 +109,8 @@ export const MARKET_STRINGS: Record<string, { en: string; he: string }> = {
   sourceOwn: { en: 'Yours', he: 'שלך' },
   sourceIt: { en: 'IT', he: 'IT' },
   publishedId: { en: 'published, id {0}', he: 'פורסם, מזהה {0}' },
+  openFolder: { en: 'Open folder', he: 'פתח תיקייה' },
+  serverDown: { en: "The skill server can't be reached, so nothing can be published now.", he: 'אי אפשר להגיע לשרת הכישורים, ולכן אי אפשר לפרסם עכשיו.' },
   itNote: { en: 'For everyone on this computer', he: 'לכל המשתמשים במחשב הזה' },
   hostError: { en: "Couldn't read the installed skills: {0}", he: 'לא ניתן לקרוא את הכישורים המותקנים: {0}' },
   // upload

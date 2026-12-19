@@ -51,6 +51,7 @@ function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = [], uplo
 }
 
 afterEach(() => {
+  localStorage.clear()
   document.body.innerHTML = ''
   vi.useRealTimers()
 })
@@ -706,5 +707,75 @@ describe('makeApi', () => {
     const p = api.categories()
     vi.advanceTimersByTime(TIMEOUT_MS)
     await expect(p).rejects.toMatchObject({ code: 'timeout' })
+  })
+})
+
+describe('Skills screen without a server, and the remembered tab (issue #188)', () => {
+  const own: InstalledSkillInfo = { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null }
+  const market: InstalledSkillInfo = { name: 'recap', app: 'Word', source: 'marketplace', id: 'a1', server: 'https://skills.example', publishedId: null }
+
+  function mountOffline(items: InstalledSkillInfo[], withFolder = true) {
+    const state = { installed: items }
+    const host = {
+      install: vi.fn(), uninstall: vi.fn(async (name: string, apps: InstalledSkillInfo['app'][]) => { state.installed = state.installed.filter((i) => i.name !== name); return { ok: true as const, data: { apps } } }),
+      remove: vi.fn(async (name: string, apps: InstalledSkillInfo['app'][]) => { state.installed = state.installed.filter((i) => i.name !== name); return { ok: true as const, data: { apps } } }),
+      listInstalled: vi.fn(async () => ({ ok: true as const, data: { items: state.installed } })),
+      ...(withFolder ? { openFolder: vi.fn(async (name: string) => ({ ok: true as const, data: { name } })) } : {}),
+    } as unknown as MarketplaceHost & { openFolder: ReturnType<typeof vi.fn> }
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const api = { categories: vi.fn(), list: vi.fn(), get: vi.fn(), archive: vi.fn(), publish: vi.fn() }
+    const view = mountMarketplace(el, { app: 'Word', host, api: api as unknown as MarketplaceApi, onSkillsChanged: vi.fn(), renderMarkdown: (x) => x })
+    return { el, host, api, view }
+  }
+
+  it('has only the Installed tab, lists skills from the host and never calls a server', async () => {
+    const t = mountOffline([own, market])
+    t.view.show()
+    await flush()
+    expect([...t.el.querySelectorAll<HTMLElement>('.mk-tab')].map((b) => b.dataset.tab)).toEqual(['installed'])
+    expect(t.el.querySelector('[data-name], .mk-name')!.textContent).toBe('recap')
+    expect(t.el.querySelector('[data-open]')).toBeNull() // no Detail page to open without a server
+    expect(t.api.list).not.toHaveBeenCalled()
+    expect(t.api.categories).not.toHaveBeenCalled()
+  })
+
+  it('still removes your own skill and opens a skill folder', async () => {
+    const t = mountOffline([own])
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-folder="my-own"]')!.click()
+    expect(t.host.openFolder).toHaveBeenCalledWith('my-own')
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
+    await flush()
+    expect(t.host.remove).toHaveBeenCalledWith('my-own', ['Word'])
+  })
+
+  it('opens on the last tab the user used, and falls back when that tab is gone', async () => {
+    const a = setup([skill('a1', 'one')])
+    a.view.show()
+    await flush()
+    a.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    document.body.innerHTML = ''
+    const b = setup([skill('a1', 'one')])
+    b.view.show()
+    expect(b.el.querySelector('[aria-selected="true"]')!.getAttribute('data-tab')).toBe('installed')
+    document.body.innerHTML = ''
+    localStorage.setItem('opendocs.skills.tab', 'browse')
+    const c = mountOffline([])
+    c.view.show()
+    expect(c.el.querySelector('[aria-selected="true"]')!.getAttribute('data-tab')).toBe('installed')
+  })
+
+  it('says the server is down on Upload and blocks publishing', async () => {
+    const up: UploadHost = { pickFolder: vi.fn(), pack: vi.fn(), checkZip: vi.fn(), markPublished: vi.fn() }
+    const t = setup([], [], up)
+    t.api.list.mockRejectedValue(new ApiError('unreachable', 'down'))
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    expect(t.el.textContent).toContain("skill server can't be reached")
+    expect(t.el.querySelector<HTMLButtonElement>('[data-publish]')!.disabled).toBe(true)
   })
 })
