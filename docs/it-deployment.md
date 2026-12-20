@@ -272,14 +272,14 @@ already connected:
 
 [opendocs-skill-server](https://github.com/ItayElizur/opendocs-skill-server) is a small self-hosted server (Docker:
 Node and Postgres) where people in your organization publish skills and install each other's. Its README covers
-installing it, the reverse proxy, backups and deleting a skill. Without `skillServer` the panel has no Marketplace.
+installing it, the reverse proxy, backups and deleting a skill. Without `skillServer` the Skills screen has only its Installed tab (users still manage their local skills); Browse and Upload need the server.
 
 ```jsonc
 "skillServer": { "url": "https://skills.contoso.local", "allowUpload": true }
 ```
 
 - `url` must be `https://` (plain `http://` only for `localhost`), with no query string. A missing, empty or bad url
-  hides the Marketplace; it never switches modes off.
+  leaves only the Installed tab; it never switches modes off. A marketplace skill whose name an IT skill already has cannot be installed (IT's skill would win).
 - `"allowUpload": false` lets users browse and install but not publish. A value other than `true` or `false` turns
   upload off.
 - **There is no sign-in.** Anyone who can reach the server can browse, download and publish, and the name on a skill

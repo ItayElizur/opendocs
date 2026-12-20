@@ -144,9 +144,12 @@ self-hosted, no sign-in) and name it in `policy.json`'s `skillServer` (`{ url, a
   skill's Detail page, Installed, and Upload (only with `allowUpload: true`). The page calls the server directly with
   `fetch` (`marketplace-api.ts` is the only file that knows its URLs); everything that touches the disk goes through
   the host's `skill-*` messages (`PaneHostBase`, `SkillPackage.cs`, see `SkillPackage.cs.md`).
+- **Installed tab.** Search box and three folding sections (from the marketplace, your own, installed by IT). A card opens the server's Detail page for a marketplace install
+  when the server answers, otherwise a Detail page built from the skill's own files (`skill-local-detail`, `SkillPackage.ReadLocal`); your own skills always open the
+  local page, which links to the server's page once published. The host's list carries each skill's description, so a skill made a moment ago shows it.
 - **Install** writes the skill into the user's folder of each chosen app (all of them or none), after checking the
   zip again as if the server had checked nothing. **Uninstall** removes only what the Marketplace installed. **Remove**
-  sends one of the user's own skill folders to the Recycle Bin.
+  sends one of the user's own skill folders to the Recycle Bin. An install is refused when an IT skill already has the name (the catalog would load IT's).
 - **Marker files** in a skill folder say where it came from. Dot-files, so `SkillCatalog` never lists them as skill
   files:
   - `.opendocs-source.json` (`{ id, server }`): installed from the Marketplace. Only such a folder can be uninstalled

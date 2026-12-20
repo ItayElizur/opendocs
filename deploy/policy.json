@@ -26,7 +26,7 @@
   },
 
   // Your organization's skill marketplace (github.com/ItayElizur/opendocs-skill-server), for every app, where users
-  // browse, install and publish skills. null, or a missing or empty url, means no Marketplace button.
+  // browse, install and publish skills. null, or a missing or empty url, means the Skills screen has only the Installed tab (no Browse or Upload).
   // The url must be https (http only for localhost). "allowUpload": false lets users install but not publish.
   // The server has no sign-in: only point at one on a network you trust.
   // A bad value here only removes the Marketplace; it never switches modes off.
