@@ -10,7 +10,7 @@ namespace OutlookAiAddIn
     public partial class ThisAddIn
     {
         // Before VSTO creates the add-in, so its own DLLs load even where Office ignores the .dll.config.
-        static ThisAddIn() { DependencyResolver.Register(); }
+        static ThisAddIn() { DependencyResolver.Register(); StartupTrace.Mark("static ctor"); }
 
         private sealed class PaneEntry
         {
@@ -69,6 +69,7 @@ namespace OutlookAiAddIn
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+            StartupTrace.Mark("Startup begin");
             // Deliberately NO pane creation here. Outlook disables add-ins whose
             // median startup exceeds ~1s over 5 launches, and building a
             // WebView2 CustomTaskPane is well over that budget. Panes are
@@ -81,6 +82,8 @@ namespace OutlookAiAddIn
                 foreach (Outlook.Explorer ex in _explorers) ArmActivate(ex);
             }
             catch { /* best-effort - a not-yet-ready explorer still recovers on its own Activate */ }
+            StartupTrace.Mark("Startup end");
+            StartupTrace.Flush("Outlook");
         }
 
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
@@ -164,6 +167,8 @@ namespace OutlookAiAddIn
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), explorer);
                 pane.Width = 420;
                 pane.Visible = true;
+                StartupTrace.Mark("first pane built");
+                StartupTrace.Flush("Outlook");
 
                 var entry = new PaneEntry { Explorer = explorer, Pane = pane, Control = control };
                 control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);

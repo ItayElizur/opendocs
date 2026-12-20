@@ -37,3 +37,45 @@ this guarantee: two main windows share the mailbox chat.
 reachable, and calls `FlushChatIdMigration` first. A new draft saved by
 the close itself (the user chose Save) gets its EntryID only then, and
 that last chat id check moves its provisional chat onto the saved id.
+
+## Startup timing (issue #171)
+
+**Nothing here was run against a live Office.** The trace below is compiled in and
+builds clean, but no timings exist yet; the person who runs the add-in collects them.
+
+Office disables an add-in whose load is slow (Microsoft's own wording: apps
+"disable an add-in if it performs slowly"). The Event ID 59 example in Microsoft's docs shows a threshold in milliseconds per event; the code comment in ThisAddIn_Startup quotes a median over 5 launches of about 1 second, which is not re-verified here.
+
+`StartupTrace` (OfficeAi.Shared) writes these lines to `%TEMP%\OpenDocsDebug.log`:
+`first mark came N ms after process start`, then `static ctor` (after the resolver is registered, since Shared must load first),
+`Startup begin`, `Startup end`, `first pane built`, each as `+ms` from the first mark.
+"First mark ... after process start" is everything before our code (runtime start,
+VSTO manifest and signature checks, loading the add-in assembly).
+
+Measurement procedure: close Outlook, delete `%TEMP%\OpenDocsDebug.log`, start Outlook,
+wait until the window is idle, copy the `StartupTrace` lines. Do 5 cold starts (after
+a reboot) and 5 warm starts, and note the machine. Office's own figure for the same
+launches is the Application event log, Event ID 45 (load time per add-in); compare the
+two. The add-in list under File > Options > Add-ins also shows load time per add-in.
+
+Hypotheses, none confirmed: (1) time before our code (VSTO/ClickOnce checks, a network
+or share install location); (2) JIT of the add-in and shared assemblies at load
+(NGEN/ReadyToRun would address it); (3) assembly loads before `Startup` (Shared,
+Newtonsoft/System.Text.Json, EWS); (4) the Ribbon constructor and the UI-language COM
+call; (5) ambient slowness from other add-ins or the profile, not ours.
+
+What was checked by reading the code: `DependencyResolver.Register` only hooks an
+event; the skill catalog is read when a pane host first needs it, not at load; the UI
+language is read when the ribbon or a pane first asks. Nothing there was clearly
+non-essential, so none of it was deferred.
+
+Administrator fallback: Microsoft documents a per-user registry key that exempts an
+add-in from the slow-add-in disabling, the one "Always enable this add-in" writes:
+`HKEY_CURRENT_USER\Software\Microsoft\Office\16.0\Outlook\Resiliency\DoNotDisableAddinList`,
+a DWORD named by the add-in's ProgID (`OutlookAiAddIn`, case sensitive, the key name under
+`...\Office\Outlook\Addins`), value 1 to 10 (hex 1 to A) giving the reason it was
+disabled. Sources: Microsoft Learn, "Add-ins are user re-enabled after being disabled"
+and "Support for keeping add-ins enabled". Not verified here: that value 1 (boot load)
+is right for a slow load, and any machine-wide or Policies-branch location for this
+key; Microsoft documents only the HKCU one, so push it per user (logon script or
+Group Policy Preferences) and test it on one machine first.
