@@ -103,7 +103,6 @@ namespace OutlookAiAddIn
             if (migrateFrom != null)
             {
                 ChatStore.Migrate(AppDataFolder, migrateFrom, id);
-                DocSettingsStore.Migrate(AppDataFolder, migrateFrom, id);
                 OutlookTools.MoveChat(migrateFrom, id);
             }
             return _chatId = id;

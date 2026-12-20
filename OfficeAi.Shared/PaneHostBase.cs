@@ -355,7 +355,7 @@ namespace OfficeAi.Shared
                     OnPaneClick();
                     break;
                 case "load-doc-settings":
-                    DocSettings settings = DocSettingsStore.Load(_appDataFolderName, GetChatId());
+                    DocSettings settings = DocSettingsStore.Load(_appDataFolderName);
                     PostMessage(new { kind = "doc-settings-loaded", systemMessage = settings.SystemMessage });
                     break;
                 // Provider API keys (provider id -> key); stored encrypted, see SecretStore.
@@ -370,7 +370,7 @@ namespace OfficeAi.Shared
                     string systemMessage = root.TryGetProperty("systemMessage", out var sm) && sm.ValueKind == JsonValueKind.String
                         ? sm.GetString()
                         : "";
-                    DocSettingsStore.Save(_appDataFolderName, GetChatId(), new DocSettings { SystemMessage = systemMessage });
+                    DocSettingsStore.Save(_appDataFolderName, new DocSettings { SystemMessage = systemMessage });
                     break;
                 // One-shot: Office's theme is read once when the pane boots,
                 // never re-checked afterward (by design - see OfficeTheme.cs).

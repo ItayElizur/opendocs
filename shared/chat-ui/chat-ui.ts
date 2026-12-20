@@ -150,9 +150,9 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   skillNoMatch:         { en: 'No skill matches', he: 'אין מיומנות תואמת' },
   skillNoMatchHint:     { en: 'Type / alone to list every skill.', he: 'הקלד / לבד כדי לראות את כל המיומנויות.' },
   paletteBusy:          { en: 'Wait for the current run to finish before a direct call.', he: 'המתן לסיום ההרצה הנוכחית לפני קריאה ישירה.' },
-  sectionDocMessage:    { en: 'Document guidelines', he: 'הנחיות למסמך' },
+  sectionDocMessage:    { en: 'App guidelines', he: 'הנחיות לאפליקציה' },
   scopeNote:            { en: 'Applies immediately and resets tool registration below.', he: 'חל מיידית ומאפס את רישום הכלים למטה.' },
-  docMessagePlaceholder:{ en: 'Background and guidelines about this document - included at the start of every new conversation.', he: 'רקע והנחיות לגבי המסמך הזה - ייכלל בתחילת כל שיחה חדשה.' },
+  docMessagePlaceholder:{ en: 'Background and guidelines for every document in this app - included at the start of every new conversation.', he: 'רקע והנחיות לכל המסמכים באפליקציה הזו - ייכלל בתחילת כל שיחה חדשה.' },
   docMessageSaveNote:   { en: 'Applies at the start of the next New chat, not the current conversation.', he: 'חל בתחילת השיחה החדשה הבאה, לא בשיחה הנוכחית.' },
   savedNote:            { en: 'Saved', he: 'נשמר' },
   toolOutOfScopeHint:   { en: 'Not available in the current edit scope - change the scope above to enable.', he: 'לא זמין בהיקף העריכה הנוכחי - שנה את ההיקף למעלה כדי לאפשר.' },
@@ -371,7 +371,7 @@ export interface ChatUIHandle {
   translate(key: string): string
   /** FT-1 Task 4: pushes down which tools are in-scope for the current editing mode and which are currently registered. Called once after mount and again on every mode change. */
   setToolScope(available: string[], registered: string[]): void
-  /** FT-1 Task 7/8: populates the document-guidelines textarea once the async load-doc-settings round trip resolves. */
+  /** populates the app-guidelines textarea once the async load-doc-settings round trip resolves. */
   setDocSystemMessage(message: string): void
   /** Opens the full settings view programmatically (FT-1 Task 1) - the "More settings" button already does this; exposed for completeness. */
   openSettings(): void
@@ -743,7 +743,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-tools-list" id="toolsList"></div>
         </div>
         <div class="ai-settings-section">
-          <h4 data-t="sectionDocMessage">Document guidelines</h4>
+          <h4 data-t="sectionDocMessage">App guidelines</h4>
           <textarea class="ai-doc-message" id="docMessageInput" data-t-placeholder="docMessagePlaceholder" maxlength="8192"></textarea>
           <p class="ai-settings-section-note" data-t="docMessageSaveNote">Applies at the start of the next New chat, not the current conversation.</p>
         </div>
