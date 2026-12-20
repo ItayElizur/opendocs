@@ -210,7 +210,7 @@ namespace OfficeAi.Shared
         {
             try
             {
-                if (_mode == null || _mode.Value < EditingMode.TrackChanges) return new ToolResult { Output = "Blocked: saving a skill needs the Track changes or Full autonomy mode.", IsError = true, Summary = SaveSkillToolName };
+                if (_mode == null || _mode.Value < EditingMode.TrackChanges) return new ToolResult { Output = "Blocked: saving a skill needs a mode that can edit, not Read only or Draft only.", IsError = true, Summary = SaveSkillToolName };
                 var req = new SkillSaveRequest { Name = input.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null };
                 if (input.TryGetProperty("skillMd", out var md) && md.ValueKind == JsonValueKind.String) req.SkillMd = md.GetString();
                 if (input.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
