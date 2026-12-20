@@ -338,12 +338,6 @@ namespace OfficeAi.Shared
                     // A mode the policy switches off is never handed to the app, so it cannot leak to another pane's calls.
                     if (_mode != null && !ModePolicy.Blocks(_disabledModes, _mode)) SetEditingMode(_mode.Value);
                     break;
-                case "collapse-pane":
-                    RequestPaneWidth?.Invoke(34);
-                    break;
-                case "expand-pane":
-                    RequestPaneWidth?.Invoke(420);
-                    break;
                 // The document system message; both branches use GetChatId()
                 // so they inherit the per-document keying and lazy-COM-
                 // resolution rule for free, same as chat history above.
