@@ -137,9 +137,14 @@ Claude Code uses); `deploy\skills\README.md` shows the layout and the `SKILL.md`
 - **A user's own skills:** `%LOCALAPPDATA%\OpenDocs\<App>\Skills\` (for example `OpenDocs\Word\Skills\`). A skill IT
   installed wins over a user's skill of the same name.
 - A changed skill applies from the next **New chat** (the + button), or when Office starts.
+- **Users creating their own skills:** the package contains a skill called `create-skill` for Word, Excel, PowerPoint and Outlook
+  (`deploy\skills\<App>\create-skill`). While an app has it, the assistant can save and update the user's OWN skills (never IT's or the
+  marketplace's) in the user's folder, from Track changes mode up, and can copy the open document into a skill in Word, Excel and PowerPoint (at most 256 KB, with its
+  comments, tracked changes and properties). Outlook skills are text only. To switch this off, delete those folders before building the MSI. The shipped `policy.json` already makes the user Approve a save in Track changes mode
+  (`"save_skill"` for Word, the `"*"` rule for the other apps); remove that entry to stop asking. Full autonomy never asks. The user sees and can restore earlier versions on the panel's Skills screen.
 - **The skill marketplace:** with a skill server (see "The skill marketplace (`skillServer`)" below), users browse,
   install and publish skills from the panel. Installs go into the user's own folder, so a skill IT installed still
-  wins.
+  wins. Without a `skillServer` the panel still has a Skills screen, with only the Installed tab (list, remove, open the folder).
 - **What a skill can do:** only what the user's editing mode, the policy and the Approve card already allow. A skill
   adds no tools and no permissions, but its text does steer the assistant, so a user's own skill is as trusted as
   what that user types. The assistant can read a skill's own files and nothing else through it. If the assistant
@@ -267,14 +272,14 @@ already connected:
 
 [opendocs-skill-server](https://github.com/ItayElizur/opendocs-skill-server) is a small self-hosted server (Docker:
 Node and Postgres) where people in your organization publish skills and install each other's. Its README covers
-installing it, the reverse proxy, backups and deleting a skill. Without `skillServer` the panel has no Marketplace.
+installing it, the reverse proxy, backups and deleting a skill. Without `skillServer` the Skills screen has only its Installed tab (users still manage their local skills); Browse and Upload need the server.
 
 ```jsonc
 "skillServer": { "url": "https://skills.contoso.local", "allowUpload": true }
 ```
 
 - `url` must be `https://` (plain `http://` only for `localhost`), with no query string. A missing, empty or bad url
-  hides the Marketplace; it never switches modes off.
+  leaves only the Installed tab; it never switches modes off. A marketplace skill whose name an IT skill already has cannot be installed (IT's skill would win).
 - `"allowUpload": false` lets users browse and install but not publish. A value other than `true` or `false` turns
   upload off.
 - **There is no sign-in.** Anyone who can reach the server can browse, download and publish, and the name on a skill
