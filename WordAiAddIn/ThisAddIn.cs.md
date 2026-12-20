@@ -57,3 +57,13 @@ zero trace, which could fully explain "only one
 OnSelectionChanged logged despite several clicks" - the
 other clicks may never have reached OnSelectionChanged at
 all. Now logged instead of silently dropped.
+
+## Stale pane after File > Open from a blank document (issue #177)
+
+NOT VERIFIED AGAINST LIVE OFFICE. Hypothesis from reading the code: File > Open from an untouched blank
+document can reuse the window (same hwnd) for the opened file and close the blank one, leaving the pane in
+`_panes[hwnd]` pointing at a dead document. `EnsurePaneFor` now compares the document stored in the
+`PaneEntry` with the window's current document by COM identity (`OfficeAi.Shared.ComIdentity.Same`, IUnknown
+pointer equality). If they differ or the old one is dead, the old pane is removed and disposed WITHOUT
+`FlushChatIdMigration` (so the blank document's "unsaved-..." chat is never migrated onto the opened file) and a
+new pane is built. Built clean only; the window-reuse behavior itself was never reproduced.

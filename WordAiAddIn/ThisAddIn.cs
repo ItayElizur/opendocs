@@ -15,6 +15,7 @@ namespace WordAiAddIn
         {
             public CustomTaskPane Pane;
             public TaskPaneHost Control;
+            public object Doc;
         }
 
         // Keyed by the window's Hwnd rather than the Word.Window RCW: reference
@@ -80,7 +81,15 @@ namespace WordAiAddIn
         {
             int hwnd = window.Hwnd;
             PaneEntry existing;
-            if (_panes.TryGetValue(hwnd, out existing)) return existing;
+            if (_panes.TryGetValue(hwnd, out existing))
+            {
+                // File > Open from an untouched blank document can reuse the window (same hwnd) for the
+                // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
+                if (OfficeAi.Shared.ComIdentity.Same(existing.Doc, window.Document)) return existing;
+                _panes.Remove(hwnd);
+                try { existing.Pane.Visible = false; this.CustomTaskPanes.Remove(existing.Pane); } catch { }
+                try { existing.Control.Dispose(); } catch { }
+            }
 
             // Add returns false if hwnd is already present, so a reentrant call for
             // the same window bails out here (see _paneCreationInProgress above).
@@ -92,7 +101,7 @@ namespace WordAiAddIn
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = window.Document };
                 control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
                 _panes[hwnd] = entry;
                 return entry;
