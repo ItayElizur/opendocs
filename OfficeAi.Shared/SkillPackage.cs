@@ -49,12 +49,16 @@ namespace OfficeAi.Shared
 
     // Installs marketplace skills into the user's skills folders and removes them again. The zip came from a server, so
     // it is checked here as if nothing had checked it before. See SkillPackage.cs.md.
-    public sealed class LocalFile { public string path; public long size; }
+    // Properties, not fields: System.Text.Json writes only properties, and the pane reads these names.
+    public sealed class LocalFile { public string path { get; set; } public long size { get; set; } }
 
     public sealed class LocalSkill
     {
-        public string name, description, argumentHint, body;
-        public List<LocalFile> files;
+        public string name { get; set; }
+        public string description { get; set; }
+        public string argumentHint { get; set; }
+        public string body { get; set; }
+        public List<LocalFile> files { get; set; }
     }
 
     public static class SkillPackage
