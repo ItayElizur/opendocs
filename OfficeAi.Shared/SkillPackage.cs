@@ -49,12 +49,16 @@ namespace OfficeAi.Shared
 
     // Installs marketplace skills into the user's skills folders and removes them again. The zip came from a server, so
     // it is checked here as if nothing had checked it before. See SkillPackage.cs.md.
-    public sealed class LocalFile { public string path; public long size; }
+    // Properties, not fields: System.Text.Json writes only properties, and the pane reads these names.
+    public sealed class LocalFile { public string path { get; set; } public long size { get; set; } }
 
     public sealed class LocalSkill
     {
-        public string name, description, argumentHint, body;
-        public List<LocalFile> files;
+        public string name { get; set; }
+        public string description { get; set; }
+        public string argumentHint { get; set; }
+        public string body { get; set; }
+        public List<LocalFile> files { get; set; }
     }
 
     public static class SkillPackage
@@ -66,7 +70,7 @@ namespace OfficeAi.Shared
         private const long MaxTotalBytes = 10L * 1024 * 1024;
         private const int S_IFMT = 0xF000, S_IFLNK = 0xA000;
 
-        private static SkillPackageException Bad(string code, string message) => new SkillPackageException(code, message);
+        internal static SkillPackageException Bad(string code, string message) => new SkillPackageException(code, message);
 
         public static string Sha256Hex(byte[] data)
         {
@@ -135,7 +139,7 @@ namespace OfficeAi.Shared
 
         private static SkillPackageException TooBig(string path) => Bad("file_too_large", path + " is larger than " + SkillCatalog.MaxFileBytes / 1024 + " KB.");
 
-        private static void CheckPath(string path)
+        internal static void CheckPath(string path)
         {
             string[] segments = path.TrimEnd('/').Split('/');
             bool unsafePath = path.IndexOf('\0') >= 0 || path.StartsWith("/", StringComparison.Ordinal) || Regex.IsMatch(path, "^[A-Za-z]:") ||
@@ -266,7 +270,7 @@ namespace OfficeAi.Shared
 
         // Deletes a folder tree without ever following a link: a junction or symlink inside is removed as a link, so its
         // target (anything else on the disk) is untouched.
-        private static void SafeDelete(string dir)
+        internal static void SafeDelete(string dir)
         {
             var info = new DirectoryInfo(dir);
             if (SkillCatalog.IsReparsePoint(info)) { info.Delete(); return; }

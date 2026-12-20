@@ -250,7 +250,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     render()
   }
 
-  async function openDetail(id: string): Promise<void> {
+  // fromLocal: the skill's name when the click came from the Installed tab; if the server has no page for it, its local page opens instead.
+  async function openDetail(id: string, fromLocal?: string): Promise<void> {
     const seq = ++detailSeq
     st.tab = 'browse'
     st.detailId = id
@@ -267,6 +268,11 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       st.dApps = new Set(first && status(d, first) !== 'it' ? [first] : [])
     } catch (e) {
       if (seq !== detailSeq) return
+      if (fromLocal) {
+        st.tab = 'installed'
+        st.detailId = null
+        return void openLocal(fromLocal)
+      }
       const err = e instanceof ApiError ? e : new ApiError('unreachable', String(e))
       st.detailError = {
         kind: err.status === 404 ? 'gone' : err.code === 'timeout' || err.code === 'unreachable' ? 'offline' : 'other',
@@ -823,7 +829,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     } else if (d.local) {
       const i = st.installed.find((x) => x.app === app && x.name === d.local)
       const id = i?.source === 'marketplace' ? i.id : i?.publishedId
-      if (hasServer && id && !serverIsDown()) void openDetail(id)
+      if (hasServer && id && !serverIsDown()) void openDetail(id, d.local)
       else void openLocal(d.local)
     } else if (d.folder) {
       void opts.host.openFolder?.(d.folder).then((r) => {

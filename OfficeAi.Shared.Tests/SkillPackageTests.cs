@@ -352,6 +352,9 @@ public class SkillPackageTests : IDisposable
         Assert.Equal("Does a thing", s.description);
         Assert.Contains("Step one.", s.body);
         Assert.Contains(s.files, f => f.path == "ref/a.md" && f.size == 1);
+        string json = System.Text.Json.JsonSerializer.Serialize(s); // what the pane receives
+        Assert.Contains("\"description\":\"Does a thing\"", json);
+        Assert.Contains("\"path\":\"ref/a.md\"", json);
         Directory.CreateDirectory(Path.Combine(Word, "empty"));
         Assert.Equal("not_installed", Assert.Throws<SkillPackageException>(() => SkillPackage.ReadLocal(Path.Combine(Word, "empty"))).Code);
     }
