@@ -741,7 +741,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       `<div class="mk-list"><div class="mk-li"><span class="mk-mono">SKILL.md</span></div>` +
       d.files.map((f) => `<div class="mk-li"><span class="mk-mono">${esc(f.path)}</span><span class="mk-sub">${esc(t('kb', (f.size / 1024).toFixed(1)))}</span></div>`).join('') +
       `</div>`
-    const market = hasServer && id && !serverIsDown() ? `<button class="mk-act mk-ghost" data-open="${esc(id)}">${esc(t('viewInMarketplace'))}</button>` : ''
+    const market = hasServer && id && !serverIsDown() ? `<button class="mk-act mk-up" data-open="${esc(id)}">${esc(t('viewInMarketplace'))}</button>` : ''
     return (
       back +
       `<div class="mk-d-name" dir="ltr">${esc(d.name)}</div>` +
