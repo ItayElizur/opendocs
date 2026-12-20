@@ -19,7 +19,7 @@
   // a tool's own entry overrides "*" (e.g. "save": [] never asks for save). Full autonomy never asks, whatever is
   // listed here. A tool name the app does not have is ignored. Calls the user types with ! never ask.
   "requireApproval": {
-    "Word": {},
+    "Word": { "save_skill": ["trackChanges"] },
     "Excel": { "*": ["trackChanges"] },
     "PowerPoint": { "*": ["trackChanges"] },
     "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"], "set_current_fields": ["commentOnly"] }
