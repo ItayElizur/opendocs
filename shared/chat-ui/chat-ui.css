@@ -317,6 +317,10 @@
   .mk-act.mk-done { background: var(--docs-ok-bg); border-color: transparent; color: var(--docs-ok-ink); }
   .mk-act.mk-off { background: var(--color-bg-subtle); border-color: var(--color-border-default); color: var(--color-text-tertiary); font-weight: 400; }
   .mk-act.mk-ghost { background: none; color: var(--color-text-secondary); border-color: var(--color-border-strong); font-weight: 400; }
+  .mk-act.mk-up { background: none; color: var(--skill); border-color: var(--skill); font-weight: 400; }
+  .mk-act.mk-restore { background: none; color: var(--docs-warn-ink); border-color: var(--docs-warn-ink); font-weight: 400; }
+  .mk-actions .mk-act { padding: 3px 9px; }
+  .mk-changed { color: var(--docs-warn-ink); }
   .mk-act.mk-danger { background: none; color: var(--docs-ai-error); border-color: var(--color-border-strong); font-weight: 400; }
   .mk-spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mk-spin 0.7s linear infinite; }
   @keyframes mk-spin { to { transform: rotate(1turn); } }

@@ -203,7 +203,7 @@ export function removeSkill(name: string, apps: OfficeApp[]): Promise<SkillReply
 }
 
 /** Puts back the newest kept version of one of the user's own skills (the current files are kept as a version first). */
-export function restoreSkill(name: string): Promise<SkillReply<{ name: string }>> {
+export function restoreSkill(name: string): Promise<SkillReply<{ name: string; undone: boolean }>> {
   return skillRequest('skill-restore', { name })
 }
 

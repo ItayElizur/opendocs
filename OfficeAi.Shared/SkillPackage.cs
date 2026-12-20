@@ -31,6 +31,10 @@ namespace OfficeAi.Shared
         public int Versions;
         /// <summary>For an own, published skill: its files differ from what was published.</summary>
         public bool ChangedSincePublished;
+        /// <summary>The description from SKILL.md, so a skill made a moment ago shows it before the next New chat.</summary>
+        public string Description;
+        /// <summary>For an own skill: the newest kept version was made by a restore, so the next restore undoes it.</summary>
+        public bool NextIsUndo;
     }
 
     public sealed class PackedFile
@@ -314,6 +318,8 @@ namespace OfficeAi.Shared
                     PublishedId = published?[0],
                     Versions = source == null ? HistoryEntries(dir.FullName).Count : 0,
                     ChangedSincePublished = publishedHash != null && publishedHash != ContentHash(dir.FullName),
+                    Description = s.Description,
+                    NextIsUndo = source == null && NewestIsRestorePoint(dir.FullName),
                 });
             }
             return found;
@@ -451,7 +457,7 @@ namespace OfficeAi.Shared
 
         /// <summary>Puts the newest kept version of one of the user's own skills back. The current files are kept as a version first,
         /// so a second call undoes the first. Only non-dot entries are replaced: the markers and .history itself stay.</summary>
-        public static void RestorePrevious(string root, string name, Func<DateTime> now = null)
+        public static bool RestorePrevious(string root, string name, Func<DateTime> now = null)
         {
             if (!SkillCatalog.IsValidName(name)) throw Bad("bad_name", "'" + name + "' is not a skill name.");
             var skill = new DirectoryInfo(Path.Combine(root, name));
@@ -460,7 +466,9 @@ namespace OfficeAi.Shared
             List<string> entries = HistoryEntries(skill.FullName);
             if (entries.Count == 0) throw Bad("no_history", name + " has no earlier version.");
             string newest = Path.Combine(skill.FullName, SkillSave.HistoryDir, entries[entries.Count - 1]);
-            SkillSave.KeepPrevious(skill, (now ?? (() => DateTime.Now))());
+            bool undoes = File.Exists(Path.Combine(newest, RestoreMarker)); // the version being put back was kept by an earlier restore
+            string kept = SkillSave.KeepPrevious(skill, (now ?? (() => DateTime.Now))());
+            if (!undoes) File.WriteAllText(Path.Combine(skill.FullName, kept, RestoreMarker), "restore"); // so the button can say Undo
             foreach (FileSystemInfo e in skill.GetFileSystemInfos())
             {
                 if (e.Name.StartsWith(".", StringComparison.Ordinal)) continue;
@@ -473,6 +481,15 @@ namespace OfficeAi.Shared
                 if (e is DirectoryInfo d) SkillSave.CopyTree(d.FullName, to, null); else ((FileInfo)e).CopyTo(to);
             }
             SafeDelete(newest);
+            return undoes;
+        }
+
+        private const string RestoreMarker = ".opendocs-restore";
+
+        private static bool NewestIsRestorePoint(string skillDir)
+        {
+            List<string> entries = HistoryEntries(skillDir);
+            return entries.Count > 0 && File.Exists(Path.Combine(skillDir, SkillSave.HistoryDir, entries[entries.Count - 1], RestoreMarker));
         }
 
         // [id, server] from a marker file, or null when it is missing or unreadable.
