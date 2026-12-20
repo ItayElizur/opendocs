@@ -841,6 +841,51 @@ describe('Skills screen without a server, and the remembered tab (issue #188)', 
     expect(t.el.querySelector('[data-localback]')).toBeNull() // back on the list once it is gone
   })
 
+  it('shows Restore previous version for an own skill with versions and refreshes after it', async () => {
+    const items = [{ ...own, versions: 2, changed: true, publishedId: 'p1' }]
+    const state = { items }
+    const restore = vi.fn(async (name: string) => { state.items = [{ ...own, versions: 2, changed: false, publishedId: 'p1' }]; return { ok: true as const, data: { name, undone: false } } })
+    const host = {
+      listInstalled: vi.fn(async () => ({ ok: true as const, data: { items: state.items } })),
+      restore,
+    } as unknown as MarketplaceHost
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const onSkillsChanged = vi.fn()
+    const view = mountMarketplace(el, { app: 'Word', host, onSkillsChanged, renderMarkdown: (x) => x })
+    view.show()
+    await flush()
+    expect(el.textContent).toContain('Changed since published')
+    expect(el.textContent).not.toContain('never published again') // the long text is on the Detail page only
+    expect(el.querySelector<HTMLElement>('[data-restore="my-own"]')!.textContent).toBe('Restore')
+    el.querySelector<HTMLElement>('[data-restore="my-own"]')!.click()
+    await flush()
+    expect(restore).toHaveBeenCalledWith('my-own')
+    expect(onSkillsChanged).toHaveBeenCalled()
+    expect(el.textContent).not.toContain('Changed since published')
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('Restored the previous version of my-own')
+  })
+
+  it('shows the description from the host, and opens an own skill locally first even when it is published', async () => {
+    const t = setup([], [
+      { name: 'fresh', app: 'Word', source: 'own', id: null, server: null, publishedId: 'p9', description: 'Made a moment ago', undo: true, versions: 1 } as never,
+    ])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: 'Made a moment ago', argumentHint: '', body: 'Do it.', files: [] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal; restore: () => void }).readLocal = readLocal
+    ;(t.host as unknown as { restore: () => void }).restore = vi.fn()
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    expect(t.el.textContent).toContain('Made a moment ago')
+    expect(t.el.querySelector('[data-restore="fresh"]')!.textContent).toBe('Undo restore')
+    t.el.querySelector<HTMLElement>('[data-local="fresh"]')!.click()
+    await flush()
+    expect(readLocal).toHaveBeenCalledWith('fresh')
+    expect(t.api.get).not.toHaveBeenCalled()
+    expect(t.el.querySelector('[data-open="p9"]')).not.toBeNull() // the way on to the server's page
+  })
+
   it('opens the local Detail page for IT and own skills while the server is up', async () => {
     const t = setup([], [
       { name: 'it-skill', app: 'Word', source: 'it', id: null, server: null, publishedId: null },

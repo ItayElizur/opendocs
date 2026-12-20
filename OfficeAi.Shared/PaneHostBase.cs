@@ -433,6 +433,14 @@ namespace OfficeAi.Shared
                         return new { name };
                     });
                     break;
+                case "skill-restore":
+                    ReplySkill(root, () =>
+                    {
+                        string name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+                        bool undone = SkillPackage.RestorePrevious(SkillCatalog.UserRoot(_appDataFolderName), name);
+                        return new { name, undone };
+                    });
+                    break;
                 // A skill's instructions and file list, read from its folder, for the Installed tab's Detail page.
                 case "skill-local-detail":
                     ReplySkill(root, () =>
@@ -449,10 +457,10 @@ namespace OfficeAi.Shared
                         foreach (string app in SkillPackage.Apps) items.AddRange(SkillPackage.ScanUserRoot(app, SkillCatalog.UserRoot(app + "AiAddIn")));
                         string current = ModePolicy.AppOf(_appDataFolderName);
                         foreach (Skill s in SkillCatalog.For(_appDataFolderName))
-                            if (s.Source == "machine") items.Add(new InstalledSkill { Name = s.Name, App = current, Source = "it" });
+                            if (s.Source == "machine") items.Add(new InstalledSkill { Name = s.Name, App = current, Source = "it", Description = s.Description });
                         return new
                         {
-                            items = items.ConvertAll(i => new { name = i.Name, app = i.App, source = i.Source, id = i.Id, server = i.Server, publishedId = i.PublishedId }),
+                            items = items.ConvertAll(i => new { name = i.Name, app = i.App, source = i.Source, id = i.Id, server = i.Server, publishedId = i.PublishedId, versions = i.Versions, changed = i.ChangedSincePublished, description = i.Description, undo = i.NextIsUndo }),
                         };
                     });
                     break;

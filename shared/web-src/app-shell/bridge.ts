@@ -202,6 +202,11 @@ export function removeSkill(name: string, apps: OfficeApp[]): Promise<SkillReply
   return skillRequest('skill-remove', { name, apps })
 }
 
+/** Puts back the newest kept version of one of the user's own skills (the current files are kept as a version first). */
+export function restoreSkill(name: string): Promise<SkillReply<{ name: string; undone: boolean }>> {
+  return skillRequest('skill-restore', { name })
+}
+
 /** One of this app's skills read from its folder (the user's own, a marketplace install, or IT's): instructions and file list. */
 export function readLocalSkill(name: string): Promise<SkillReply<{ name: string; description: string; argumentHint: string; body: string; files: Array<{ path: string; size: number }> }>> {
   return skillRequest('skill-local-detail', { name })

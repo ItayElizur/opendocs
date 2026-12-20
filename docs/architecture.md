@@ -116,6 +116,10 @@ plus any references, templates or images next to it. Each app has its own skills
   stay). Outlook saves text skills only (no email is copied into a skill, `SaveCopyOfOpenDocument` refuses). `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
   `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB, as it is: comments and tracked
   changes go with it. The skill tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
+  The Installed tab's cards for the user's own skills have **Restore** (`skill-restore`, `SkillPackage.RestorePrevious`: the newest kept version
+  comes back and the current files become a kept version, so a second click undoes the first; a `.opendocs-restore` file in the kept version made by a restore turns the button into **Undo restore**; the markers and `.history` stay). `.opendocs-published.json` stores
+  a hash of the files at publish time (`SkillPackage.ContentHash`); a published skill whose files differ shows **Changed since published**. A published skill is
+  still never published again until the server has versions, so the new version has to be saved under a new name to share it.
   Not verified inside the running add-ins (the copy calls were run in separate Office instances).
 - **The user.** A `/word` at the start of the message or after whitespace opens the skill list (the `!` palette's
   popup and keyboard, in its own teal, without Developer tools). A known `/name` is coloured in the box and in the
