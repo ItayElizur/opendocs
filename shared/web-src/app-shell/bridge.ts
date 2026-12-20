@@ -53,6 +53,8 @@ export interface RawSelectionPayload {
   // address it with replace_blocks.
   startBlockIndex?: number
   endBlockIndex?: number
+  // Word: nothing is selected and the text cursor is in the body text (the tools resolve its paragraph when they run).
+  caretInBody?: boolean
   // Word: "3 bullet L1, 4 number L2" for the list paragraphs in a small selection.
   listItems?: string | null
   // Word: set when the selection is a table/chart/SmartArt object rather than
@@ -200,6 +202,21 @@ export function removeSkill(name: string, apps: OfficeApp[]): Promise<SkillReply
   return skillRequest('skill-remove', { name, apps })
 }
 
+/** Puts back the newest kept version of one of the user's own skills (the current files are kept as a version first). */
+export function restoreSkill(name: string): Promise<SkillReply<{ name: string; undone: boolean }>> {
+  return skillRequest('skill-restore', { name })
+}
+
+/** One of this app's skills read from its folder (the user's own, a marketplace install, or IT's): instructions and file list. */
+export function readLocalSkill(name: string): Promise<SkillReply<{ name: string; description: string; argumentHint: string; body: string; files: Array<{ path: string; size: number }> }>> {
+  return skillRequest('skill-local-detail', { name })
+}
+
+/** Opens one of this app's skill folders in Explorer (the user's own, or IT's). */
+export function openSkillFolder(name: string): Promise<SkillReply<{ name: string }>> {
+  return skillRequest('skill-open-folder', { name })
+}
+
 /** Every New chat: the host re-reads the skill folders and, only if they changed, rebuilds the page's startup script
  * and reloads the page, which opens on the new (empty) chat. Sent after the new-chat divider, which the host handles first. */
 export function reloadWithNewSkills(): void {
@@ -228,6 +245,11 @@ export function packDroppedFolder(file: File): Promise<SkillReply<PackedSkill>> 
     pendingSkillReplies.set(requestId, resolve as (reply: SkillReply<unknown>) => void)
     chrome.webview.postMessageWithAdditionalObjects({ kind: 'skill-pack-dropped', requestId }, [file])
   })
+}
+
+/** A skill's .pdf as base64, for the page's PDF reader. The host checks the skill and path like read_skill_file does. */
+export function readSkillPdf(skill: string, path: string): Promise<SkillReply<{ base64: string }>> {
+  return skillRequest('skill-file-pdf', { skill, path })
 }
 
 /** The signed-in user's display name from the directory (Active Directory), or null. */

@@ -22,6 +22,9 @@ import {
   injectedSkillServer,
   uninstallSkill,
   removeSkill,
+  openSkillFolder,
+  restoreSkill,
+  readLocalSkill,
   postNewChatDivider,
   postTlsBypass,
   reloadWithNewSkills,
@@ -29,6 +32,7 @@ import {
   requestHistory,
   requestOfficeLanguage,
   requestOfficeTheme,
+  readSkillPdf,
   requestPromptContext,
   saveDocSettings,
   type RawSelectionPayload,
@@ -36,8 +40,8 @@ import {
 import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
-import { SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
-import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
+import { SAVE_SKILL_DISPLAY, SAVE_SKILL_TOOL, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { catalogPrompt, loadSkill, LOAD_SKILL, READ_SKILL_FILE, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -67,6 +71,7 @@ export interface ToolDisplayInfo {
  * slide/shape index - see `bootstrap.ts.md`). */
 export type SelectionContext =
   | { kind: 'none' }
+  | { kind: 'caret' }
   | {
       kind: 'text'
       preview: string
@@ -121,8 +126,8 @@ export type SelectionContext =
       bodyPreview: string
     }
 
-function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
-  if (!raw.hasSelection) return { kind: 'none' }
+export function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
+  if (!raw.hasSelection) return raw.caretInBody ? { kind: 'caret' } : { kind: 'none' }
   if (raw.app === 'excel') {
     if (raw.selKind === 'objects') return { kind: 'excelObjects', sheet: raw.sheet ?? '', objects: raw.objects ?? [] }
     return {
@@ -226,10 +231,16 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
 /** The per-turn sentence injected via buildContext() - states the addressing
  * vocabulary explicitly (an A1 address or a slideIndex/shapeIndex pair) so the
  * selection is actionable, not merely informative (see `bootstrap.ts.md`). */
-function defaultDescribeSelection(ctx: SelectionContext): string {
+export function defaultDescribeSelection(ctx: SelectionContext): string {
   switch (ctx.kind) {
     case 'none':
       return ''
+    case 'caret':
+      // Only a hint: the default placement is unchanged; the tool finds the paragraph itself when it runs.
+      return (
+        `The user's text cursor is in the document body; nothing is selected. If they ask to insert or add something "here", "at the cursor" or ` +
+        `"where I am", pass atCursor:true to insert_content or insert_skill_template (not afterBlockIndex or position). Otherwise use the tool's default placement.`
+      )
     case 'text':
       // A table/chart/SmartArt's own selection.Text is empty or a placeholder
       // character, so this must be checked before the ctx.fullText emptiness
@@ -557,8 +568,10 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // two skill tools only read, so this page counts them read-only in every mode and no app's tier list names them.
   const skills = injectedSkills()
   const skillTools = skills.length > 0 ? SKILL_TOOLS : []
-  const tools = [...config.tools, ...skillTools]
-  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}) }
+  // save_skill (writes the user's own skills) exists only when the app has the create-skill skill.
+  const saveSkillTools = skills.some((s) => s.name === 'create-skill') ? [SAVE_SKILL_TOOL] : []
+  const tools = [...config.tools, ...skillTools, ...saveSkillTools]
+  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}), ...(saveSkillTools.length > 0 ? SAVE_SKILL_DISPLAY : {}) }
   const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name)]
 
   const readOnlySet = new Set(readOnlyTools)
@@ -706,10 +719,23 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return runTool(call)
   }
 
-  // load_skill is answered from the catalog this page already holds; every other tool runs in the app.
+  // load_skill is answered from the catalog this page already holds, and so is a skill's .pdf (its text is read by pdf.js
+  // here, from bytes the app sends after checking the path); every other tool runs in the app.
   function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
+    if (call.name === READ_SKILL_FILE && typeof call.input.path === 'string' && /\.pdf$/i.test(call.input.path.trim())) return readSkillPdfText(String(call.input.skill ?? ''), call.input.path.trim())
     return callDotNetTool(call.name, call.input)
+  }
+
+  async function readSkillPdfText(skill: string, path: string): Promise<ToolExecution> {
+    const reply = await readSkillPdf(skill, path)
+    if (!reply.ok) return { output: reply.error, isError: true, summary: READ_SKILL_FILE }
+    const bin = atob(reply.data.base64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const { pdfToText } = await import('./pdfText')
+    const result = await pdfToText(bytes, path)
+    return { output: result.text, isError: !result.ok, summary: READ_SKILL_FILE }
   }
 
   // A rule with `split`: one card per change, one after another, then one call with only the approved changes. Denying a
@@ -775,15 +801,15 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return pref === 'default' ? lastKnownOfficeLanguage : pref
   }
 
-  // The Marketplace screen, only when policy.json names a skill server.
+  // The Skills screen: always (Installed works without a server); Browse and Upload only when policy.json names a skill server.
   const skillServer = injectedSkillServer()
   const app = injectedApp()
-  const marketplace = skillServer && app
+  const marketplace = app
     ? (el: HTMLElement) => mountMarketplace(el, {
-        serverUrl: skillServer.url,
+        serverUrl: skillServer?.url,
         app,
-        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills },
-        upload: skillServer.allowUpload
+        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills, openFolder: openSkillFolder, readLocal: readLocalSkill, restore: restoreSkill },
+        upload: skillServer?.allowUpload
           ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished, packDropped: packDroppedFolder, whoami: whoAmI }
           : undefined,
         renderMarkdown,

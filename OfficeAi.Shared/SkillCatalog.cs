@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace OfficeAi.Shared
 {
@@ -117,7 +118,7 @@ namespace OfficeAi.Shared
 
         // Every file under the skill folder except SKILL.md, as '/'-separated relative paths. Links (symlinks, junctions)
         // and dot-entries are never followed, so the list can only name files that physically sit inside the folder.
-        private static List<string> ScanFiles(DirectoryInfo skillDir)
+        internal static List<string> ScanFiles(DirectoryInfo skillDir)
         {
             var files = new List<string>();
             var pending = new Stack<Tuple<DirectoryInfo, string>>();
@@ -236,25 +237,75 @@ namespace OfficeAi.Shared
             }));
         }
 
-        /// <summary>read_skill_file {skill, path}: one file from the skill's scanned list, as text.</summary>
-        public static ToolResult ReadSkillFile(List<Skill> skills, JsonElement input)
+        /// <summary>
+        /// The skill file named by input {skill, path}, checked the same way for every tool that opens one: it must be in the
+        /// skill's scanned list, inside the skill folder and reached through no link. Returns false with the error, or true with the
+        /// full path in full. requiredExt (e.g. ".docx") makes any other extension an error, and the file must then pass
+        /// SkillOfficeFile.Check.
+        /// </summary>
+        public static bool ResolveFile(List<Skill> skills, JsonElement input, string toolName, string requiredExt, out string full, out ToolResult error)
         {
+            full = null;
+            error = default(ToolResult);
             string skillName = Str(input, "skill");
             string path = Str(input, "path").Replace('\\', '/').Trim();
             Skill skill = skills.FirstOrDefault(s => s.Name == skillName);
-            if (skill == null) return Error("There is no skill named '" + skillName + "'.");
+            if (skill == null) return Fail(out error, "There is no skill named '" + skillName + "'.", toolName);
             // Membership in the scanned list is the containment check: it never holds "..", a drive or a root.
             string rel = skill.Files.FirstOrDefault(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
-            if (rel == null) return Error("'" + path + "' is not a file of the skill '" + skill.Name + "'. Its files are listed when the skill loads.");
+            if (rel == null) return Fail(out error, "'" + path + "' is not a file of the skill '" + skill.Name + "'. Its files are listed when the skill loads.", toolName);
+            if (requiredExt != null && !string.Equals(Path.GetExtension(rel), requiredExt, StringComparison.OrdinalIgnoreCase))
+                return Fail(out error, "'" + path + "' is not a " + requiredExt + " file; this app can only use " + requiredExt + " templates.", toolName);
 
-            string full = Path.GetFullPath(Path.Combine(skill.Dir, rel.Replace('/', '\\')));
+            string f2 = Path.GetFullPath(Path.Combine(skill.Dir, rel.Replace('/', '\\')));
             string root = Path.GetFullPath(skill.Dir).TrimEnd('\\') + "\\";
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return Error("'" + path + "' is outside the skill folder.");
+            if (!f2.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return Fail(out error, "'" + path + "' is outside the skill folder.", toolName);
             // The folder may have changed since it was scanned: refuse a link anywhere between the file and the skill folder.
-            for (FileSystemInfo at = new FileInfo(full); at.FullName.Length >= root.Length; at = ((at as FileInfo)?.Directory ?? ((DirectoryInfo)at).Parent))
+            for (FileSystemInfo at = new FileInfo(f2); at.FullName.Length >= root.Length; at = ((at as FileInfo)?.Directory ?? ((DirectoryInfo)at).Parent))
             {
-                if (!at.Exists) return Error("'" + path + "' no longer exists.");
-                if (IsReparsePoint(at)) return Error("'" + path + "' goes through a link, which skills may not use.");
+                if (!at.Exists) return Fail(out error, "'" + path + "' no longer exists.", toolName);
+                if (IsReparsePoint(at)) return Fail(out error, "'" + path + "' goes through a link, which skills may not use.", toolName);
+            }
+            if (requiredExt != null)
+            {
+                string bad = SkillOfficeFile.Check(f2);
+                if (bad != null) return Fail(out error, bad, toolName);
+            }
+            full = f2;
+            return true;
+        }
+
+        /// <summary>
+        /// The bytes of a skill's .pdf as base64, for the page to read with pdf.js (PDF text is read in the page, not here:
+        /// see shared/web-src/app-shell/pdfText.ts.md). Same path checks as read_skill_file, plus the PDF header and size checks.
+        /// </summary>
+        public static string ReadPdfBase64(List<Skill> skills, JsonElement input)
+        {
+            string full;
+            ToolResult bad;
+            if (!ResolveFile(skills, input, ReadToolName, ".pdf", out full, out bad)) throw new SkillPackageException("bad_file", bad.Output);
+            return Convert.ToBase64String(File.ReadAllBytes(full));
+        }
+
+        /// <summary>ReadSkillFile off the caller's thread: parsing a big file must not block Office's UI thread (it has no COM).</summary>
+        public static Task<ToolResult> ReadSkillFileAsync(List<Skill> skills, JsonElement input)
+        {
+            return Task.Run(() => ReadSkillFile(skills, input));
+        }
+
+        /// <summary>read_skill_file {skill, path}: one file from the skill's scanned list, as text.</summary>
+        public static ToolResult ReadSkillFile(List<Skill> skills, JsonElement input)
+        {
+            string full;
+            ToolResult bad;
+            if (!ResolveFile(skills, input, ReadToolName, null, out full, out bad)) return bad;
+            string path = Str(input, "path").Replace('\\', '/').Trim();
+            if (SkillOfficeFile.IsMacroFormat(full)) return Error("'" + path + "' is a macro-enabled file, which skills do not support.");
+            if (SkillOfficeFile.IsSupported(full))
+            {
+                string error;
+                string text = SkillOfficeFile.Describe(full, path, out error);
+                return text == null ? Error(error) : new ToolResult { Output = text, Summary = ReadToolName };
             }
 
             var file = new FileInfo(full);
@@ -274,9 +325,15 @@ namespace OfficeAi.Shared
             return input.ValueKind == JsonValueKind.Object && input.TryGetProperty(key, out v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
         }
 
-        private static ToolResult Error(string message)
+        private static bool Fail(out ToolResult error, string message, string toolName)
         {
-            return new ToolResult { Output = message, IsError = true, Summary = ReadToolName };
+            error = Error(message, toolName);
+            return false;
+        }
+
+        private static ToolResult Error(string message, string toolName = ReadToolName)
+        {
+            return new ToolResult { Output = message, IsError = true, Summary = toolName };
         }
     }
 }

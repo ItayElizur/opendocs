@@ -19,14 +19,14 @@
   // a tool's own entry overrides "*" (e.g. "save": [] never asks for save). Full autonomy never asks, whatever is
   // listed here. A tool name the app does not have is ignored. Calls the user types with ! never ask.
   "requireApproval": {
-    "Word": {},
+    "Word": { "save_skill": ["trackChanges"] },
     "Excel": { "*": ["trackChanges"] },
     "PowerPoint": { "*": ["trackChanges"] },
     "Outlook": { "*": ["trackChanges"], "delete_email": ["commentOnly", "trackChanges"], "set_current_fields": ["commentOnly"] }
   },
 
   // Your organization's skill marketplace (github.com/ItayElizur/opendocs-skill-server), for every app, where users
-  // browse, install and publish skills. null, or a missing or empty url, means no Marketplace button.
+  // browse, install and publish skills. null, or a missing or empty url, means the Skills screen has only the Installed tab (no Browse or Upload).
   // The url must be https (http only for localhost). "allowUpload": false lets users install but not publish.
   // The server has no sign-in: only point at one on a network you trust.
   // A bad value here only removes the Marketplace; it never switches modes off.

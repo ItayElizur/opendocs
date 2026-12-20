@@ -68,6 +68,12 @@ export const READER_TOOLS = [
       },
     },
   },
+  {
+    name: 'list_themes',
+    description:
+      'Lists the themes apply_theme can use: the designs already in this presentation (designName), the exact names of PowerPoint\'s own installed themes (officeTheme; marked when already in the deck), and where skill theme files are found. Call it before apply_theme.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ]
 
 const MUTATION_TOOLS = [
@@ -133,7 +139,7 @@ const MUTATION_TOOLS = [
     description:
       'Changes ONE thing about a slide per call (0-based slideIndex): layout, background, entry transition, or speaker notes. Fields from more than one of these error - make a separate call for each. ' +
       'Layout: layout (a classic preset) or layoutName (free text matched against the slide\'s theme layouts, exact preferred else substring; no match lists the real names, several matches asks for a more specific one) - one, not both. ' +
-      'Background: a solid color; slideIndex -1 applies it to every slide (the only change that allows -1). ' +
+      'Background: a solid color, or "master" to drop the slide\'s own background so the theme\'s shows (read_slide tells which); slideIndex -1 applies it to every slide (the only change that allows -1). ' +
       'Notes: replaces the speaker notes. ' +
       'Transition: effect sets or removes the transition ("none" removes it); durationSeconds, advanceOnClick (PowerPoint default true) and advanceAfterSeconds (timed advance) are independent, may be combined, and can change without restating effect. With both advance options off the slide advances only from the keyboard or menu.',
     inputSchema: {
@@ -145,7 +151,7 @@ const MUTATION_TOOLS = [
           enum: ['title', 'titleOnly', 'blank', 'text', 'twoColumnText', 'object', 'objectAndText', 'textAndObject', 'twoObjects', 'twoObjectsAndText', 'fourObjects', 'table', 'chart', 'sectionHeader', 'comparison', 'contentWithCaption', 'pictureWithCaption'],
         },
         layoutName: { type: 'string' },
-        background: { type: 'string', description: 'Solid color, e.g. "#F2F2F2".' },
+        background: { type: 'string', description: 'Solid color, e.g. "#F2F2F2", or "master" to follow the slide master (the theme\'s background).' },
         notes: { type: 'string' },
         effect: {
           type: 'string',
@@ -516,6 +522,25 @@ const MUTATION_TOOLS = [
         name: { type: 'string', description: 'add only. Name, shown by read_master.' },
       },
       required: ['kind'],
+    },
+  },
+  {
+    name: 'apply_theme',
+    description:
+      'Restyles the presentation with a theme (all slides, or only those in `slides`): slides change colors, fonts, backgrounds and layouts, and for the whole deck the slide master and layouts may be replaced, so master elements added with edit_master_element and custom layouts can be lost and text can reflow. ' +
+      'Call list_themes first for the names. Give exactly ONE of: designName (one of the deck\'s designs; each slide moves to the layout of the same name), officeTheme (the exact name of one of PowerPoint\'s own installed themes from list_themes, e.g. "Film Burn"; if the user\'s name is not in the list, say so and offer the closest names), or skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
+      'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result. ' +
+      'It changes the look only: never rewrite slide text because of it. A slide that has its own background (read_slide says so, e.g. a photo the user chose) loses it to the theme by default: before applying, read the slides, and if any has its own background tell the user which ones and ask whether to keep them (followMasterBackground false) or let the theme replace them, unless they already said.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        designName: { type: 'string', description: 'Name of a design already in the presentation.' },
+        skill: { type: 'string', description: 'The skill name (with path).' },
+        officeTheme: { type: 'string', description: "Exact name of an installed Office theme from list_themes (not a path)." },
+        slides: { type: 'array', items: { type: 'number' }, description: '1-based slide numbers to restyle; omit or leave empty for all slides.' },
+        path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
+        followMasterBackground: { type: 'boolean', description: "Default true: restyled slides that have their own background (read_slide says so) go back to the theme's, so the theme shows. false keeps their own backgrounds, and the theme's background will not be visible on them." },
+      },
     },
   },
   {

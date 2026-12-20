@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   approvals: {} as Record<string, string[]>,
   bridge: null as any,
   hostCalls: [] as string[],
+  pdfCalls: [] as Array<{ skill: string; path: string }>,
   skillServer: null as null | { url: string; allowUpload: boolean },
 }))
 
@@ -24,10 +25,14 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   postTlsBypass: () => {},
   reloadWithNewSkills: () => { h.hostCalls.push('reload-with-new-skills') },
   injectedSkillServer: () => h.skillServer,
+  readSkillPdf: async (skill: string, path: string) => { h.pdfCalls.push({ skill, path }); return { ok: false, code: 'bad_file', error: `refused ${path}` } },
   injectedApp: () => 'Word',
   installSkill: async (s: { apps: string[] }) => { h.hostCalls.push('skill-install'); return { ok: true, data: { apps: s.apps } } },
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
   removeSkill: async () => ({ ok: true, data: { apps: [] } }),
+  openSkillFolder: async () => ({ ok: true, data: { name: 'x' } }),
+  restoreSkill: async () => ({ ok: true, data: { name: 'x' } }),
+  readLocalSkill: async () => ({ ok: true, data: { name: 'x', description: '', argumentHint: '', body: '', files: [] } }),
   listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   pickSkillFolder: async () => ({ ok: true, data: null }),
   packSkill: async () => ({ ok: false, code: 'x', error: 'x' }),
@@ -218,6 +223,23 @@ describe('skills in the app shell', () => {
     expect(results[0].results[0].output).toContain('- references/style.md')
   })
 
+  it('offers save_skill only when the app has create-skill, and not in Read only', async () => {
+    const { send } = boot()
+    send('hi')
+    await flush()
+    expect(toolNames()).not.toContain('save_skill')
+    h.skills = [REPORT, { ...REPORT, name: 'create-skill', dir: 'C:\\skills\\create-skill', files: [] }]
+    const b = boot()
+    b.send('hi')
+    await flush()
+    expect(toolNames()).toContain('save_skill')
+    await b.reply()
+    b.root.querySelector<HTMLElement>('.ai-mode-menu-item[data-mode="readOnly"]')!.click()
+    b.send('again')
+    await flush()
+    expect(toolNames()).not.toContain('save_skill')
+  })
+
   it('sends read_skill_file to the app, also in Read only', async () => {
     const { root, send } = boot()
     root.querySelector<HTMLElement>('.ai-mode-menu-item[data-mode="readOnly"]')!.click()
@@ -228,6 +250,21 @@ describe('skills in the app shell', () => {
     h.streams[0]!.cb.onDone()
     await flush()
     expect(h.toolCalls.map((c) => c.name)).toEqual(['read_skill_file'])
+  })
+
+  it('reads a skill .pdf in the page (never in the app), and any other file in the app', async () => {
+    h.pdfCalls = []
+    const { send } = boot()
+    send('read the policy')
+    await flush()
+    h.streams[0]!.cb.onToolCall({ id: 't1', name: 'read_skill_file', input: { skill: 'report', path: 'refs/Policy.PDF ' } })
+    h.streams[0]!.cb.onDone()
+    await flush()
+    expect(h.toolCalls).toEqual([])
+    expect(h.pdfCalls).toEqual([{ skill: 'report', path: 'refs/Policy.PDF' }])
+    const results = h.streams.at(-1)!.req.messages.filter((m: any) => m.role === 'tool')
+    expect(results[0].results[0].output).toBe('refused refs/Policy.PDF')
+    expect(results[0].results[0].isError).toBe(true)
   })
 
   it('without skills, the tools and prompt are what the app configured and /text is sent as typed', async () => {
@@ -244,9 +281,12 @@ describe('skills in the app shell', () => {
 describe('the Marketplace in the app shell', () => {
   beforeEach(() => { h.skills = []; h.approvals = {} })
 
-  it('has no marketplace button without a skill server in the policy', () => {
+  it('has the Skills button without a skill server, with only the Installed tab', () => {
     h.skillServer = null
-    expect(boot().root.querySelector('[data-t-title="marketplace"]')).toBeNull()
+    const { root } = boot()
+    root.querySelector<HTMLElement>('[data-t-title="marketplace"]')!.click()
+    const tabs = [...root.querySelectorAll<HTMLElement>('.mk-tab')].map((b) => b.dataset.tab)
+    expect(tabs).toEqual(['installed'])
   })
 
   it('installing from the marketplace shows the banner, and the next new chat reloads with it', async () => {

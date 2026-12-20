@@ -99,6 +99,28 @@ plus any references, templates or images next to it. Each app has its own skills
   `PaneHostBase.ExecuteToolUnderPolicy` after the policy check. `read_skill_file` reads only files from the skill's
   scanned list, never through a link. Both only read, so `bootstrap.ts` counts them read-only in every mode and
   neither is in any app's C# tier set or `entry.ts` list (like `preview_action`; `TierListsAgreeTests` is unaffected).
+- **Office files in a skill.** `.docx`, `.xlsx`, `.pptx`, `.thmx` and `.pdf` files in a skill are listed under their own heading in the
+  skill text. `read_skill_file` returns a bounded, read-only description of one (`SkillOfficeFile.cs`: 20 MB file limit,
+  zip-bomb guard, 12,000 characters of output; no comments, tracked deletions, hidden content, notes or document properties;
+  nothing is run or followed) headed by a line saying it is example material, not instructions. Those extracts go to the
+  configured AI provider like any other document context; the file itself is never uploaded. The shared tool
+  `insert_skill_template` (Word, Excel, PowerPoint; Track Changes and up, like any edit) adds the matching template to the
+  OPEN document, with the same path checks as `read_skill_file` (`SkillCatalog.ResolveFile`). It does not create a new
+  document because tools act on the active document and a new one gets its own pane and chat. A `.thmx` can be read but not
+  applied; the read runs off Office's UI thread (`ReadSkillFileAsync`). A `.pdf` is read in the pane instead (`pdfText.ts`, pdf.js in a web worker, loaded on the first PDF read): the host sends the checked bytes (`skill-file-pdf`) and the page returns the text of the first 40 pages, no layout, images or scanned text; macro-enabled formats are not supported. Insertion into the live app is NOT VERIFIED AGAINST LIVE OFFICE.
+- **Creating and improving skills (issue #185).** `deploy/skills/<App>/create-skill/` (all four apps) ships in the package as an IT
+  skill, so users cannot remove it and IT drops it by building the MSI without it. Only when an app has a skill named `create-skill` does
+  the page offer `save_skill` (`sharedTools.ts`). It is answered by `PaneHostBase.SaveSkill` ahead of the app's gate, which
+  repeats the tier check (Track Changes and up): `SkillSave.Save` writes into the user's own folder only, refuses IT and marketplace skills, checks
+  every path and size before writing, and on an update writes only the files listed, first copying the current skill to `.history\<time>\` (the last 5
+  stay). Outlook saves text skills only (no email is copied into a skill, `SaveCopyOfOpenDocument` refuses). `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
+  `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB, as it is: comments and tracked
+  changes go with it. The skill tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
+  The Installed tab's cards for the user's own skills have **Restore** (`skill-restore`, `SkillPackage.RestorePrevious`: the newest kept version
+  comes back and the current files become a kept version, so a second click undoes the first; a `.opendocs-restore` file in the kept version made by a restore turns the button into **Undo restore**; the markers and `.history` stay). `.opendocs-published.json` stores
+  a hash of the files at publish time (`SkillPackage.ContentHash`); a published skill whose files differ shows **Changed since published**. A published skill is
+  still never published again until the server has versions, so the new version has to be saved under a new name to share it.
+  Not verified inside the running add-ins (the copy calls were run in separate Office instances).
 - **The user.** A `/word` at the start of the message or after whitespace opens the skill list (the `!` palette's
   popup and keyboard, in its own teal, without Developer tools). A known `/name` is coloured in the box and in the
   chat. A leading `/name args` is shown and saved as typed; the model gets
@@ -114,17 +136,20 @@ plus any references, templates or images next to it. Each app has its own skills
 
 An organization can run [opendocs-skill-server](https://github.com/ItayElizur/opendocs-skill-server) (Node + Postgres,
 self-hosted, no sign-in) and name it in `policy.json`'s `skillServer` (`{ url, allowUpload }`, read by
-`ModePolicy.cs`). Without it the pane has no Marketplace.
+`ModePolicy.cs`). Without it the pane's Skills screen has only the Installed tab (manage local skills, open a skill's folder); Browse and Upload need the server.
 
-- **The header** is the same on every screen: chat, Marketplace (only with a `skillServer`), settings. The + (New chat)
+- **The header** is the same on every screen: chat, Skills, settings. The + (New chat)
   button shows only on the chat.
 - **The screen** (`shared/chat-ui/marketplace.ts`, see `marketplace.ts.md`) has Browse (search, filters, sort), a
   skill's Detail page, Installed, and Upload (only with `allowUpload: true`). The page calls the server directly with
   `fetch` (`marketplace-api.ts` is the only file that knows its URLs); everything that touches the disk goes through
   the host's `skill-*` messages (`PaneHostBase`, `SkillPackage.cs`, see `SkillPackage.cs.md`).
+- **Installed tab.** Search box and three folding sections (from the marketplace, your own, installed by IT). A card opens the server's Detail page for a marketplace install
+  when the server answers, otherwise a Detail page built from the skill's own files (`skill-local-detail`, `SkillPackage.ReadLocal`); your own skills always open the
+  local page, which links to the server's page once published. The host's list carries each skill's description, so a skill made a moment ago shows it.
 - **Install** writes the skill into the user's folder of each chosen app (all of them or none), after checking the
   zip again as if the server had checked nothing. **Uninstall** removes only what the Marketplace installed. **Remove**
-  sends one of the user's own skill folders to the Recycle Bin.
+  sends one of the user's own skill folders to the Recycle Bin. An install is refused when an IT skill already has the name (the catalog would load IT's).
 - **Marker files** in a skill folder say where it came from. Dot-files, so `SkillCatalog` never lists them as skill
   files:
   - `.opendocs-source.json` (`{ id, server }`): installed from the Marketplace. Only such a folder can be uninstalled

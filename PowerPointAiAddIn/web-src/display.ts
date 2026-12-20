@@ -85,9 +85,17 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Edit master element', he: 'עריכת רכיב באב' },
     description: { en: 'Adds, moves, or removes an element on the slide master or one layout.', he: 'מוסיף, מזיז או מסיר רכיב באב השקופיות או בפריסה אחת.' },
   },
+  list_themes: {
+    label: { en: 'List themes', he: 'רשימת ערכות נושא' },
+    description: { en: "Lists the presentation's designs and PowerPoint's own installed themes.", he: 'מציג את העיצובים שבמצגת ואת ערכות הנושא המותקנות של PowerPoint.' },
+  },
   read_master: {
     label: { en: 'Read slide master', he: 'קריאת אב השקופיות' },
     description: { en: 'Lists the slide master\'s or a layout\'s shapes, or the deck\'s layout names.', he: 'מציג את האובייקטים באב השקופיות או בפריסה, או את שמות הפריסות במצגת.' },
+  },
+  apply_theme: {
+    label: { en: 'Apply theme', he: 'החלת ערכת נושא' },
+    description: { en: "Restyles all or chosen slides with a theme from the presentation, PowerPoint's own themes, or a skill.", he: 'מעצב מחדש את כל השקופיות או שקופיות נבחרות בערכת נושא מהמצגת, מערכות הנושא של PowerPoint או של מיומנות.' },
   },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },

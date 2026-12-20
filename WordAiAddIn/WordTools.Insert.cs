@@ -58,6 +58,11 @@ namespace WordAiAddIn
 
             int? afterBlockIndex = input.TryGetProperty("afterBlockIndex", out var abEl) && abEl.ValueKind == JsonValueKind.Number
                 ? abEl.GetInt32() : (int?)null;
+            if (ToolArgs.OptionalFlag(input, "atCursor"))
+            {
+                if (afterBlockIndex.HasValue) throw new ArgumentException("insert_content: give atCursor or afterBlockIndex, not both.");
+                afterBlockIndex = CursorBlockIndex();
+            }
             int paragraphsBefore = doc.Paragraphs.Count;
             // After the last paragraph (or no anchor) the content appends; anywhere else it goes before the next paragraph.
             bool atEnd = !afterBlockIndex.HasValue || afterBlockIndex.Value >= paragraphsBefore - 1;

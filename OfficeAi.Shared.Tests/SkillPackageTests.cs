@@ -323,4 +323,39 @@ public class SkillPackageTests : IDisposable
         Assert.Equal("no_skill_md", Code(() => SkillPackage.CheckUploadZip(Zip(("a/SKILL.md", Md("a"), 0), ("b/x.md", "x", 0)))));
         Assert.Equal("unsafe_path", Code(() => SkillPackage.CheckUploadZip(Zip(("SKILL.md", Md("a"), 0), ("../x.md", "x", 0)))));
     }
+
+    private string MakeSkill(string root, string name, string body = "Do the thing.")
+    {
+        string dir = Path.Combine(root, name);
+        Directory.CreateDirectory(Path.Combine(dir, "ref"));
+        File.WriteAllText(Path.Combine(dir, "SKILL.md"), "---\nname: " + name + "\ndescription: Does a thing\n---\n" + body);
+        File.WriteAllText(Path.Combine(dir, "ref", "a.md"), "x");
+        return dir;
+    }
+
+    [Fact]
+    public void FindDir_PrefersIt_ThenTheUsersFolder_AndRefusesBadOrMissingNames()
+    {
+        string own = MakeSkill(Word, "alpha");
+        string it = MakeSkill(Path.Combine(_root, "it"), "alpha");
+        Assert.Equal(it, SkillPackage.FindDir(Word, it, "alpha"));
+        Assert.Equal(own, SkillPackage.FindDir(Word, null, "alpha"));
+        Assert.Equal("not_installed", Assert.Throws<SkillPackageException>(() => SkillPackage.FindDir(Word, null, "beta")).Code);
+        Assert.Equal("bad_name", Assert.Throws<SkillPackageException>(() => SkillPackage.FindDir(Word, null, "..\\x")).Code);
+    }
+
+    [Fact]
+    public void ReadLocal_ReturnsInstructionsAndFiles_AndRefusesAFolderWithoutSkillMd()
+    {
+        var s = SkillPackage.ReadLocal(MakeSkill(Word, "alpha", "Step one."));
+        Assert.Equal("alpha", s.name);
+        Assert.Equal("Does a thing", s.description);
+        Assert.Contains("Step one.", s.body);
+        Assert.Contains(s.files, f => f.path == "ref/a.md" && f.size == 1);
+        string json = System.Text.Json.JsonSerializer.Serialize(s); // what the pane receives
+        Assert.Contains("\"description\":\"Does a thing\"", json);
+        Assert.Contains("\"path\":\"ref/a.md\"", json);
+        Directory.CreateDirectory(Path.Combine(Word, "empty"));
+        Assert.Equal("not_installed", Assert.Throws<SkillPackageException>(() => SkillPackage.ReadLocal(Path.Combine(Word, "empty"))).Code);
+    }
 }

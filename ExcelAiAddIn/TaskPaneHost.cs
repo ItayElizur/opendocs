@@ -28,6 +28,17 @@ namespace ExcelAiAddIn
             return Task.FromResult(WithEditHint(ExcelTools.Execute(GetChatId(), name, input)));
         }
 
+        // save_skill with includeOpenDocument: SaveCopyAs leaves the open workbook as it is. Only a plain .xlsx can be a skill file.
+        // NOT VERIFIED inside the running add-in (SaveCopyAs checked in a separate Excel instance).
+        protected override string SaveCopyOfOpenDocument(string folder)
+        {
+            if (_workbook.FileFormat != Excel.XlFileFormat.xlOpenXMLWorkbook)
+                throw new SkillPackageException("not_supported", "Only a plain .xlsx workbook can be copied into a skill (this one is a macro-enabled, binary or older format).");
+            string path = System.IO.Path.Combine(folder, SkillCopyName(_workbook.Name) + ".xlsx");
+            _workbook.SaveCopyAs(path);
+            return path;
+        }
+
         protected override string GetChatId()
         {
             // A saved id is final; an "unsaved-" id re-checks the workbook's Path on every call so saving

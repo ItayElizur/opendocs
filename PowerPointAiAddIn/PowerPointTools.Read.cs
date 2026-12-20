@@ -145,6 +145,10 @@ namespace PowerPointAiAddIn
             foreach (var kv in TransitionEffectMap) { if (kv.Value == slide.SlideShowTransition.EntryEffect) { transitionName = kv.Key; break; } }
             sb.AppendLine("Transition: " + (transitionName ?? (slide.SlideShowTransition.EntryEffect == PowerPoint.PpEntryEffect.ppEffectNone ? "none" : slide.SlideShowTransition.EntryEffect.ToString())));
 
+            sb.AppendLine(slide.FollowMasterBackground == Microsoft.Office.Core.MsoTriState.msoTrue
+                ? "Background: follows the slide master (the theme's)."
+                : "Background: its own, not the theme's (set_slide background \"master\" returns it to the theme's).");
+
             int animCount = slide.TimeLine.MainSequence.Count;
             if (animCount > 0) sb.AppendLine(animCount + " animation(s) - call read_slide (view=animations) to see them.");
 

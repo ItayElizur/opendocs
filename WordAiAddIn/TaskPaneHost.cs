@@ -39,6 +39,16 @@ namespace WordAiAddIn
             return Task.FromResult(result);
         }
 
+        // save_skill with includeOpenDocument: an export of the whole body (with styles, headers and footers) as a .docx. Not
+        // Document.SaveCopyAs, which never returned in a live test; ExportFragment leaves the open document untouched.
+        // NOT VERIFIED inside the running add-in (checked in a separate Word instance).
+        protected override string SaveCopyOfOpenDocument(string folder)
+        {
+            string path = System.IO.Path.Combine(folder, SkillCopyName(_document.Name) + ".docx");
+            _document.Content.ExportFragment(path, Word.WdSaveFormat.wdFormatXMLDocument);
+            return path;
+        }
+
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
         // the document's Path on each call, so the first use after save migrates
         // chat history/doc settings onto the real per-file id. See TaskPaneHost.cs.md.
@@ -141,6 +151,10 @@ namespace WordAiAddIn
                 DebugLog.WriteException("OnSelectionChanged: object detection", ex);
             }
 
+            // Nothing selected and no object, cursor in the body text: only a flag, no paragraph count (that count cost up to a few
+            // hundred ms per caret pause in a very large document). The tools resolve the cursor themselves when they run (atCursor).
+            bool caretInBody = !hasSelection && objectKind == null && selection.StoryType == Word.WdStoryType.wdMainTextStory;
+
             // A plain click inside a table cell or on a chart/SmartArt shape does
             // NOT set Start != End the way dragging across text does, so a detected
             // object also counts as "has selection" downstream. See TaskPaneHost.cs.md.
@@ -162,6 +176,7 @@ namespace WordAiAddIn
                 listItems,
                 objectKind,
                 objectIndex,
+                caretInBody,
             }, signature);
         }
 
