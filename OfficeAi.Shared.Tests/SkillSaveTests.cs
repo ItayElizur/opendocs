@@ -155,11 +155,15 @@ public class SkillSaveTests : IDisposable
         SkillSave.Save(_root, up, new string[0], () => t);
         Assert.False(File.Exists(Path.Combine(Dir("recap"), "a.md")));
 
-        SkillPackage.RestorePrevious(_root, "recap", () => t.AddMinutes(1));
+        Assert.False(SkillPackage.ScanUserRoot("Word", _root).Single().NextIsUndo);
+        Assert.False(SkillPackage.RestorePrevious(_root, "recap", () => t.AddMinutes(1)));
+        Assert.True(SkillPackage.ScanUserRoot("Word", _root).Single().NextIsUndo); // the next click undoes this restore
         Assert.Contains("v1", File.ReadAllText(Path.Combine(Dir("recap"), "SKILL.md")));
         Assert.Equal("A1", File.ReadAllText(Path.Combine(Dir("recap"), "a.md")));
 
-        SkillPackage.RestorePrevious(_root, "recap", () => t.AddMinutes(2)); // undoes the restore
+        Assert.True(SkillPackage.RestorePrevious(_root, "recap", () => t.AddMinutes(2))); // undoes the restore
+        Assert.False(SkillPackage.ScanUserRoot("Word", _root).Single().NextIsUndo);
+        Assert.Equal("Writes the report.", SkillPackage.ScanUserRoot("Word", _root).Single().Description);
         Assert.Contains("v2", File.ReadAllText(Path.Combine(Dir("recap"), "SKILL.md")));
         Assert.False(File.Exists(Path.Combine(Dir("recap"), "a.md")));
         Assert.Single(Directory.GetDirectories(Path.Combine(Dir("recap"), SkillSave.HistoryDir)));
