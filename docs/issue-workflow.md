@@ -82,3 +82,15 @@ If a question surfaces while building, stop, open a `grill` ticket, and mark the
 
 Give each one a concrete question and a stopping point ("compare A and B on X and Y,
 then recommend"), so it ends in a recommendation instead of an open-ended search.
+
+## The issue agent
+
+A GitHub Actions agent (`.github/workflows/issue-agent.yml`, Gemini) triages every new issue and may work on some.
+
+Size and type are separate labels. Size is the agent's call: `bugfix`, `minor` or `major`. Type is the table above.
+
+The agent takes only `bugfix` or `minor` tickets filed or answered by a maintainer, with no `needs-info`, `needs-reporter`, `blocked` or `agent-started` label:
+
+- `develop` + `ready`: it opens a PR against `dev`.
+- `research`: it posts a **Findings** comment. The owner reviews it and closes the ticket.
+- `grill`, or anything `major`: never; they need the owner.
