@@ -5,7 +5,7 @@ name: Issue agent
 #    (PR against dev); a `research` ticket gets a Findings comment. See docs/issue-workflow.md.
 on:
   issues:
-    types: [opened]
+    types: [opened, labeled]
   issue_comment:
     types: [created]
 
@@ -15,10 +15,12 @@ concurrency:
 
 jobs:
   triage:
+    timeout-minutes: 15
     # Issues only (not PR comments), never react to bots (our own comments would loop).
     if: >-
       github.event.issue.pull_request == null &&
       github.event.issue.state == 'open' &&
+      !contains(github.event.issue.labels.*.name, 'agent-started') &&
       github.event.sender.type != 'Bot'
     runs-on: ubuntu-latest
     permissions:
@@ -28,7 +30,8 @@ jobs:
       mode: ${{ steps.decide.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
-      - uses: google-github-actions/run-gemini-cli@v0
+      - if: github.event.action != 'labeled'
+        uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: "true"
@@ -78,11 +81,18 @@ jobs:
           mode=none
           if $trusted && { has bugfix || has minor; } \
              && ! has needs-info && ! has needs-reporter && ! has blocked && ! has agent-started; then
-            if has develop && has ready; then mode=fix; elif has research; then mode=research; fi
+            # A fix agent can run commands, so it must not read untrusted people's comments (prompt injection).
+            # Bots are ignored; research is read-only and may proceed.
+            untrusted=$(gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments --paginate \
+              -q '[.[] | select(.user.type != "Bot") | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not)] | length' | awk '{s+=$1} END{print s+0}')
+            if has develop && has ready; then
+              if [ "${untrusted:-0}" = 0 ]; then mode=fix; fi
+            elif has research; then mode=research; fi
           fi
           echo mode=$mode >> "$GITHUB_OUTPUT"
 
   fix:
+    timeout-minutes: 45
     needs: triage
     if: needs.triage.outputs.mode == 'fix'
     runs-on: ubuntu-latest
@@ -138,6 +148,7 @@ jobs:
             4. If the task turns out to be larger than bugfix/minor, stop, change nothing, and comment on the issue why (swap the label to `major`).
 
   research:
+    timeout-minutes: 20
     needs: triage
     if: needs.triage.outputs.mode == 'research'
     runs-on: ubuntu-latest
