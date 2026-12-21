@@ -746,7 +746,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-tools-list" id="toolsList"></div>
         </div>
         <div class="ai-settings-section">
-          <h4><span data-t="sectionDocMessage">App guidelines</span> <button type="button" class="ai-header-btn" id="docReloadBtn" data-t-title="reloadDocMessage" aria-label="Reload">&#8635;</button></h4>
+          <h4 class="ai-doc-heading"><span data-t="sectionDocMessage">App guidelines</span> <button type="button" class="ai-header-btn" id="docReloadBtn" data-t-title="reloadDocMessage" aria-label="Reload">&#8635;</button></h4>
           <textarea class="ai-doc-message" id="docMessageInput" data-t-placeholder="docMessagePlaceholder" maxlength="8192"></textarea>
           <p class="ai-settings-section-note" data-t="docMessageSaveNote">Applies at the start of the next New chat, not the current conversation.</p>
         </div>
