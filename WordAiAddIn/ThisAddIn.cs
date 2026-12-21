@@ -15,6 +15,7 @@ namespace WordAiAddIn
         {
             public CustomTaskPane Pane;
             public TaskPaneHost Control;
+            public object Doc;
         }
 
         // Keyed by the window's Hwnd rather than the Word.Window RCW: reference
@@ -80,7 +81,15 @@ namespace WordAiAddIn
         {
             int hwnd = window.Hwnd;
             PaneEntry existing;
-            if (_panes.TryGetValue(hwnd, out existing)) return existing;
+            if (_panes.TryGetValue(hwnd, out existing))
+            {
+                // File > Open from an untouched blank document can reuse the window (same hwnd) for the
+                // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
+                if (OfficeAi.Shared.ComIdentity.SameOrUnknown(existing.Doc, () => window.Document)) return existing;
+                _panes.Remove(hwnd);
+                try { existing.Pane.Visible = false; this.CustomTaskPanes.Remove(existing.Pane); } catch { }
+                try { existing.Control.Dispose(); } catch { }
+            }
 
             // Add returns false if hwnd is already present, so a reentrant call for
             // the same window bails out here (see _paneCreationInProgress above).
@@ -93,7 +102,6 @@ namespace WordAiAddIn
                 pane.Visible = true;
 
                 PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -103,22 +111,6 @@ namespace WordAiAddIn
             }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch
-            {
-                // Best-effort - a transient COM exception (e.g. pane docked top/bottom)
-                // must not propagate and reveal the debug status label.
-            }
-        }
 
         // Single hook covering every path that produces a window needing a pane:
         // File > Open, File > New, a double-clicked file, View > New Window.

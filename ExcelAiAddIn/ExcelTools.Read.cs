@@ -97,9 +97,12 @@ namespace ExcelAiAddIn
             {
                 return new ToolResult { Output = "Range exceeds 200-cell cap.", IsError = true, Summary = "read_formats" };
             }
-            var sb = new System.Text.StringBuilder();
+            var found = new List<KeyValuePair<string, string>>();
             foreach (Excel.Range cell in range.Cells)
             {
+                // A merged area reports once, from its top-left cell; the covered cells would repeat it.
+                if (cell.MergeCells is bool merged && merged
+                    && cell.Address[false, false] != ((Excel.Range)cell.MergeArea.Cells[1, 1]).Address[false, false]) continue;
                 bool bold = (bool)(cell.Font.Bold ?? false);
                 bool italic = (bool)(cell.Font.Italic ?? false);
                 object underlineRaw = cell.Font.Underline;
@@ -115,26 +118,42 @@ namespace ExcelAiAddIn
                 int rotation = cell.Orientation is int rot ? rot : 0;
                 int indent = cell.IndentLevel is int ind ? ind : 0;
                 bool hasBorder = false;
-                foreach (Excel.XlBordersIndex idx in BorderEdgeMap.Values)
+                var borderParts = new List<string>();
+                foreach (string edge in new[] { "left", "top", "bottom", "right" })
                 {
-                    // LineStyle is late-bound: an int, not the enum.
-                    if (Convert.ToInt32(cell.Borders[idx].LineStyle) != (int)Excel.XlLineStyle.xlLineStyleNone) { hasBorder = true; break; }
+                    Excel.Border b = cell.Borders[BorderEdgeMap[edge]];
+                    // LineStyle/Weight/Color are late-bound: ints, not the enums.
+                    int ls = Convert.ToInt32(b.LineStyle);
+                    if (ls == (int)Excel.XlLineStyle.xlLineStyleNone) continue;
+                    hasBorder = true;
+                    borderParts.Add(edge + "=" + CellFormatText.Border(ls, Convert.ToInt32(b.Weight), Convert.ToInt32(b.Color)));
                 }
+                // Diagonals and inside edges still count for the default-format test, as before.
+                foreach (var idx in new[] { Excel.XlBordersIndex.xlDiagonalDown, Excel.XlBordersIndex.xlDiagonalUp })
+                    if (Convert.ToInt32(cell.Borders[idx].LineStyle) != (int)Excel.XlLineStyle.xlLineStyleNone) { hasBorder = true; borderParts.Add(idx == Excel.XlBordersIndex.xlDiagonalDown ? "diagonalDown" : "diagonalUp"); }
+                int fillPattern = Convert.ToInt32(cell.Interior.Pattern);
+                string fillColor = CellFormatText.Fill(fillPattern, Convert.ToInt32(cell.Interior.Color));
+                string patternName = CellFormatText.FillPattern(fillPattern);
+                if (patternName != null) fillColor += " pattern=" + patternName + " patternColor=" + ColorUtil.OleToHex(Convert.ToInt32(cell.Interior.PatternColor));
+                string fontColor = ColorUtil.OleToHex(Convert.ToInt32(cell.Font.Color));
+                // Excel's default font colour is automatic (black); anything else is explicit formatting.
+                bool hasFontColor = fontColor != "#000000";
 
                 // Must cover everything format_range can set (PP-13) - missing a property here would filter
                 // a cell as "unformatted" and drop it in a read-modify-write cycle.
                 bool hasDefaultFormat = !bold && !italic && !underline && !strikethrough
                     && (numberFormat == "General" || numberFormat == null)
                     && hAlign == Excel.XlHAlign.xlHAlignGeneral && vAlign == Excel.XlVAlign.xlVAlignBottom
-                    && !wrapText && rotation == 0 && indent == 0 && !hasBorder;
+                    && !wrapText && rotation == 0 && indent == 0 && !hasBorder && fillColor == "none" && !hasFontColor;
                 if (hasDefaultFormat) continue; // only explicitly-formatted cells
 
-                sb.AppendLine($"{cell.Address[false, false]}: bold={bold}, italic={italic}, underline={underline}, " +
+                found.Add(new KeyValuePair<string, string>(cell.Address[false, false], $"bold={bold}, italic={italic}, underline={underline}, " +
                     $"strikethrough={strikethrough}, fontName={fontName}, fontSize={fontSize}, numberFormat={numberFormat}, " +
                     $"horizontalAlignment={HAlignName(hAlign)}, verticalAlignment={VAlignName(vAlign)}, wrapText={wrapText}, " +
-                    $"textRotation={rotation}, indent={indent}, hasBorder={hasBorder}");
+                    $"textRotation={rotation}, indent={indent}, " +
+                    $"fillColor={fillColor}, fontColor={fontColor}, borders={(hasBorder ? string.Join(" ", borderParts) : "none")}"));
             }
-            return new ToolResult { Output = sb.ToString(), Summary = "read_formats" };
+            return new ToolResult { Output = string.Join("\n", CellFormatText.GroupByDescription(found)), Summary = "read_formats" };
         }
 
         private static string HAlignName(Excel.XlHAlign v)

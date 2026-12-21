@@ -11,7 +11,6 @@ vi.mock('../web-src/app-shell/bridge', () => ({
     new Promise((resolve, reject) => h.toolCalls.push({ name, input, resolve, reject })),
   initBridge: () => {},
   persistMessage: () => {},
-  postCollapse: () => {},
   postMode: () => {},
   injectedDisabledModes: () => [],
   injectedApprovals: () => h.approvals,
