@@ -1185,6 +1185,14 @@ describe('mountChatUI', () => {
     expect(root.querySelector('[data-group="outOfScope"] summary')!.textContent).toBe('Out of scope (0)')
   })
 
+  it('the reload button next to the app guidelines asks the host to reload them', () => {
+    const onReloadDocMessage = vi.fn()
+    const { root } = setup({ onReloadDocMessage })
+    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('#docReloadBtn')!.click()
+    expect(onReloadDocMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('Save fires onSettingsSave once with docSystemMessage and registeredTools; field input alone does not fire it', () => {
     const { root, handle, onSettingsSave } = setup()
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
