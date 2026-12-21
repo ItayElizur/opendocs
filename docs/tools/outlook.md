@@ -33,7 +33,7 @@ shared-calendar path — each because the COM object model either can't do the j
   reopen) was run live by the operator on 2026-11-28.
 - **Per-mailbox chat.** `GetChatId()` returns `mbx-` + `SHA256(primary SMTP)[:16]` —
   one rolling conversation per mailbox. No file path, so none of Word/Excel/
-  PowerPoint's provisional-id / `ChatStore.Migrate` / `DocSettingsStore` save
+  PowerPoint's provisional-id / `ChatStore.Migrate` save
   lifecycle applies. Primary SMTP is resolved lazily (`ExchangeUser.PrimarySmtpAddress`
   → `PR_SMTP_ADDRESS` proptag → `AddressEntry.Address` → first account → display name).
 - **Pane lifecycle.** `Explorer` has no `Hwnd`, so panes are keyed by the COM

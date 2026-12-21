@@ -53,8 +53,6 @@ namespace OfficeAi.Shared
                 && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
         }
 
-        public event Action<int> RequestPaneWidth;
-
         // paneKind: null for an app's main pane; Outlook's item window passes "mail" or "appointment", which the page
         // reads as window.__opendocsPaneKind to offer that window's own modes and tools.
         protected PaneHostBase(string appDataFolderName, string paneKind = null)
@@ -338,15 +336,6 @@ namespace OfficeAi.Shared
                     // A mode the policy switches off is never handed to the app, so it cannot leak to another pane's calls.
                     if (_mode != null && !ModePolicy.Blocks(_disabledModes, _mode)) SetEditingMode(_mode.Value);
                     break;
-                case "collapse-pane":
-                    RequestPaneWidth?.Invoke(34);
-                    break;
-                case "expand-pane":
-                    RequestPaneWidth?.Invoke(420);
-                    break;
-                // The document system message; both branches use GetChatId()
-                // so they inherit the per-document keying and lazy-COM-
-                // resolution rule for free, same as chat history above.
                 // The page lost keyboard focus (to another program, or to the document): see StartFocusReturnWatch.
                 case "pane-blur":
                     StartFocusReturnWatch();
@@ -354,8 +343,9 @@ namespace OfficeAi.Shared
                 case "pane-click":
                     OnPaneClick();
                     break;
+                // The app's system message, shared by every document (one file per app; see DocSettingsStore).
                 case "load-doc-settings":
-                    DocSettings settings = DocSettingsStore.Load(_appDataFolderName, GetChatId());
+                    DocSettings settings = DocSettingsStore.Load(_appDataFolderName);
                     PostMessage(new { kind = "doc-settings-loaded", systemMessage = settings.SystemMessage });
                     break;
                 // Provider API keys (provider id -> key); stored encrypted, see SecretStore.
@@ -370,7 +360,7 @@ namespace OfficeAi.Shared
                     string systemMessage = root.TryGetProperty("systemMessage", out var sm) && sm.ValueKind == JsonValueKind.String
                         ? sm.GetString()
                         : "";
-                    DocSettingsStore.Save(_appDataFolderName, GetChatId(), new DocSettings { SystemMessage = systemMessage });
+                    DocSettingsStore.Save(_appDataFolderName, new DocSettings { SystemMessage = systemMessage });
                     break;
                 // One-shot: Office's theme is read once when the pane boots,
                 // never re-checked afterward (by design - see OfficeTheme.cs).

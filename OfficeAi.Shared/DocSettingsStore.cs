@@ -9,7 +9,7 @@ namespace OfficeAi.Shared
         public string SystemMessage;
     }
 
-    // Per-document settings (currently just the free-text system message),
+    // Per-app settings (currently just the free-text system message, one file per app),
     // modeled on ChatStore but a single JSON document per file rather than an
     // append-only log - kept in its own DocSettings\ folder, sibling to
     // ChatHistory\, so the chat-log loader never sees a non-.jsonl file.
@@ -27,14 +27,14 @@ namespace OfficeAi.Shared
             return dir;
         }
 
-        private static string SettingsPath(string appDataFolderName, string chatId)
+        private static string SettingsPath(string appDataFolderName)
         {
-            return Path.Combine(StoreDir(appDataFolderName), chatId + ".json");
+            return Path.Combine(StoreDir(appDataFolderName), "app.json");
         }
 
-        public static DocSettings Load(string appDataFolderName, string chatId)
+        public static DocSettings Load(string appDataFolderName)
         {
-            string path = SettingsPath(appDataFolderName, chatId);
+            string path = SettingsPath(appDataFolderName);
             if (!File.Exists(path)) return new DocSettings { SystemMessage = "" };
 
             try
@@ -59,12 +59,12 @@ namespace OfficeAi.Shared
             }
         }
 
-        public static void Save(string appDataFolderName, string chatId, DocSettings settings)
+        public static void Save(string appDataFolderName, DocSettings settings)
         {
             string message = settings.SystemMessage ?? "";
             if (message.Length > MaxSystemMessageChars) message = message.Substring(0, MaxSystemMessageChars);
 
-            string path = SettingsPath(appDataFolderName, chatId);
+            string path = SettingsPath(appDataFolderName);
             string json = JsonSerializer.Serialize(new { systemMessage = message });
 
             // Atomic write: write to a temp file in the same directory, then
@@ -72,34 +72,8 @@ namespace OfficeAi.Shared
             // truncated file that silently discards the user's guidelines.
             string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(tempPath, json);
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tempPath, path);
-        }
-
-        // Migrates a provisional chat id's settings onto a real one. Non-empty
-        // wins - a single JSON document can't be concatenated like ChatStore's
-        // JSONL. See DocSettingsStore.cs.md.
-        public static void Migrate(string appDataFolderName, string oldChatId, string newChatId)
-        {
-            string oldPath = SettingsPath(appDataFolderName, oldChatId);
-            if (!File.Exists(oldPath)) return;
-
-            try
-            {
-                DocSettings provisional = Load(appDataFolderName, oldChatId);
-                if (!string.IsNullOrEmpty(provisional.SystemMessage))
-                {
-                    Save(appDataFolderName, newChatId, provisional);
-                }
-                File.Delete(oldPath);
-            }
-            catch (Exception)
-            {
-                // Non-fatal: this runs inside pane operations, and an
-                // exception here (locked file, permissions) must not kill the
-                // add-in. Worst case the provisional file is left in place and
-                // retried on the next save.
-            }
+            if (File.Exists(path)) File.Replace(tempPath, path, null);
+            else File.Move(tempPath, path);
         }
     }
 }

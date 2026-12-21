@@ -71,7 +71,6 @@ namespace PowerPointAiAddIn
             if (_chatId != null)
             {
                 ChatStore.Migrate("PowerPointAiAddIn", _chatId, saved);
-                DocSettingsStore.Migrate("PowerPointAiAddIn", _chatId, saved);
             }
             // Sticky: a later Save As does NOT re-key. See TaskPaneHost.cs.md.
             return _chatId = saved;

@@ -15,6 +15,7 @@ namespace ExcelAiAddIn
         {
             public CustomTaskPane Pane;
             public TaskPaneHost Control;
+            public object Doc;
         }
 
         // Keyed by the window's Hwnd rather than the Excel.Window RCW: reference
@@ -80,7 +81,15 @@ namespace ExcelAiAddIn
         {
             int hwnd = window.Hwnd;
             PaneEntry existing;
-            if (_panes.TryGetValue(hwnd, out existing)) return existing;
+            if (_panes.TryGetValue(hwnd, out existing))
+            {
+                // File > Open from an untouched blank document can reuse the window (same hwnd) for the
+                // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
+                if (OfficeAi.Shared.ComIdentity.SameOrUnknown(existing.Doc, () => (Excel.Workbook)window.Parent)) return existing;
+                _panes.Remove(hwnd);
+                try { existing.Pane.Visible = false; this.CustomTaskPanes.Remove(existing.Pane); } catch { }
+                try { existing.Control.Dispose(); } catch { }
+            }
 
             // HashSet<T>.Add returns false if hwnd was already present - a
             // reentrant call for the same window bails out here instead of
@@ -95,7 +104,6 @@ namespace ExcelAiAddIn
                 pane.Visible = true;
 
                 PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -105,22 +113,6 @@ namespace ExcelAiAddIn
             }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch
-            {
-                // Resizing is best-effort - don't let a transient COM exception (e.g. pane docked
-                // top/bottom) surface the debug status label via WebViewBridgeHost's error-status path.
-            }
-        }
 
         // Single hook covering every path that produces a window needing a pane (File > Open/New, a
         // double-clicked file, View > New Window) - each fires this as it becomes active.

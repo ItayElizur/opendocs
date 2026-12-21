@@ -83,13 +83,6 @@
     position: relative;
   }
   .ai-dock[dir='rtl'] { border-left: none; border-right: 1px solid var(--color-border-strong); }
-  .ai-dock.collapsed { width: 34px; }
-  .ai-dock.collapsed .ai-panel { visibility: hidden; }
-  .ai-rail {
-    display: none; width: 34px; height: 100%; align-items: center; justify-content: center;
-    writing-mode: vertical-rl; font-size: 12px; letter-spacing: 2px; color: var(--color-text-tertiary); cursor: pointer;
-  }
-  .ai-dock.collapsed .ai-rail { display: flex; }
 
   .ai-panel { height: 100%; display: flex; flex-direction: column; color: var(--color-text-primary); font-size: 14px; font-family: var(--font-sans); }
 
@@ -397,6 +390,8 @@
   .ai-more-settings-btn[hidden] { display: none; }
 
   .ai-settings-section { margin-bottom: 24px; }
+  /* Heading at the start, reload button at the end: flex follows the page direction, so Hebrew mirrors it. */
+  .ai-settings-section h4.ai-doc-heading { display: flex; align-items: center; justify-content: space-between; }
   .ai-settings-section h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--color-text-tertiary); }
   .ai-settings-section-note { margin: 0 0 10px; font-size: 11px; color: var(--color-text-tertiary); }
 

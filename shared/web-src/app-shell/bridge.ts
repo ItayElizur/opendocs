@@ -456,10 +456,6 @@ export function postMode(mode: string): void {
   chrome.webview.postMessage({ kind: 'set-mode', mode })
 }
 
-export function postCollapse(collapsed: boolean): void {
-  chrome.webview.postMessage({ kind: collapsed ? 'collapse-pane' : 'expand-pane' })
-}
-
 export function postTlsBypass(enabled: boolean): void {
   chrome.webview.postMessage({ kind: 'set-tls-bypass', enabled })
 }
