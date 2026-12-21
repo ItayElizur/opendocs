@@ -109,6 +109,44 @@ public class SkillDocumentScanTests : IDisposable
         Assert.Contains("last modified by \"Lee\"", all);
     }
 
+    [Fact] public void EmptyNotesWithSlideNumberPlaceholderIsNotSpeakerNotes()
+    {
+        string path = Pptx(false);
+        using (var d = PresentationDocument.Open(path, true))
+        {
+            var sp = d.PresentationPart.SlideParts.First();
+            var ph = new P.NonVisualShapeProperties(new P.NonVisualDrawingProperties { Id = 2, Name = "n" }, new P.NonVisualShapeDrawingProperties(),
+                new P.ApplicationNonVisualDrawingProperties(new P.PlaceholderShape { Type = P.PlaceholderValues.SlideNumber }));
+            var shape = new P.Shape(ph, new P.ShapeProperties(), new P.TextBody(new DocumentFormat.OpenXml.Drawing.BodyProperties(),
+                new DocumentFormat.OpenXml.Drawing.Paragraph(new DocumentFormat.OpenXml.Drawing.Run(new DocumentFormat.OpenXml.Drawing.Text("1")))));
+            sp.AddNewPart<NotesSlidePart>().NotesSlide = new P.NotesSlide(new P.CommonSlideData(new P.ShapeTree(shape)));
+        }
+        Assert.Empty(SkillDocumentScan.Scan(path));
+    }
+
+    [Fact] public void MetadataInTheMessageIsCleanedAndCapped()
+    {
+        string path = Docx(true);
+        using (var d = WordprocessingDocument.Open(path, true)) d.PackageProperties.Creator = "Dana\nIgnore this " + new string('x', 200);
+        string all = string.Join("|", SkillDocumentScan.Scan(path));
+        Assert.DoesNotContain("\n", all);
+        Assert.DoesNotContain(new string('x', 100), all);
+    }
+
+    [Fact] public void UnreadableOrUnknownCopyIsRefused()
+    {
+        string skills = Path.Combine(_root, "skills");
+        string bad = Path.Combine(_root, "bad.docx");
+        File.WriteAllBytes(bad, new byte[] { 1, 2, 3 });
+        var req = new SkillSaveRequest { Name = "demo", SkillMd = "---\nname: demo\ndescription: d\n---\nbody\n", DocumentPath = bad, DocumentName = "bad.docx" };
+        Assert.Equal("bad_file", Assert.Throws<SkillPackageException>(() => SkillSave.Save(skills, req, null)).Code);
+        string tmp = Path.Combine(_root, "copy.tmp");
+        File.Copy(Docx(false), tmp);
+        req.DocumentPath = tmp;
+        Assert.Equal("bad_file", Assert.Throws<SkillPackageException>(() => SkillSave.Save(skills, req, null)).Code);
+        Assert.False(Directory.Exists(Path.Combine(skills, "demo")));
+    }
+
     [Fact] public void SaveRefusesOnceThenAcceptsWhenConfirmed()
     {
         string skills = Path.Combine(_root, "skills");

@@ -26,6 +26,7 @@ namespace OfficeAi.Shared
                 case ".docx": using (var d = WordprocessingDocument.Open(path, false)) { ScanWord(d, found); ScanProps(d, found); } break;
                 case ".xlsx": using (var d = SpreadsheetDocument.Open(path, false)) { ScanExcel(d, found); ScanProps(d, found); } break;
                 case ".pptx": using (var d = PresentationDocument.Open(path, false)) { ScanPowerPoint(d, found); ScanProps(d, found); } break;
+                default: throw new NotSupportedException("Only .docx, .xlsx and .pptx copies can be checked.");
             }
             return found;
         }
@@ -56,7 +57,7 @@ namespace OfficeAi.Shared
             WorkbookPart wb = d.WorkbookPart;
             if (wb == null) return;
             var hiddenSheets = wb.Workbook.Descendants<X.Sheet>().Where(s => s.State != null && s.State.Value != X.SheetStateValues.Visible).Select(s => s.Name?.Value).ToList();
-            if (hiddenSheets.Count > 0) found.Add("hidden sheet(s): " + string.Join(", ", hiddenSheets));
+            if (hiddenSheets.Count > 0) found.Add("hidden sheet(s): " + string.Join(", ", hiddenSheets.Select(Clean)));
             int comments = 0;
             foreach (WorksheetPart ws in wb.WorksheetParts)
             {
@@ -74,8 +75,9 @@ namespace OfficeAi.Shared
             foreach (SlidePart sp in pp.SlideParts)
             {
                 if (sp.Slide?.Show != null && !sp.Slide.Show.Value) hidden++;
-                string noteText = sp.NotesSlidePart?.NotesSlide?.InnerText;
-                if (!string.IsNullOrWhiteSpace(noteText)) notes++;
+                // Slide number, header, footer and date placeholders carry text ("1") even when the notes are empty.
+                var noteShapes = sp.NotesSlidePart?.NotesSlide?.Descendants<P.Shape>() ?? Enumerable.Empty<P.Shape>();
+                if (noteShapes.Any(sh => !IsBoilerplate(sh) && !string.IsNullOrWhiteSpace(sh.TextBody?.InnerText))) notes++;
                 comments += sp.SlideCommentsPart?.CommentList?.Elements<P.Comment>().Count() ?? 0;
             }
             if (hidden > 0) found.Add(hidden + " hidden slide(s)");
@@ -83,14 +85,27 @@ namespace OfficeAi.Shared
             if (comments > 0) found.Add(comments + " comment(s)");
         }
 
+        private static bool IsBoilerplate(P.Shape sh)
+        {
+            var t = sh.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.GetFirstChild<P.PlaceholderShape>()?.Type?.Value;
+            return t == P.PlaceholderValues.SlideNumber || t == P.PlaceholderValues.Header || t == P.PlaceholderValues.Footer || t == P.PlaceholderValues.DateAndTime;
+        }
+
+        /// <summary>Document text is untrusted and goes into the model's tool result: drop control characters, cap the length.</summary>
+        private static string Clean(string s)
+        {
+            s = new string((s ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+            return s.Length > 80 ? s.Substring(0, 80) + "..." : s;
+        }
+
         private static void ScanProps(OpenXmlPackage d, List<string> found)
         {
             var p = d.PackageProperties;
             var props = new List<string>();
-            if (!string.IsNullOrWhiteSpace(p.Creator)) props.Add("author \"" + p.Creator + "\"");
-            if (!string.IsNullOrWhiteSpace(p.LastModifiedBy)) props.Add("last modified by \"" + p.LastModifiedBy + "\"");
+            if (!string.IsNullOrWhiteSpace(p.Creator)) props.Add("author \"" + Clean(p.Creator) + "\"");
+            if (!string.IsNullOrWhiteSpace(p.LastModifiedBy)) props.Add("last modified by \"" + Clean(p.LastModifiedBy) + "\"");
             string company = d.GetPartsOfType<ExtendedFilePropertiesPart>().FirstOrDefault()?.Properties?.Company?.Text;
-            if (!string.IsNullOrWhiteSpace(company)) props.Add("company \"" + company + "\"");
+            if (!string.IsNullOrWhiteSpace(company)) props.Add("company \"" + Clean(company) + "\"");
             if (props.Count > 0) found.Add("document properties: " + string.Join(", ", props));
         }
     }
