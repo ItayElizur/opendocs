@@ -390,7 +390,7 @@ export const ALL_WORD_TOOLS = [
       description:
         'Replaces paragraphs [startIndex, endIndex] (0-based, inclusive) with new content. Supply exactly one of text or html (same restricted subset as insert_content, tables included). ' +
         'Empty text deletes the range. preserveFormatting (default true) reapplies the first replaced paragraph\'s style (e.g. Heading 2) to the result - ' +
-        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style), except that an html list of the same kind (ordered or bullet) as the list the first replaced paragraph was in continues that list, so its numbering does not restart at 1. ' +
+        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style), except that an html list of the same kind (ordered or bullet) as the list the first replaced paragraph was in continues that list, so its numbering does not restart at 1 (not yet verified in live Word: check the list kind and numbering in the result lines). ' +
         'The html is checked before anything is deleted, so a malformed fragment changes nothing. ' +
         'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {

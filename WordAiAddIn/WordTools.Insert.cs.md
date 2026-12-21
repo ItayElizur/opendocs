@@ -26,6 +26,9 @@ template is applied with "continue": applying it straight over the new list's ow
 (`CanContinuePreviousList` says reset; "four" stayed 1. while "five" joined). Items go to the list level of the item they follow; nested items of the new list (their own lists, with their own bullets or numbers) are not joined, they only move to the level below their parent (`ListItemPosition` carries each item's depth).
 `replace_blocks` with `text` does the same with the list of the first replaced paragraph, so replacing list items with text
 keeps them list items.
+`replace_blocks` with `html` joins a leading html list of the same kind to the first replaced paragraph's list too (when
+`preserveFormatting` is true), so the numbering does not restart at 1. Not verified in live Word (middle items, an earlier list with
+the same template above, Track Changes).
 
 ## Tables
 
