@@ -100,6 +100,9 @@ namespace ExcelAiAddIn
             var found = new List<KeyValuePair<string, string>>();
             foreach (Excel.Range cell in range.Cells)
             {
+                // A merged area reports once, from its top-left cell; the covered cells would repeat it.
+                if (cell.MergeCells is bool merged && merged
+                    && cell.Address[false, false] != ((Excel.Range)cell.MergeArea.Cells[1, 1]).Address[false, false]) continue;
                 bool bold = (bool)(cell.Font.Bold ?? false);
                 bool italic = (bool)(cell.Font.Italic ?? false);
                 object underlineRaw = cell.Font.Underline;
@@ -128,7 +131,10 @@ namespace ExcelAiAddIn
                 // Diagonals and inside edges still count for the default-format test, as before.
                 foreach (var idx in new[] { Excel.XlBordersIndex.xlDiagonalDown, Excel.XlBordersIndex.xlDiagonalUp })
                     if (Convert.ToInt32(cell.Borders[idx].LineStyle) != (int)Excel.XlLineStyle.xlLineStyleNone) { hasBorder = true; borderParts.Add(idx == Excel.XlBordersIndex.xlDiagonalDown ? "diagonalDown" : "diagonalUp"); }
-                string fillColor = CellFormatText.Fill(Convert.ToInt32(cell.Interior.Pattern), Convert.ToInt32(cell.Interior.Color));
+                int fillPattern = Convert.ToInt32(cell.Interior.Pattern);
+                string fillColor = CellFormatText.Fill(fillPattern, Convert.ToInt32(cell.Interior.Color));
+                string patternName = CellFormatText.FillPattern(fillPattern);
+                if (patternName != null) fillColor += " pattern=" + patternName + " patternColor=" + ColorUtil.OleToHex(Convert.ToInt32(cell.Interior.PatternColor));
                 string fontColor = ColorUtil.OleToHex(Convert.ToInt32(cell.Font.Color));
                 // Excel's default font colour is automatic (black); anything else is explicit formatting.
                 bool hasFontColor = fontColor != "#000000";
