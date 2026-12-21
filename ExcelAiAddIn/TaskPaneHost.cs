@@ -58,7 +58,6 @@ namespace ExcelAiAddIn
             if (_chatId != null)
             {
                 ChatStore.Migrate("ExcelAiAddIn", _chatId, saved);
-                DocSettingsStore.Migrate("ExcelAiAddIn", _chatId, saved);
             }
             // Save As after this point does NOT re-key. See TaskPaneHost.cs.md.
             return _chatId = saved;

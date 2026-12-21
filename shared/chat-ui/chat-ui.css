@@ -390,6 +390,8 @@
   .ai-more-settings-btn[hidden] { display: none; }
 
   .ai-settings-section { margin-bottom: 24px; }
+  /* Heading at the start, reload button at the end: flex follows the page direction, so Hebrew mirrors it. */
+  .ai-settings-section h4.ai-doc-heading { display: flex; align-items: center; justify-content: space-between; }
   .ai-settings-section h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--color-text-tertiary); }
   .ai-settings-section-note { margin: 0 0 10px; font-size: 11px; color: var(--color-text-tertiary); }
 

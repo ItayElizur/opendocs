@@ -68,7 +68,6 @@ namespace WordAiAddIn
             if (_chatId != null)
             {
                 ChatStore.Migrate("WordAiAddIn", _chatId, saved);
-                DocSettingsStore.Migrate("WordAiAddIn", _chatId, saved);
             }
             // Sticky: once set to a saved id, a later Save As does NOT re-key -
             // the conversation stays with the id first saved to, not the copy.

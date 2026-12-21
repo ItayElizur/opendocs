@@ -648,6 +648,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // (see `bootstrap.ts.md`).
   let savedDocMessage = ''
   let activeDocMessage = ''
+  // The next doc-settings reply is the reload button's: it must not restart the conversation's guidelines.
+  let reloadDocOnly = false
   // Host-supplied system-prompt text (Outlook: the work week); see onPromptContextLoaded.
   let promptContext = ''
   function beginConversation(): void {
@@ -886,6 +888,11 @@ export function startAddIn(config: AddInConfig): AddInShell {
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
       loop.run(toModelText(text, skills, loop.messages))
     },
+    // Only refreshes the saved text and the box; the running conversation keeps the guidelines it started with.
+    onReloadDocMessage: () => {
+      reloadDocOnly = true
+      requestDocSettings()
+    },
     onNewChat: () => {
       postNewChatDivider()
       loop.reset()
@@ -899,6 +906,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
       // loop.reset() ends a model run without an onDone, so the stop button would stay up.
       ui.setBusy(false)
       beginConversation()
+      // The prompt is shared by every window of this app; another window may have saved a newer one. The reply
+      // (onDocSettingsLoaded) refreshes the box and starts this conversation again with it.
+      requestDocSettings()
       ui.resetToEmpty()
       showPolicyNotices()
       // The skill list is fixed when the page starts. The host reloads the page only if the skill folders changed (by
@@ -1207,6 +1217,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     onDocSettingsLoaded: (systemMessage) => {
       savedDocMessage = systemMessage
       ui.setDocSystemMessage(systemMessage)
+      if (reloadDocOnly) { reloadDocOnly = false; return }
       beginConversation()
     },
     // Fires exactly once per pane lifetime - the one-shot reply to

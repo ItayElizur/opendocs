@@ -149,9 +149,10 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   skillNoMatch:         { en: 'No skill matches', he: 'אין מיומנות תואמת' },
   skillNoMatchHint:     { en: 'Type / alone to list every skill.', he: 'הקלד / לבד כדי לראות את כל המיומנויות.' },
   paletteBusy:          { en: 'Wait for the current run to finish before a direct call.', he: 'המתן לסיום ההרצה הנוכחית לפני קריאה ישירה.' },
-  sectionDocMessage:    { en: 'Document guidelines', he: 'הנחיות למסמך' },
+  sectionDocMessage:    { en: 'App guidelines', he: 'הנחיות לאפליקציה' },
+  reloadDocMessage:     { en: 'Reload the saved guidelines (replaces what is in the box)', he: 'טען מחדש את ההנחיות השמורות (מחליף את מה שבתיבה)' },
   scopeNote:            { en: 'Applies immediately and resets tool registration below.', he: 'חל מיידית ומאפס את רישום הכלים למטה.' },
-  docMessagePlaceholder:{ en: 'Background and guidelines about this document - included at the start of every new conversation.', he: 'רקע והנחיות לגבי המסמך הזה - ייכלל בתחילת כל שיחה חדשה.' },
+  docMessagePlaceholder:{ en: 'Background and guidelines for every document in this app - included at the start of every new conversation.', he: 'רקע והנחיות לכל המסמכים באפליקציה הזו - ייכלל בתחילת כל שיחה חדשה.' },
   docMessageSaveNote:   { en: 'Applies at the start of the next New chat, not the current conversation.', he: 'חל בתחילת השיחה החדשה הבאה, לא בשיחה הנוכחית.' },
   savedNote:            { en: 'Saved', he: 'נשמר' },
   toolOutOfScopeHint:   { en: 'Not available in the current edit scope - change the scope above to enable.', he: 'לא זמין בהיקף העריכה הנוכחי - שנה את ההיקף למעלה כדי לאפשר.' },
@@ -278,6 +279,8 @@ export interface ChatUIOptions {
   /** Stops the in-flight run; the send button becomes a stop button while busy. Omit to leave it disabled while busy instead (see `chat-ui.ts.md`). */
   onStop?: () => void
   onNewChat: () => void
+  /** The reload button beside the app guidelines: asks the host for the saved text again (another window may have changed it). */
+  onReloadDocMessage?: () => void
   onModeChange: (mode: EditingMode) => void
   onSettingsSave: (settings: SettingsSavePayload) => void
   /** Tries connecting with the form's current (unsaved) values; resolves with a short success message, rejects with the error text. */
@@ -369,7 +372,7 @@ export interface ChatUIHandle {
   translate(key: string): string
   /** FT-1 Task 4: pushes down which tools are in-scope for the current editing mode and which are currently registered. Called once after mount and again on every mode change. */
   setToolScope(available: string[], registered: string[]): void
-  /** FT-1 Task 7/8: populates the document-guidelines textarea once the async load-doc-settings round trip resolves. */
+  /** populates the app-guidelines textarea once the async load-doc-settings round trip resolves. */
   setDocSystemMessage(message: string): void
   /** Opens the full settings view programmatically (FT-1 Task 1) - the "More settings" button already does this; exposed for completeness. */
   openSettings(): void
@@ -739,7 +742,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-tools-list" id="toolsList"></div>
         </div>
         <div class="ai-settings-section">
-          <h4 data-t="sectionDocMessage">Document guidelines</h4>
+          <h4 class="ai-doc-heading"><span data-t="sectionDocMessage">App guidelines</span> <button type="button" class="ai-header-btn" id="docReloadBtn" data-t-title="reloadDocMessage" aria-label="Reload">&#8635;</button></h4>
           <textarea class="ai-doc-message" id="docMessageInput" data-t-placeholder="docMessagePlaceholder" maxlength="8192"></textarea>
           <p class="ai-settings-section-note" data-t="docMessageSaveNote">Applies at the start of the next New chat, not the current conversation.</p>
         </div>
@@ -1862,6 +1865,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const settingsViewSaveBtn = root.querySelector<HTMLButtonElement>('#settingsViewSave')!
   const settingsSavedNote = root.querySelector<HTMLDivElement>('#settingsSavedNote')!
   const docMessageInput = root.querySelector<HTMLTextAreaElement>('#docMessageInput')!
+  root.querySelector<HTMLButtonElement>('#docReloadBtn')!.addEventListener('click', () => options.onReloadDocMessage?.())
 
   let inSettingsView = false
   let dirty = false
