@@ -11,7 +11,6 @@ namespace OfficeAi.Shared
     {
         public string Subject;
         public string Body;
-        public List<string> AttachmentNames = new List<string>();
     }
 
     /// <summary>

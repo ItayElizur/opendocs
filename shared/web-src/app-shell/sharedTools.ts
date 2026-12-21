@@ -132,7 +132,7 @@ export const SAVE_SKILL_TOOL = {
     '(frontmatter with name and description, then the instructions); it is required for a new skill, and optional on an update. ' +
     'files are extra text files (references, notes) by path, written in full; remove lists paths to delete. Files you do not list stay as they are. ' +
     'includeOpenDocument adds a copy of the open document as a template under templates/: tell the user first that comments, tracked changes and document properties go with it. ' +
-    'Outlook only: emailId (a message_id) or includeEmail true (the email open in this window) stores the email as templates/email.md: its subject and plain text only, never recipients or attachments. ' +
+    'Outlook only: emailId (a message_id) stores the email as templates/email.md: its subject and plain text only, never recipients or attachments. ' +
     'If the text holds email addresses or a quoted earlier message the call is refused with that list: show it to the user and, if they agree, repeat the call with confirmedEmailContents true. ' +
     'The skill is available from the next New chat. An update keeps the previous version, which the user can restore.',
   inputSchema: {
@@ -148,7 +148,6 @@ export const SAVE_SKILL_TOOL = {
       remove: { type: 'array', items: { type: 'string' }, description: 'Paths of files to delete (update only).' },
       includeOpenDocument: { type: 'boolean', description: 'Also store a copy of the open document under templates/ (at most 256 KB).' },
       emailId: { type: 'string', description: 'Outlook only: message_id of the email whose subject and text to store as templates/email.md.' },
-      includeEmail: { type: 'boolean', description: 'Outlook only, in an email window: store this email like emailId does.' },
       confirmedEmailContents: { type: 'boolean', description: 'true only after the user agreed to keep what the refusal listed.' },
     },
     required: ['name'],

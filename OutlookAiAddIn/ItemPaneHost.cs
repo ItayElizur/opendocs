@@ -50,12 +50,6 @@ namespace OutlookAiAddIn
         // The mode the page last set; PaneHostBase runs no tool before the first one.
         private EditingMode _mode = EditingMode.ReadOnly;
 
-        // save_skill with includeEmail: this window's own email (a draft being written) unless emailId names another.
-        protected override SkillEmail ReadEmailForSkill(string messageId)
-        {
-            return messageId == null ? OutlookTools.EmailForSkill(_item) : OutlookTools.EmailForSkill(messageId);
-        }
-
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
             bool edit = ItemEditTools.Contains(name);

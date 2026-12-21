@@ -24,10 +24,9 @@ namespace OutlookAiAddIn
             return OutlookTools.ExecuteAsync(GetChatId(), name, input);
         }
 
-        // save_skill with emailId: the main window needs the email named (its message_id).
+        // save_skill with emailId (the email's message_id). Only the main window: an email window is never in a mode that can save.
         protected override SkillEmail ReadEmailForSkill(string messageId)
         {
-            if (messageId == null) throw new SkillPackageException("bad_args", "Pass emailId (the email's message_id).");
             return OutlookTools.EmailForSkill(messageId);
         }
 
