@@ -38,7 +38,7 @@ jobs:
               "model": { "maxSessionTurns": 15 },
               "tools": {
                 "core": [
-                  "read_file", "list_directory", "glob", "search_file_content",
+                  "read_file", "list_directory", "glob", "search_file_content", "grep_search",
                   "run_shell_command(gh issue view)", "run_shell_command(gh issue comment)", "run_shell_command(gh issue edit)"
                 ]
               }
@@ -90,6 +90,10 @@ jobs:
           ref: dev
           # AGENT_TOKEN (PAT or GitHub App token): PRs opened with GITHUB_TOKEN do not trigger ci.yml / pr-review.yml.
           token: ${{ secrets.AGENT_TOKEN }}
+      - name: Git identity for the agent's commits
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
       - uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.AGENT_TOKEN }}
@@ -103,7 +107,7 @@ jobs:
               "model": { "maxSessionTurns": 60 },
               "tools": {
                 "core": [
-                  "read_file", "write_file", "replace", "list_directory", "glob", "search_file_content",
+                  "read_file", "write_file", "replace", "list_directory", "glob", "search_file_content", "grep_search",
                   "run_shell_command(git)", "run_shell_command(gh issue view)", "run_shell_command(gh issue comment)",
                   "run_shell_command(gh issue edit)", "run_shell_command(gh pr create)",
                   "run_shell_command(npm ci)", "run_shell_command(npx tsc)", "run_shell_command(npx vitest)", "run_shell_command(python)"

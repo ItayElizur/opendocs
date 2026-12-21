@@ -41,7 +41,7 @@ jobs:
           settings: |-
             {
               "model": { "maxSessionTurns": 40 },
-              "tools": { "core": ["read_file", "list_directory", "glob", "search_file_content"] }
+              "tools": { "core": ["read_file", "list_directory", "glob", "search_file_content", "grep_search"] }
             }
           prompt: |
             You are a senior developer reviewing pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
