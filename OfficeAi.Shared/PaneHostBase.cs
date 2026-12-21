@@ -53,8 +53,6 @@ namespace OfficeAi.Shared
                 && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
         }
 
-        public event Action<int> RequestPaneWidth;
-
         // paneKind: null for an app's main pane; Outlook's item window passes "mail" or "appointment", which the page
         // reads as window.__opendocsPaneKind to offer that window's own modes and tools.
         protected PaneHostBase(string appDataFolderName, string paneKind = null)
@@ -337,12 +335,6 @@ namespace OfficeAi.Shared
                     }
                     // A mode the policy switches off is never handed to the app, so it cannot leak to another pane's calls.
                     if (_mode != null && !ModePolicy.Blocks(_disabledModes, _mode)) SetEditingMode(_mode.Value);
-                    break;
-                case "collapse-pane":
-                    RequestPaneWidth?.Invoke(34);
-                    break;
-                case "expand-pane":
-                    RequestPaneWidth?.Invoke(420);
                     break;
                 // The document system message; both branches use GetChatId()
                 // so they inherit the per-document keying and lazy-COM-

@@ -101,8 +101,7 @@ namespace WordAiAddIn
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = window.Document };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -112,22 +111,6 @@ namespace WordAiAddIn
             }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch
-            {
-                // Best-effort - a transient COM exception (e.g. pane docked top/bottom)
-                // must not propagate and reveal the debug status label.
-            }
-        }
 
         // Single hook covering every path that produces a window needing a pane:
         // File > Open, File > New, a double-clicked file, View > New Window.

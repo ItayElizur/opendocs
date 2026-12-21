@@ -110,8 +110,7 @@ namespace PowerPointAiAddIn
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = window.Presentation };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -121,24 +120,6 @@ namespace PowerPointAiAddIn
             }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch
-            {
-                // Resizing is best-effort - never let a transient Office
-                // COM exception (e.g. pane docked top/bottom) propagate
-                // out and permanently reveal the debug status label via
-                // WebViewBridgeHost's generic error-status path.
-            }
-        }
 
         // WindowActivate is the single hook covering every path that produces
         // a window needing a pane: File > Open, File > New, a file

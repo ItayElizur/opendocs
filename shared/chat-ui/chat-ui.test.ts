@@ -34,7 +34,6 @@ function setup(extra: Partial<Parameters<typeof mountChatUI>[1]> = {}) {
       { en: 'Fix grammar issues', he: 'תקן שגיאות דקדוק' },
       { en: 'Improve conciseness', he: 'שפר תמציתיות' },
     ],
-    onCollapseChange: vi.fn(),
     tools: TEST_TOOLS,
     ...extra,
   })
@@ -147,7 +146,7 @@ describe('mountChatUI', () => {
     document.body.appendChild(root)
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { baseUrl: 'https://internal-gateway.example/v1', apiKey: 'sk-existing', model: 'gpt-4o', skipTlsVerify: true },
     })
     expect(root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!.value).toBe('https://internal-gateway.example/v1')
@@ -161,7 +160,7 @@ describe('mountChatUI', () => {
     document.body.appendChild(root)
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } },
     })
     expect(root.querySelector<HTMLSelectElement>('select[data-field="model"]')!.value).toBe('claude-opus-4-1')
@@ -530,22 +529,6 @@ describe('mountChatUI', () => {
     expect(textarea.value).toBe('Summarize this document')
     expect(document.activeElement).toBe(textarea)
     expect(textarea.selectionStart).toBe(textarea.value.length)
-  })
-
-  it('clicking collapse hides the panel and shows the rail; clicking the rail re-expands', () => {
-    const onCollapseChange = vi.fn()
-    const root = document.createElement('div')
-    document.body.appendChild(root)
-    mountChatUI(root, {
-      onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange,
-    })
-    root.querySelector<HTMLButtonElement>('[data-t-title="collapse"]')!.click()
-    expect(root.querySelector('.ai-dock')!.classList.contains('collapsed')).toBe(true)
-    expect(onCollapseChange).toHaveBeenCalledWith(true)
-    root.querySelector<HTMLElement>('.ai-rail')!.click()
-    expect(root.querySelector('.ai-dock')!.classList.contains('collapsed')).toBe(false)
-    expect(onCollapseChange).toHaveBeenCalledWith(false)
   })
 
   it('RTL round trip: switching to Hebrew, sending a Hebrew message, and receiving a Hebrew reply all render inside the RTL-marked container', () => {
@@ -1221,7 +1204,7 @@ describe('mountChatUI', () => {
     const onSettingsSave = vi.fn()
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave, onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { reasoningEffort: 'high' },
     })
     root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
@@ -1259,7 +1242,7 @@ describe('mountChatUI', () => {
     document.body.appendChild(root)
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { theme: 'light' },
     })
     root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()

@@ -103,8 +103,7 @@ namespace ExcelAiAddIn
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = (Excel.Workbook)window.Parent };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -114,22 +113,6 @@ namespace ExcelAiAddIn
             }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch
-            {
-                // Resizing is best-effort - don't let a transient COM exception (e.g. pane docked
-                // top/bottom) surface the debug status label via WebViewBridgeHost's error-status path.
-            }
-        }
 
         // Single hook covering every path that produces a window needing a pane (File > Open/New, a
         // double-clicked file, View > New Window) - each fires this as it becomes active.

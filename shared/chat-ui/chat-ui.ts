@@ -44,7 +44,6 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   langDefault:          { en: 'Default', he: 'ברירת מחדל' },
   langDefaultNote:      { en: "Default follows Office's own display language, checked once when the panel opens.", he: 'ברירת המחדל עוקבת אחר שפת התצוגה של Office, נבדקת פעם אחת עם פתיחת החלונית.' },
   save:                 { en: 'Save', he: 'שמור' },
-  collapse:             { en: 'Collapse panel', he: 'כווץ חלונית' },
   historySep:           { en: 'Earlier conversation', he: 'שיחה קודמת' },
   // Chip-dock's own "start over" chip (distinct from the composer's `newChat`
   // header button, which this chip calls into via the same onNewChat) - see
@@ -284,7 +283,6 @@ export interface ChatUIOptions {
   /** Tries connecting with the form's current (unsaved) values; resolves with a short success message, rejects with the error text. */
   onSettingsTest?: (settings: SettingsSavePayload) => Promise<string>
   starters: Array<{ en: string; he: string }>
-  onCollapseChange: (collapsed: boolean) => void
   /** The user clicked the pill's "x": the host stops sending the selection to the model until setSelectionScope() is called again (issue #82). */
   onDismissSelection?: () => void
   /** Every tool this app implements, for the full settings view's tool list (FT-1). Omit to leave the section empty. */
@@ -684,7 +682,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const defaultMode: EditingMode = defaultModeFor(enabledModes, options.defaultMode ?? 'trackChanges')
   root.innerHTML = `
     <div class="ai-dock">
-      <div class="ai-rail" data-t="panelTitle"></div>
       <div class="ai-panel">
       <div class="ai-panel-header">
         <div class="ai-panel-title"><img class="ai-logo" src="logo.png" alt="" /><span data-t="panelTitle">OpenDocs</span></div>
@@ -693,7 +690,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <button class="ai-header-btn" data-t-title="conversation" aria-current="page">${CHAT_ICON}</button>
           ${options.marketplace ? `<button class="ai-header-btn" data-t-title="marketplace">${MARKET_ICON}</button>` : ''}
           <button class="ai-header-btn" data-t-title="settings">&#9881;</button>
-          <button class="ai-header-btn" data-t-title="collapse">&#x276E;</button>
         </div>
         <div class="ai-settings-panel" id="settingsPanel">
           <h4 data-t="settingsTitle">OpenDocs Settings</h4>
@@ -835,8 +831,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const scopeHintX = root.querySelector<HTMLButtonElement>('#scopeHintX')!
 
   const dockEl = root.querySelector<HTMLDivElement>('.ai-dock')!
-  const railEl = root.querySelector<HTMLDivElement>('.ai-rail')!
-  const collapseBtn = root.querySelector<HTMLButtonElement>('[data-t-title="collapse"]')!
 
   // PP-6: provider + model controls. Two model elements share one slot in the
   // layout - only one carries data-field="model" at a time (toggled in
@@ -928,13 +922,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     applyProviderUI(DEFAULT_PROVIDER)
   }
 
-  function setCollapsed(collapsed: boolean): void {
-    dockEl.classList.toggle('collapsed', collapsed)
-    options.onCollapseChange(collapsed)
-  }
-
-  collapseBtn.addEventListener('click', () => setCollapsed(true))
-  railEl.addEventListener('click', () => setCollapsed(false))
 
   let currentLang: Lang = 'en'
   let lastSelection: { hasSelection: boolean; preview?: string; extent?: SelectionExtent } | null = null

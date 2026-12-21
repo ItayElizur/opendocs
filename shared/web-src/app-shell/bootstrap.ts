@@ -13,7 +13,6 @@ import {
   packSkill,
   pickSkillFolder,
   persistMessage,
-  postCollapse,
   postMode,
   injectedApp,
   injectedDisabledModes,
@@ -833,7 +832,6 @@ export function startAddIn(config: AddInConfig): AddInShell {
     onToolRegistrationChange: (registered) => {
       registeredTools = new Set(registered)
     },
-    onCollapseChange: (collapsed) => postCollapse(collapsed),
     // Issue #82: behave as if nothing were selected until the next selection-changed message.
     onDismissSelection: () => { latestSelectionContext = { kind: 'none' } },
     initialSettings: (() => {

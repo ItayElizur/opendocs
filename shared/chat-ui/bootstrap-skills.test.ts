@@ -16,7 +16,6 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   callDotNetTool: (name: string, input: unknown) => new Promise((resolve) => h.toolCalls.push({ name, input, resolve })),
   initBridge: (handlers: unknown) => { h.bridge = handlers },
   persistMessage: (role: string, text: string) => { h.persisted.push({ role, text }) },
-  postCollapse: () => {},
   postMode: () => {},
   injectedDisabledModes: () => [],
   injectedApprovals: () => h.approvals,
