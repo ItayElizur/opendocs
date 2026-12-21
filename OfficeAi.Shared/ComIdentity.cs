@@ -7,6 +7,15 @@ namespace OfficeAi.Shared
     {
         // True when both RCWs wrap the same COM object (RCW reference equality is not reliable
         // across calls). A dead/closed object throws on QueryInterface or is treated as not-same.
+        // For the window's current document: if Office is busy and the lookup throws, report "same" so the existing pane
+        // is kept (a failed lookup is not evidence the document changed).
+        public static bool SameOrUnknown(object known, Func<object> current)
+        {
+            object now;
+            try { now = current(); } catch { return true; }
+            return Same(known, now);
+        }
+
         public static bool Same(object a, object b)
         {
             IntPtr pa = IntPtr.Zero, pb = IntPtr.Zero;

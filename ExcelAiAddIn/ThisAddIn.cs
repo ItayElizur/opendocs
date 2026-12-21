@@ -85,7 +85,7 @@ namespace ExcelAiAddIn
             {
                 // File > Open from an untouched blank document can reuse the window (same hwnd) for the
                 // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
-                if (OfficeAi.Shared.ComIdentity.Same(existing.Doc, (Excel.Workbook)window.Parent)) return existing;
+                if (OfficeAi.Shared.ComIdentity.SameOrUnknown(existing.Doc, () => (Excel.Workbook)window.Parent)) return existing;
                 _panes.Remove(hwnd);
                 try { existing.Pane.Visible = false; this.CustomTaskPanes.Remove(existing.Pane); } catch { }
                 try { existing.Control.Dispose(); } catch { }

@@ -20,6 +20,7 @@ namespace OfficeAi.Shared
     public abstract class PaneHostBase : UserControl
     {
         private readonly Label _status;
+        private readonly Button _retry;
         private readonly string _appDataFolderName;
         private readonly WebViewBridgeHost _bridge;
 
@@ -70,6 +71,11 @@ namespace OfficeAi.Shared
             };
             Controls.Add(_status);
 
+            // Shown with a load or message-handling error, so a failed pane can be fixed without closing the window.
+            _retry = new Button { Dock = DockStyle.Top, Height = 26, Text = "Retry", Visible = false };
+            _retry.Click += (s, e) => _bridge.Retry();
+            Controls.Add(_retry);
+
             _selectionTimer = new Timer { Interval = 200 };
             _selectionTimer.Tick += OnSelectionTimerTick;
 
@@ -88,6 +94,7 @@ namespace OfficeAi.Shared
         {
             _status.Text = s;
             _status.Visible = s != "ready";
+            _retry.Visible = s.StartsWith("WebView2 init failed") || s.StartsWith("message handling error");
         }
 
         protected void PostMessage(object payload)

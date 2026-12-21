@@ -92,7 +92,7 @@ namespace PowerPointAiAddIn
             {
                 // File > Open from an untouched blank document can reuse the window (same hwnd) for the
                 // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
-                if (OfficeAi.Shared.ComIdentity.Same(existing.Doc, window.Presentation)) return existing;
+                if (OfficeAi.Shared.ComIdentity.SameOrUnknown(existing.Doc, () => window.Presentation)) return existing;
                 _panes.Remove(hwnd);
                 try { existing.Pane.Visible = false; this.CustomTaskPanes.Remove(existing.Pane); } catch { }
                 try { existing.Control.Dispose(); } catch { }

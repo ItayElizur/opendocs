@@ -20,6 +20,7 @@ namespace OfficeAi.Shared
         private readonly WebView2 _webView;
         private readonly ToolExecutor _executor;
         private readonly Action<string> _setStatus;
+        private bool _pageStarted;
         private readonly OtherMessageHandler _onOtherMessage;
 
         // Off by default, settable only via the explicit "set-tls-bypass"
@@ -120,6 +121,8 @@ namespace OfficeAi.Shared
 
         private async void InitializeAsync(string appDataFolderName, string paneKind)
         {
+            _appDataFolderName = appDataFolderName; // set first: Retry() starts over from these
+            _paneKind = paneKind;
             try
             {
                 CoreWebView2Environment environment = await GetOrCreateEnvironment(appDataFolderName);
@@ -144,8 +147,6 @@ namespace OfficeAi.Shared
                     args.Request.Headers.SetHeader("Pragma", "no-cache");
                 };
 
-                _appDataFolderName = appDataFolderName;
-                _paneKind = paneKind;
                 _scriptSkillsJson = SkillCatalog.ToPageJson(SkillCatalog.For(_appDataFolderName));
                 _startupScriptId = await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(StartupScript(_scriptSkillsJson));
 
@@ -185,12 +186,24 @@ namespace OfficeAi.Shared
                 // mixed content is one-directional). See WebViewBridgeHost.cs.md
                 // for the trade-off this forces (crypto.randomUUID()).
                 _webView.Source = new Uri("http://appassets.local/index.html");
+                _pageStarted = true;
                 _setStatus("ready");
             }
             catch (Exception ex)
             {
                 _setStatus("WebView2 init failed: " + ex.Message);
             }
+        }
+
+        // The pane's Retry button. If start-up failed, run it again; otherwise reload the page. Both on the UI thread.
+        // shortcut: a start-up that failed after some handlers were attached would attach them twice, but only the
+        // final Source assignment can throw after that point; revisit if start-up grows more steps.
+        public void Retry()
+        {
+            _setStatus("WebView2: initializing...");
+            if (!_pageStarted || _webView.CoreWebView2 == null) { InitializeAsync(_appDataFolderName, _paneKind); return; }
+            _webView.CoreWebView2.Reload();
+            _setStatus("ready");
         }
 
         private static void OpenInSystemBrowser(string url)
