@@ -2008,6 +2008,16 @@ describe('"/" skill list', () => {
     expect(textarea.value).toBe('/brand ')
   })
 
+  it('closes after Enter sends an exact skill name', () => {
+    const { type, press, palette, textarea, onSend } = skillSetup()
+    type('/brand')
+    expect(palette.hidden).toBe(false)
+    press('Enter')
+    expect(onSend).toHaveBeenCalledWith('/brand')
+    expect(textarea.value).toBe('')
+    expect(palette.hidden).toBe(true)
+  })
+
   it('Escape closes it, and without skills / is plain text', () => {
     const { type, press, palette } = skillSetup()
     type('/')
