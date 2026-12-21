@@ -169,3 +169,13 @@ mistake, just in a different app), which is why the native-query rule is written
 here as a hard requirement rather than left to be rediscovered: a capped linear scan is
 allowed only as an explicit fallback when `Restrict` itself rejects a filter, never as
 the default path.
+
+## Issue workflow
+
+Full process: [`docs/issue-workflow.md`](docs/issue-workflow.md). Read it before picking up an issue.
+
+- Tickets are typed `grill`, `research` or `develop`. Only work `develop` tickets labelled `ready`.
+- If an open question comes up while building, stop, open a `grill` ticket, and mark the `develop` ticket `blocked`. Do not guess.
+- `grill` tickets are run with `/grill-me` and need the owner live; never resolve them unattended.
+- `research` tickets end with a **Findings** comment, `grill` tickets with a **Decisions** comment. Close them when their own question is answered, not when their children are done.
+- Link every spawned ticket to its parent. Do not split an issue into tickets up front.
