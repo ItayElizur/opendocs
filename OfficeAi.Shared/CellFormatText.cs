@@ -11,6 +11,30 @@ namespace OfficeAi.Shared
         /// <summary>Fill as "none" or "#RRGGBB". Pattern is Interior.Pattern, color is Interior.Color (resolved RGB, theme colours included).</summary>
         public static string Fill(int pattern, int oleColor) => pattern == XlNone ? "none" : ColorUtil.OleToHex(oleColor);
 
+        /// <summary>Name of a hatch or gradient Interior.Pattern, or null for none/solid/automatic (the colour alone says it all).</summary>
+        public static string FillPattern(int pattern)
+        {
+            switch (pattern)
+            {
+                case -4142: case 1: case -4105: return null;
+                case -4125: return "gray50";
+                case -4124: return "gray25";
+                case -4126: return "gray75";
+                case 17: return "gray16";
+                case 18: return "gray8";
+                case -4128: return "horizontal";
+                case -4166: return "vertical";
+                case -4162: return "diagonalUp";
+                case -4121: return "diagonalDown";
+                case 15: return "grid";
+                case 9: return "checker";
+                case 16: return "crisscross";
+                case 4000: return "linearGradient";
+                case 4001: return "rectangularGradient";
+                default: return "pattern" + pattern; // light/semi variants: rare, keep the raw code
+            }
+        }
+
         /// <summary>One border edge as "none" or "style/weight/#RRGGBB" from XlLineStyle, XlBorderWeight and the OLE colour.</summary>
         public static string Border(int lineStyle, int weight, int oleColor)
         {

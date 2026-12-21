@@ -14,6 +14,15 @@ namespace OfficeAi.Shared.Tests
         }
 
         [Fact]
+        public void FillPatternIsOnlyNamedForHatchesAndGradients()
+        {
+            Assert.Null(CellFormatText.FillPattern(-4142));
+            Assert.Null(CellFormatText.FillPattern(1));
+            Assert.Equal("gray50", CellFormatText.FillPattern(-4125));
+            Assert.Equal("pattern13", CellFormatText.FillPattern(13));
+        }
+
+        [Fact]
         public void BorderText()
         {
             Assert.Equal("none", CellFormatText.Border(-4142, 2, 0));
