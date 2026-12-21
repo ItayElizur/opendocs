@@ -163,7 +163,7 @@ namespace WordAiAddIn
 
             Word.Paragraph first = paragraphs[startIndex + 1];
             string capturedStyle = (preserveFormatting && !hasHtml) ? first.Range.get_Style().NameLocal : null;
-            ListContext? capturedList = (preserveFormatting && !hasHtml) ? ListOf(first) : null;
+            ListContext? capturedList = preserveFormatting ? ListOf(first) : null;
 
             Word.Range range = doc.Range(first.Range.Start, paragraphs[endIndex + 1].Range.End);
             int countBefore = paragraphs.Count;
@@ -219,6 +219,12 @@ namespace WordAiAddIn
                 }
                 if (capturedList.HasValue) JoinList(doc, startIndex, newCount, capturedList.Value, null);
                 preservedNote = $" (preserved '{capturedStyle}' style)";
+            }
+            else if (hasHtml && capturedList.HasValue && build.FirstBlockIsList && build.FirstListOrdered == !capturedList.Value.Bullet)
+            {
+                // A replacement list of the same kind as the list it replaces into continues that list (as insert_content does),
+                // so its numbering does not restart at 1. The old items after it are in that list already and follow on.
+                JoinList(doc, startIndex, newCount, capturedList.Value, build.FirstListItems);
             }
             else if (!preserveFormatting)
             {
