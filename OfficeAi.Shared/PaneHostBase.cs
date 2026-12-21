@@ -53,8 +53,6 @@ namespace OfficeAi.Shared
                 && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
         }
 
-        public event Action<int> RequestPaneWidth;
-
         // paneKind: null for an app's main pane; Outlook's item window passes "mail" or "appointment", which the page
         // reads as window.__opendocsPaneKind to offer that window's own modes and tools.
         protected PaneHostBase(string appDataFolderName, string paneKind = null)
