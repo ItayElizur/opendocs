@@ -72,8 +72,8 @@ namespace OfficeAi.Shared
             // truncated file that silently discards the user's guidelines.
             string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(tempPath, json);
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tempPath, path);
+            if (File.Exists(path)) File.Replace(tempPath, path, null);
+            else File.Move(tempPath, path);
         }
     }
 }

@@ -901,6 +901,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
       // loop.reset() ends a model run without an onDone, so the stop button would stay up.
       ui.setBusy(false)
       beginConversation()
+      // The prompt is shared by every window of this app; another window may have saved a newer one. The reply
+      // (onDocSettingsLoaded) refreshes the box and starts this conversation again with it.
+      requestDocSettings()
       ui.resetToEmpty()
       showPolicyNotices()
       // The skill list is fixed when the page starts. The host reloads the page only if the skill folders changed (by

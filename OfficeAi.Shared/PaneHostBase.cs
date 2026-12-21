@@ -344,9 +344,6 @@ namespace OfficeAi.Shared
                 case "expand-pane":
                     RequestPaneWidth?.Invoke(420);
                     break;
-                // The document system message; both branches use GetChatId()
-                // so they inherit the per-document keying and lazy-COM-
-                // resolution rule for free, same as chat history above.
                 // The page lost keyboard focus (to another program, or to the document): see StartFocusReturnWatch.
                 case "pane-blur":
                     StartFocusReturnWatch();
@@ -354,6 +351,7 @@ namespace OfficeAi.Shared
                 case "pane-click":
                     OnPaneClick();
                     break;
+                // The app's system message, shared by every document (one file per app; see DocSettingsStore).
                 case "load-doc-settings":
                     DocSettings settings = DocSettingsStore.Load(_appDataFolderName);
                     PostMessage(new { kind = "doc-settings-loaded", systemMessage = settings.SystemMessage });
