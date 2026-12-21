@@ -201,6 +201,10 @@ namespace OfficeAi.Shared
         /// the document, and returns the copy's path (its file name ends in .docx, .xlsx or .pptx). Runs on the UI thread.</summary>
         protected virtual string SaveCopyOfOpenDocument(string folder) { throw new SkillPackageException("not_supported", "This app cannot copy its open item into a skill."); }
 
+        /// <summary>Outlook: reads the email save_skill should copy (<paramref name="messageId"/> is null for "the item of this window").
+        /// Runs on the UI thread. Other apps have no email to copy.</summary>
+        protected virtual SkillEmail ReadEmailForSkill(string messageId) { throw new SkillPackageException("not_supported", "This app has no email to copy into a skill."); }
+
         // save_skill (SkillSave.cs): answered here for the apps that have skills, ahead of the app's own tool gate, so the
         // tier check is repeated here: it writes files, so it needs Track Changes or Full autonomy (a page that
         // advertises it earlier is not trusted). Outlook saves text skills only: SaveCopyOfOpenDocument refuses there.
@@ -224,6 +228,13 @@ namespace OfficeAi.Shared
                 string tempFolder = null;
                 try
                 {
+                    bool hasEmailId = input.TryGetProperty("emailId", out var eid) && eid.ValueKind == JsonValueKind.String && eid.GetString() != "";
+                    if (hasEmailId || (input.TryGetProperty("includeEmail", out var ie) && ie.ValueKind == JsonValueKind.True))
+                    {
+                        if (req.Files.ContainsKey(SkillEmailTemplate.FilePath)) throw new SkillPackageException("duplicate_path", SkillEmailTemplate.FilePath + " is listed twice.");
+                        bool confirmed = input.TryGetProperty("confirmedEmailContents", out var ce) && ce.ValueKind == JsonValueKind.True;
+                        req.Files[SkillEmailTemplate.FilePath] = SkillEmailTemplate.Prepare(ReadEmailForSkill(hasEmailId ? eid.GetString() : null), confirmed);
+                    }
                     if (input.TryGetProperty("includeOpenDocument", out var inc) && inc.ValueKind == JsonValueKind.True)
                     {
                         tempFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "opendocs-skill-" + Guid.NewGuid().ToString("N"));

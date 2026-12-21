@@ -113,7 +113,7 @@ plus any references, templates or images next to it. Each app has its own skills
   the page offer `save_skill` (`sharedTools.ts`). It is answered by `PaneHostBase.SaveSkill` ahead of the app's gate, which
   repeats the tier check (Track Changes and up): `SkillSave.Save` writes into the user's own folder only, refuses IT and marketplace skills, checks
   every path and size before writing, and on an update writes only the files listed, first copying the current skill to `.history\<time>\` (the last 5
-  stay). Outlook saves text skills only (no email is copied into a skill, `SaveCopyOfOpenDocument` refuses). `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
+  stay). Outlook copies no document (`SaveCopyOfOpenDocument` refuses); with `emailId` it stores one email as text, subject and body only (`SkillEmailTemplate.cs`). `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
   `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB, as it is: comments and tracked
   changes go with it. The skill tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
   The Installed tab's cards for the user's own skills have **Restore** (`skill-restore`, `SkillPackage.RestorePrevious`: the newest kept version

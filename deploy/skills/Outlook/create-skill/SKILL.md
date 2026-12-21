@@ -28,8 +28,11 @@ argument-hint: [optional hint for what to type after the name]
 
    Keep it short and specific. Say what to read first, what to keep, what to ask the user. Put long reference text in separate
    text files (`references/style.md`) instead of the SKILL.md.
-4. Show the user the full SKILL.md and the list of files in the chat. Skills in Outlook are text only: do not offer to copy an email
-   or a document into the skill.
+4. Show the user the full SKILL.md and the list of files in the chat. A skill can also keep one example email (a model email or reply) as `templates/email.md`: only if the user wants it, offer
+   it, and tell them it holds the subject and text only, not recipients or attachments. Save it by passing `emailId` (its message_id) to
+   `save_skill`. If the call is refused with a list (addresses in the text, a quoted earlier message), show the list, ask whether to keep
+   it, and only after a yes repeat the call with `confirmedEmailContents` true. Never offer to copy a document into the skill. In the
+   SKILL.md, tell the future run to read `templates/email.md` with `read_skill_file` and make a new draft from it with `draft_email`.
 5. Only after the user agrees, call `save_skill`. Do not call it before. If they ask for changes, change the draft and show it again.
 6. Tell them it is saved and available from the next New chat (the + button), and that they can publish it from the Skills
    screen if their organization has a skill server.
