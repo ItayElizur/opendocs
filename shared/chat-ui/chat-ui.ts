@@ -1493,6 +1493,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // has moved on from "pick a starter or start over" - same reasoning as
     // renderMessage() dropping .ai-chat-empty on a live chat's first message.
     chipDockEl.hidden = true
+    // Setting .value fires no input event, so close the palette by hand.
+    paletteDismissed = false
+    renderPalette()
     options.onSend(text)
   }
 
