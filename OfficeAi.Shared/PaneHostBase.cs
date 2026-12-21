@@ -20,8 +20,6 @@ namespace OfficeAi.Shared
     public abstract class PaneHostBase : UserControl
     {
         private readonly Label _status;
-        private readonly Button _retry;
-        private readonly Timer _retryTimer;
         private readonly string _appDataFolderName;
         private readonly WebViewBridgeHost _bridge;
 
@@ -72,19 +70,6 @@ namespace OfficeAi.Shared
             };
             Controls.Add(_status);
 
-            // Shown with a load or message-handling error, so a failed pane can be fixed without closing the window.
-            _retry = new Button { Dock = DockStyle.Top, Height = 26, Text = "Retry", Visible = false };
-            _retry.Click += (s, e) => _bridge.Retry();
-            Controls.Add(_retry);
-            // Start-up that never reports back (status stuck on "initializing") gets the button too, after a while.
-            _retryTimer = new Timer { Interval = 8000 };
-            _retryTimer.Tick += (s, e) =>
-            {
-                _retryTimer.Stop();
-                if (_status.Text.StartsWith("WebView2: initializing")) _retry.Visible = true;
-            };
-            _retryTimer.Start();
-
             _selectionTimer = new Timer { Interval = 200 };
             _selectionTimer.Tick += OnSelectionTimerTick;
 
@@ -103,8 +88,6 @@ namespace OfficeAi.Shared
         {
             _status.Text = s;
             _status.Visible = s != "ready";
-            _retry.Visible = s.StartsWith("WebView2 init failed") || s.StartsWith("message handling error");
-            if (s.StartsWith("WebView2: initializing")) _retryTimer.Start(); else _retryTimer.Stop();
         }
 
         protected void PostMessage(object payload)
@@ -175,7 +158,6 @@ namespace OfficeAi.Shared
                 _focusReturnTimer.Tick -= OnFocusReturnTick;
                 _focusReturnTimer.Stop();
                 _focusReturnTimer.Dispose();
-                _retryTimer.Dispose();
                 _selectionTimer.Tick -= OnSelectionTimerTick;
                 _selectionTimer.Stop();
                 _selectionTimer.Dispose();
