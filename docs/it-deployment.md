@@ -342,11 +342,33 @@ cd deploy
 - **A mode is grayed out.** That mode is in `disabledModes` for that app.
 - **The add-in fails to load with a runtime error.** Check the prerequisites above, then look in Event Viewer →
   Windows Logs → Application for a `.NET Runtime` or `VSTO 4.0` error at the time Office started.
-- **Outlook (or another app) disabled the add-in for loading slowly.** Re-enable it as above. Each launch writes
-  `StartupTrace` timing lines to `%TEMP%\OpenDocsDebug.log` (before our code runs, static constructor, `Startup`, first
-  pane); send those lines with Office's Application event log entries (Event ID 45, add-in load time) when reporting.
-  To stop Office disabling it, set the per-user DWORD `HKCU\Software\Microsoft\Office\16.0\<App>\Resiliency\DoNotDisableAddinList\<ProgID>`
-  (ProgID is `OutlookAiAddIn`, `WordAiAddIn`, and so on; value 1 to 10, the reason code, documented by Microsoft Learn in
-  "Add-ins are user re-enabled after being disabled"). Not verified: which reason value fits a slow load, and any
-  machine-wide location. Test on one machine. No timings have been taken against live Office yet; see each app's
-  `ThisAddIn.cs.md` for the procedure.
+- **Outlook (or another app) disabled the add-in for loading slowly.** Re-enable it under File → Options → Add-ins →
+  Manage: Disabled Items, then see "Keeping Outlook from disabling the add-in" below. Each launch writes `StartupTrace`
+  timing lines to `%TEMP%\OpenDocsDebug.log` (before our code runs, static constructor, `Startup`, first pane); send
+  those lines with Office's Application event log entries (Event ID 45, add-in boot time) when reporting.
+
+### Keeping Outlook from disabling the add-in
+
+Outlook (2013 and later) disables an add-in it judges slow to start. Microsoft's page "Support for keeping add-ins
+enabled" describes two registry settings for Outlook; only Outlook is documented there, so nothing below applies to Word,
+Excel or PowerPoint. The ProgID is `OutlookAiAddIn` (the key name under `...\Outlook\Addins`, case sensitive).
+
+- **Per user, what `install.ps1 -CurrentUser` already does:** a DWORD named `OutlookAiAddIn` with value 1 under
+  `HKCU\Software\Microsoft\Office\16.0\Outlook\Resiliency\DoNotDisableAddinList` (and `15.0`). Value 1 is Microsoft's reason code
+  "boot load (LoadBehavior = 3)", which is how this add-in loads. The script also clears the `DisabledItems` and
+  `CrashingAddinList` entries. A machine-wide install (the MSI, or `install.ps1` elevated) cannot reach each user's HKCU hive,
+  so it does not set this.
+- **For a managed fleet, the group policy "List of managed add-ins":** a string value named `OutlookAiAddIn`, data `1`
+  (always enabled), under the key Microsoft lists as `HKCU\Software\Microsoft\Office\16.0\Outlook\Resiliency\AddinList`.
+  A policy set through the administrative template normally lands under `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Resiliency\AddinList`;
+  the Microsoft page lists the first path, other sources the second, so set it through the policy setting and check
+  which key it writes. Values: 0 always disabled, 1 always enabled, 2 left to the user. Users cannot change an add-in the policy
+  manages, and Microsoft says an add-in managed this way is not disabled by the slow-add-in feature. Warning from the same
+  page: if "Block all unmanaged add-ins" is on and this add-in is missing from the list, it is blocked.
+- **What this cannot fix:** Microsoft says Outlook still disables an add-in that crashes it or cannot be loaded.
+
+Not verified: that Outlook honors either setting when a load really is slow (no launch got the add-in disabled
+here, so the setting was never exercised), and which of the two policy paths the current administrative template writes.
+Boot times measured on one machine (Outlook's own Event ID 45 "Boot Time" for the add-in): 1047 ms on the first launch after a
+full close, then 344 to 438 ms; the add-in's own `Startup` is 6 to 216 ms in the four apps (Outlook under 130 ms), so the rest is loading before
+our code runs. Details are in issue #171.
