@@ -40,6 +40,14 @@ HKCU for one.
   the installed Office when it can tell; the MSI cannot run that detection without a custom action, and the unused
   view is harmless. `HKCU\Software` has no separate 32-bit view, so for one user the x64 MSI's two components write
   the same key.
+- Per add-in, a DWORD `<App>AiAddIn` = 1 under `HKCU\Software\Microsoft\Office\16.0\<App>\Resiliency\DoNotDisableAddinList`, so
+  Office does not disable the add-in for starting slowly (issue #171). Office reads it per user. A per-user install writes
+  it directly (component `ResiliencyUser`). An all-users install registers an Active Setup entry (component
+  `ResiliencyActiveSetup`, `HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\{3B7A6C0E-...}`) whose `StubPath`
+  runs four `reg add` commands once for each user at their next logon; change its `Version` to run it again. An
+  uninstall removes the Active Setup entry and leaves the values already written in users' hives. Only Outlook's key is
+  documented by Microsoft; Word, Excel and PowerPoint get the same key by analogy (not verified that those apps honor it).
+  Not run: the MSI was compiled and passed the Windows Installer validation for these components, but never installed.
 - `Manifest` is `<folder>\<App>AiAddIn.vsto|vstolocal`, a plain path, the form Microsoft documents for VSTO add-ins
   deployed by Windows Installer. `install.ps1` writes a `file:///` URL instead; both load.
 

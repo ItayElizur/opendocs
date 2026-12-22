@@ -353,11 +353,15 @@ Outlook (2013 and later) disables an add-in it judges slow to start. Microsoft's
 enabled" describes two registry settings for Outlook; only Outlook is documented there, so nothing below applies to Word,
 Excel or PowerPoint. The ProgID is `OutlookAiAddIn` (the key name under `...\Outlook\Addins`, case sensitive).
 
+- **What the MSI does for all four add-ins:** the same entry (name `<App>AiAddIn`, value 1, under `...\<App>\Resiliency\DoNotDisableAddinList`).
+  A per-user MSI install writes it directly; an all-users install uses Active Setup, which writes it for each user at their next
+  logon (not before; Office windows already open keep the old state). Only Outlook's key is in Microsoft's page; for Word, Excel and
+  PowerPoint it is the same pattern, not verified. Not installed or tested yet.
 - **Per user, what `install.ps1 -CurrentUser` already does:** a DWORD named `OutlookAiAddIn` with value 1 under
   `HKCU\Software\Microsoft\Office\16.0\Outlook\Resiliency\DoNotDisableAddinList` (and `15.0`). Value 1 is Microsoft's reason code
   "boot load (LoadBehavior = 3)", which is how this add-in loads. The script also clears the `DisabledItems` and
   `CrashingAddinList` entries. A machine-wide install (the MSI, or `install.ps1` elevated) cannot reach each user's HKCU hive,
-  so it does not set this.
+  so it does not set this (the MSI does, through Active Setup, as above).
 - **For a managed fleet, the group policy "List of managed add-ins":** a string value named `OutlookAiAddIn`, data `1`
   (always enabled), under the key Microsoft lists as `HKCU\Software\Microsoft\Office\16.0\Outlook\Resiliency\AddinList`.
   A policy set through the administrative template normally lands under `HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Resiliency\AddinList`;

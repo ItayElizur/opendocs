@@ -134,6 +134,7 @@
     <Feature Id="OpenDocs" Title="OpenDocs add-ins for Word, Excel, PowerPoint and Outlook">
       <ComponentGroupRef Id="Policy" />
       <ComponentGroupRef Id="Skills" />
+      <ComponentGroupRef Id="Resiliency" />
       <?foreach App in Word;Excel;PowerPoint;Outlook ?>
       <ComponentGroupRef Id="$(var.App)" />
       <?endforeach?>
@@ -151,6 +152,39 @@
   <Fragment>
     <ComponentGroup Id="Skills" Directory="SKILLSDIR">
       <Files Include="$(var.SkillsDir)\**" />
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- Keep Office from disabling the add-ins for starting slowly (issue #171): a DWORD named after each add-in, value 1
+       ("boot load"), under HKCU\Software\Microsoft\Office\16.0\<App>\Resiliency\DoNotDisableAddinList, as install.ps1
+       -CurrentUser does for Outlook. Office reads it per user, so an all-users install cannot write it directly: Active
+       Setup runs the StubPath once for every user at their next logon (raise Version to run it again). A per-user
+       install is already that user. Uninstall removes the Active Setup entry but leaves the per-user values behind. -->
+  <!-- Active Setup is read from the native registry view: always64 on 64-bit Windows, the only view on 32-bit. -->
+  <?if $(sys.BUILDARCH) = x64 ?><?define ActiveSetupBitness = always64 ?><?else?><?define ActiveSetupBitness = always32 ?><?endif?>
+  <Fragment>
+    <ComponentGroup Id="Resiliency" Directory="INSTALLFOLDER">
+      <Component Id="ResiliencyUser" Condition="NOT ALLUSERS=1">
+        <RegistryKey Root="HKCU" Key="Software\Microsoft\Office\16.0\Word\Resiliency\DoNotDisableAddinList">
+          <RegistryValue Name="WordAiAddIn" Type="integer" Value="1" KeyPath="yes" />
+        </RegistryKey>
+        <RegistryKey Root="HKCU" Key="Software\Microsoft\Office\16.0\Excel\Resiliency\DoNotDisableAddinList">
+          <RegistryValue Name="ExcelAiAddIn" Type="integer" Value="1" />
+        </RegistryKey>
+        <RegistryKey Root="HKCU" Key="Software\Microsoft\Office\16.0\PowerPoint\Resiliency\DoNotDisableAddinList">
+          <RegistryValue Name="PowerPointAiAddIn" Type="integer" Value="1" />
+        </RegistryKey>
+        <RegistryKey Root="HKCU" Key="Software\Microsoft\Office\16.0\Outlook\Resiliency\DoNotDisableAddinList">
+          <RegistryValue Name="OutlookAiAddIn" Type="integer" Value="1" />
+        </RegistryKey>
+      </Component>
+      <Component Id="ResiliencyActiveSetup" Condition="ALLUSERS=1" Bitness="$(var.ActiveSetupBitness)">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Active Setup\Installed Components\{3B7A6C0E-5D0B-4D8C-9C61-6F2B7C1E4A51}">
+          <RegistryValue Type="string" Value="OpenDocs add-ins: keep Office from disabling them" KeyPath="yes" />
+          <RegistryValue Name="Version" Type="string" Value="1" />
+          <RegistryValue Name="StubPath" Type="string" Value="cmd.exe /c reg add HKCU\Software\Microsoft\Office\16.0\Word\Resiliency\DoNotDisableAddinList /v WordAiAddIn /t REG_DWORD /d 1 /f &amp; reg add HKCU\Software\Microsoft\Office\16.0\Excel\Resiliency\DoNotDisableAddinList /v ExcelAiAddIn /t REG_DWORD /d 1 /f &amp; reg add HKCU\Software\Microsoft\Office\16.0\PowerPoint\Resiliency\DoNotDisableAddinList /v PowerPointAiAddIn /t REG_DWORD /d 1 /f &amp; reg add HKCU\Software\Microsoft\Office\16.0\Outlook\Resiliency\DoNotDisableAddinList /v OutlookAiAddIn /t REG_DWORD /d 1 /f" />
+        </RegistryKey>
+      </Component>
     </ComponentGroup>
   </Fragment>
 
