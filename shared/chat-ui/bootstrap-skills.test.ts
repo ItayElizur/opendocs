@@ -208,6 +208,13 @@ describe('skills in the app shell', () => {
     expect(h.streams[0]!.req.system).toContain('Never invent records, fields, IDs, search results or outcomes')
   })
 
+  it('tells the model to keep the user\'s content unless asked to change it (#182)', async () => {
+    const { send } = boot()
+    send('hi')
+    await flush()
+    expect(h.streams[0]!.req.system).toContain('change appearance only')
+  })
+
   it('lists the skill in the system prompt and answers load_skill without the app or an Approve', async () => {
     h.approvals = { '*': ['trackChanges'] }
     const { root, send } = boot()

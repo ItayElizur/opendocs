@@ -148,6 +148,10 @@ How the card looks comes from `AddInConfig.confirmActions` (Outlook's `web-src/c
 
 `startAddIn` appends `GROUNDING_PROMPT` (`shared/web-src/app-shell/grounding.ts`) to every app's system prompt, the Outlook item window included: Office facts come only from tool results, the given context or the user, and an empty, partial or failed result is reported as such. History compaction (`agent-core/loop.ts`) keeps message/event/task IDs verbatim and records empty searches and failed calls; the mechanical fallback digest keeps one line per tool result and marks failures. Whether the model actually obeys the prompt is not unit-testable.
 
+## Keeping the user's content (#182)
+
+`startAddIn` also appends `PRESERVE_PROMPT` (`shared/web-src/app-shell/preserve.ts`) in every mode: "design", "format", "style" and similar words change appearance only, text, numbers and formulas stay unless the user asked, and before a run replaces roughly a third of the existing content the model must stop and ask. This is a prompt rule only. Nothing in C# counts what a run overwrote, so the model can still ignore it; the counter, the undo-everything action and the policy switch from the issue are not built (#182 leaves the threshold and the Full-autonomy question open). Not tested against real chats.
+
 ## Provenance / data-source enforcement
 
 There is no `dataSource`/provenance-enforcement mechanism anywhere in OpenDocs (a
