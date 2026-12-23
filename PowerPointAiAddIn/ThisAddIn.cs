@@ -105,12 +105,13 @@ namespace PowerPointAiAddIn
             if (!_paneCreationInProgress.Add(hwnd)) return null;
             try
             {
+                object known = window.Presentation;
                 TaskPaneHost control = new TaskPaneHost(window.Presentation, hwnd);
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = known };
                 _panes[hwnd] = entry;
                 return entry;
             }

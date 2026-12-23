@@ -96,12 +96,13 @@ namespace WordAiAddIn
             if (!_paneCreationInProgress.Add(hwnd)) return null;
             try
             {
+                object known = window.Document;
                 TaskPaneHost control = new TaskPaneHost(window.Document, hwnd);
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = known };
                 _panes[hwnd] = entry;
                 return entry;
             }

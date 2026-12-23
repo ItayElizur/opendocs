@@ -29,6 +29,12 @@ namespace OfficeAi.Shared.Tests
         }
 
         [Fact]
+        public void SameOrUnknown_KeepsThePaneWhenNothingWasRecorded()
+        {
+            Assert.True(ComIdentity.SameOrUnknown(null, () => new object()));
+        }
+
+        [Fact]
         public void SameOrUnknown_DetectsAChangedDocument()
         {
             object known = new object();
