@@ -195,10 +195,7 @@ namespace WordAiAddIn
             return new ToolResult { Output = "Comment added.", Mutated = true, Summary = "add_comment" };
         }
 
-        // Resolves whichever document is ACTIVE right now, not necessarily the one
-        // whose pane initiated this call - a long-running run whose user switches
-        // windows mid-run would write into the wrong document. Known limitation,
-        // not fixed here. See WordTools.cs.md.
+        // The calling pane's document while a call runs (see Execute); the active one otherwise. See WordTools.cs.md.
         private static Word.Document ActiveDoc => _paneDocument ?? Globals.ThisAddIn.Application.ActiveDocument;
 
         // atCursor: the 0-based paragraph the text cursor (or the end of a selection) is in, read when the tool runs, so it is

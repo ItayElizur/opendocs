@@ -20,7 +20,7 @@ namespace ExcelAiAddIn
             object current = Book.Windows[1].Selection;
             string selection = current is Excel.Range range
                 ? range.Address[false, false]
-                : TaskPaneHost.DescribeObjectSelection(Globals.ThisAddIn.Application, current);
+                : TaskPaneHost.DescribeObjectSelection(Book, current);
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"Active sheet: {activeName}");

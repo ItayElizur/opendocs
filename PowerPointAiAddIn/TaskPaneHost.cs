@@ -23,11 +23,18 @@ namespace PowerPointAiAddIn
             _hwnd = hwnd;
         }
 
+        // Reading the id of an unsaved file that has been closed throws; Execute then reports the closed document.
+        private string ChatIdOrNull()
+        {
+            try { return GetChatId(); }
+            catch (System.Runtime.InteropServices.COMException) { return null; }
+        }
+
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
             // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
             if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
-            ToolResult result = PowerPointTools.Execute(_presentation, GetChatId(), name, input);
+            ToolResult result = PowerPointTools.Execute(_presentation, ChatIdOrNull(), name, input);
             // The write may have changed a paragraph's level or the shape's text without moving the selection, so
             // PowerPoint raises no event: send the selection context again, or the next turn starts from the old one.
             if (result.Mutated)

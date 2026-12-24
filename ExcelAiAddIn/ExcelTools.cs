@@ -98,7 +98,6 @@ namespace ExcelAiAddIn
         // Resolves in this pane's workbook: the named sheet, else its active one.
         private static Excel.Worksheet Sheet(JsonElement input)
         {
-            Excel.Application app = Globals.ThisAddIn.Application;
             if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("sheet", out var s) && s.ValueKind == JsonValueKind.String)
             {
                 return AsWorksheet(Book.Sheets[s.GetString()], s.GetString());

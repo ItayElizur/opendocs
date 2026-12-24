@@ -50,7 +50,7 @@ namespace ExcelAiAddIn
                     return;
                 }
 
-                List<KeyValuePair<string, string>> objects = SelectedObjects(app, selection);
+                List<KeyValuePair<string, string>> objects = SelectedObjects(app.ActiveChart, selection);
                 DebugLog.Write("object-check: " + string.Join(", ", objects.Select(o => o.Value + " " + o.Key)));
                 if (objects.Count == 0) return;
                 _objectSelected = true;
@@ -70,11 +70,9 @@ namespace ExcelAiAddIn
 
         // Name and kind of each selected chart, picture or shape. Clicking inside a chart makes it the ActiveChart (its Parent is
         // the ChartObject that tools address by name); anything else that is selected has a ShapeRange.
-        private static List<KeyValuePair<string, string>> SelectedObjects(Excel.Application app, object selection)
+        private static List<KeyValuePair<string, string>> SelectedObjects(Excel.Chart chart, object selection)
         {
             var result = new List<KeyValuePair<string, string>>();
-            Excel.Chart chart = null;
-            try { chart = app.ActiveChart; } catch { }
             if (chart != null)
             {
                 string name;
@@ -94,10 +92,12 @@ namespace ExcelAiAddIn
         }
 
         // What a non-cell selection is, for get_workbook_context: the objects by kind and name, as the pane's pill shows them.
-        internal static string DescribeObjectSelection(Excel.Application app, object selection)
+        internal static string DescribeObjectSelection(Excel.Workbook book, object selection)
         {
             if (selection == null) return "(nothing)";
-            List<KeyValuePair<string, string>> objects = SelectedObjects(app, selection);
+            Excel.Chart chart = null;
+            try { chart = book.ActiveChart; } catch { }
+            List<KeyValuePair<string, string>> objects = SelectedObjects(chart, selection);
             return objects.Count == 0
                 ? "(not cells)"
                 : string.Join(", ", objects.Select(o => o.Value + " \"" + o.Key + "\"")) + " (an object, not cells)";

@@ -221,7 +221,8 @@ namespace ExcelAiAddIn
             Excel.Worksheet source = Sheet(op);
             Excel.Workbook wb = Book;
             source.Copy(After: wb.Worksheets[wb.Worksheets.Count]);
-            Excel.Worksheet copy = (Excel.Worksheet)Book.ActiveSheet;
+            // Copy(After: last) puts it at the end; the active sheet may not follow in a workbook that is not in front
+            Excel.Worksheet copy = (Excel.Worksheet)wb.Worksheets[wb.Worksheets.Count];
             if (op.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String)
             {
                 copy.Name = name.GetString();
