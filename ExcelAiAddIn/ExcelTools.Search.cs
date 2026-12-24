@@ -77,7 +77,7 @@ namespace ExcelAiAddIn
                 return new ToolResult { Output = "find_cells requires either 'query' or 'errors_only'.", IsError = true, Summary = "find_cells" };
             }
 
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             List<Excel.Worksheet> sheets = ResolveSheetsToSearch(wb, sheetId, allSheets);
             var sb = new System.Text.StringBuilder();
             int found = 0;
@@ -157,7 +157,7 @@ namespace ExcelAiAddIn
             string sheetId = op.TryGetProperty("sheetId", out var sid) && sid.ValueKind == JsonValueKind.String ? sid.GetString() : null;
             bool allSheets = op.TryGetProperty("allSheets", out var allEl) && allEl.ValueKind == JsonValueKind.True;
 
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             List<Excel.Worksheet> sheets = ResolveSheetsToSearch(wb, sheetId, allSheets);
             StringComparison comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             int replaced = 0;

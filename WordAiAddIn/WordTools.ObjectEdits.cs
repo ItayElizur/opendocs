@@ -78,7 +78,7 @@ namespace WordAiAddIn
             }
             catch (System.Runtime.InteropServices.COMException)
             {
-                Word.Selection sel = Globals.ThisAddIn.Application.Selection;
+                Word.Selection sel = ActiveDoc.ActiveWindow.Selection;
                 int start = sel.Start, end = sel.End;
                 try
                 {

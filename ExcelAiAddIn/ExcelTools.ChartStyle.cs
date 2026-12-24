@@ -121,7 +121,7 @@ namespace ExcelAiAddIn
             foreach (JsonElement s in add.EnumerateArray())
             {
                 if (!s.TryGetProperty("values", out var values)) throw new ArgumentException("edit_chart: each addSeries entry needs \"values\", a range such as \"D2:D10\".");
-                Excel.Worksheet from = s.TryGetProperty("sheet", out var sn) ? (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveWorkbook.Sheets[sn.GetString()] : sheet;
+                Excel.Worksheet from = s.TryGetProperty("sheet", out var sn) ? (Excel.Worksheet)Book.Sheets[sn.GetString()] : sheet;
                 string categories = null;
                 if (s.TryGetProperty("categories", out var cats)) categories = "=" + from.Range[cats.GetString()].Address[true, true, Excel.XlReferenceStyle.xlA1, true];
                 else if ((int)chart.SeriesCollection().Count > 0)

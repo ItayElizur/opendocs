@@ -24,6 +24,7 @@ namespace PowerPointAiAddIn
             try
             {
                 Microsoft.Office.Core.CommandBars bars = Globals.ThisAddIn.Application.CommandBars;
+                ActivePresentation.Windows[1].Activate(); // the ribbon command acts on the window in front
                 if (!bars.GetEnabledMso(idMso))
                 {
                     return new ToolResult { Output = nothingMessage, Summary = toolName };

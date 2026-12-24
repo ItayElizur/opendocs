@@ -32,8 +32,25 @@ namespace PowerPointAiAddIn
                 // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
                 "search_contacts" };
 
+        // The pane's own document for the call being run. Tools run synchronously on the UI thread; the previous value
+        // is restored because a modal dialog can let another pane's call run inside this one.
+        private static PowerPoint.Presentation _panePresentation;
+
+        public static ToolResult Execute(PowerPoint.Presentation document, string docKey, string name, JsonElement input)
+        {
+            try { var unused = document.Name; }
+            catch (Exception)
+            {
+                return new ToolResult { Output = "This chat's document is no longer open, so nothing was done.", IsError = true, Summary = name };
+            }
+            PowerPoint.Presentation previous = _panePresentation;
+            _panePresentation = document;
+            try { return ExecuteNamed(docKey, name, input); }
+            finally { _panePresentation = previous; }
+        }
+
         // Handlers leave Summary null; it defaults to the tool name here.
-        public static ToolResult Execute(string docKey, string name, JsonElement input)
+        private static ToolResult ExecuteNamed(string docKey, string name, JsonElement input)
         {
             ToolResult result = ExecuteCore(docKey, name, input);
             if (result.Summary == null) result.Summary = name;
@@ -125,10 +142,7 @@ namespace PowerPointAiAddIn
             }
         }
 
-        // Known limitation (PP-1 Task 5 Step 5): resolves whichever presentation is
-        // ACTIVE right now, not necessarily the one whose pane initiated this call.
-        // See WordTools.cs's ActiveDoc for the identical rationale and out-of-scope decision.
-        private static PowerPoint.Presentation ActivePresentation => Globals.ThisAddIn.Application.ActivePresentation;
+        private static PowerPoint.Presentation ActivePresentation => _panePresentation ?? Globals.ThisAddIn.Application.ActivePresentation;
 
     }
 }
