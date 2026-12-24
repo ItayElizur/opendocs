@@ -1,5 +1,5 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
-import { classifyError, streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
+import { classifyError, streamForProvider, type AiProviderConfig, listModels } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
@@ -789,6 +789,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // `lastKnownOfficeTheme` is Office's real theme, read once and cached for the
   // pane's lifetime. C# never sees `currentThemePref` - this file alone decides
   // whether Office's answer gets applied (see `bootstrap.ts.md`).
+  let modelCallsInFlight = 0 // model-list calls running now (see onListModels)
   let currentThemePref: 'light' | 'dark' | 'default' = getSettings().theme
   let lastKnownOfficeTheme: 'light' | 'dark' = 'light'
   function effectiveTheme(pref: 'light' | 'dark' | 'default'): 'light' | 'dark' {
@@ -974,6 +975,18 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // instead of what the user just typed. A one-word prompt, no tools, and a
     // tiny token budget keep this cheap; the first delta proves the round
     // trip works without waiting for a full reply.
+    // The provider's own model list for the form's current values (issue #212). The page's fetch is used, as for chat;
+    // the form's TLS-bypass checkbox applies to this call, and the saved setting is put back afterwards.
+    onListModels: async (request, refresh) => {
+      postTlsBypass(request.skipTlsVerify)
+      modelCallsInFlight++
+      try {
+        return await listModels({ provider: request.provider, apiKey: request.apiKey, baseUrl: request.baseUrl }, { refresh })
+      } finally {
+        // Only the last call still running puts the saved setting back, so an overlapping call is not cut off mid-request.
+        if (--modelCallsInFlight === 0) postTlsBypass(getSettings().skipTlsVerify)
+      }
+    },
     onSettingsTest: (settings) => {
       return new Promise<string>((resolve, reject) => {
         const controller = new AbortController()
