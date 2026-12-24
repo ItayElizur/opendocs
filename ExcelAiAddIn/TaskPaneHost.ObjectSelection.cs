@@ -50,7 +50,9 @@ namespace ExcelAiAddIn
                     return;
                 }
 
-                List<KeyValuePair<string, string>> objects = SelectedObjects(app.ActiveChart, selection);
+                Excel.Chart chart = null;
+                try { chart = app.ActiveChart; } catch { }
+                List<KeyValuePair<string, string>> objects = SelectedObjects(chart, selection);
                 DebugLog.Write("object-check: " + string.Join(", ", objects.Select(o => o.Value + " " + o.Key)));
                 if (objects.Count == 0) return;
                 _objectSelected = true;
