@@ -25,8 +25,17 @@ namespace OfficeAi.Shared.Tests
         [Fact]
         public void PowerPointSetCellNeedsParagraphs()
         {
-            var ex = Assert.Throws<ArgumentException>(() => TableEditArgs.CheckPowerPoint("set_cell", Json("{\"row\":0,\"col\":0}")));
+            var ex = Assert.Throws<ArgumentException>(() => TableEditArgs.CheckPowerPoint("set_cell", Json("{\"slideIndex\":0,\"shapeIndex\":0,\"row\":0,\"col\":0}")));
             Assert.Contains("\"paragraphs\"", ex.Message);
+        }
+
+        [Theory]
+        [InlineData("create", "{\"slideIndex\":0,\"rows\":2}", "cols")]
+        [InlineData("style", "{\"slideIndex\":0}", "shapeIndex")]
+        public void PowerPointCreateAndStyleNeedTheirFields(string kind, string json, string missing)
+        {
+            var ex = Assert.Throws<ArgumentException>(() => TableEditArgs.CheckPowerPoint(kind, Json(json)));
+            Assert.Contains("\"" + missing + "\"", ex.Message);
         }
 
         [Fact]

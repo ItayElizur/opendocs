@@ -22,9 +22,11 @@ namespace OfficeAi.Shared
 
         private static readonly Dictionary<string, string[]> PowerPoint = new Dictionary<string, string[]>
         {
-            { "set_cell", new[] { "row", "col", "paragraphs" } },
-            { "insert-row", new[] { "index" } }, { "delete-row", new[] { "index" } },
-            { "insert-col", new[] { "index" } }, { "delete-col", new[] { "index" } },
+            { "create", new[] { "slideIndex", "rows", "cols" } },
+            { "set_cell", new[] { "slideIndex", "shapeIndex", "row", "col", "paragraphs" } },
+            { "insert-row", new[] { "slideIndex", "shapeIndex", "index" } }, { "delete-row", new[] { "slideIndex", "shapeIndex", "index" } },
+            { "insert-col", new[] { "slideIndex", "shapeIndex", "index" } }, { "delete-col", new[] { "slideIndex", "shapeIndex", "index" } },
+            { "style", new[] { "slideIndex", "shapeIndex" } },
         };
 
         public static void CheckWord(string kind, JsonElement input)
