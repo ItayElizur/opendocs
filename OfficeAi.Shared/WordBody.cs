@@ -185,6 +185,7 @@ namespace OfficeAi.Shared
         public static ToolResult EditTable(Word.Table table, JsonElement input)
         {
             string kind = input.GetProperty("kind").GetString();
+            TableEditArgs.CheckWord(kind, input);
             switch (kind)
             {
                 case "set_cell":
