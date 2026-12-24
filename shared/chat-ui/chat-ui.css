@@ -184,6 +184,26 @@
   .ai-secret-toggle:hover { color: var(--color-text-primary); }
   .ai-secret-toggle .ai-secret-slash { display: none; }
   .ai-secret-toggle.shown .ai-secret-slash { display: inline; }
+  .ai-model-row { display: flex; gap: 6px; align-items: center; }
+  .ai-model-row select, .ai-model-row input { flex: 1; min-width: 0; }
+  .ai-model-refresh { display: flex; align-items: center; padding: 6px; border: 1px solid var(--color-border, #98a2b3); border-radius: var(--radius-8); background: none; color: var(--color-text-secondary); cursor: pointer; }
+  .ai-model-refresh:hover:not(:disabled) { color: var(--color-text-primary); }
+  .ai-model-refresh:disabled { opacity: .5; cursor: default; }
+  /* The model list: a long list opens as a popup of about 7 rows with its own scrollbar, not down the whole pane.
+     Needs Chromium's customizable select (appearance: base-select); a WebView2 without it shows the native popup. */
+  .ai-settings-model-select, .ai-settings-model-select::picker(select) { appearance: base-select; }
+  .ai-settings-model-select::picker(select) {
+    box-sizing: border-box; max-block-size: 240px; overflow-y: auto; padding: 2px;
+    border: 1px solid var(--color-border-strong); border-radius: var(--radius-8);
+    background: var(--color-bg-page); color: var(--color-text-primary);
+  }
+  .ai-settings-model-select option { padding: 5px 8px; line-height: 20px; font-size: 13px; border-radius: 4px; }
+  .ai-settings-model-select option:hover, .ai-settings-model-select option:focus-visible { background: var(--color-bg-subtle); }
+  .ai-settings-model-select option:checked { font-weight: 600; }
+  .ai-settings-model-select option::checkmark { display: none; }
+  .ai-model-status { font-size: 12px; color: var(--color-text-secondary); margin-top: 4px; min-height: 1em; }
+  .ai-link { background: none; border: 0; padding: 0; font: inherit; color: var(--docs-brand-ring, #2b5fd9); text-decoration: underline; cursor: pointer; }
+  .ai-model-status.error { color: var(--docs-ai-error); }
   .ai-field-checkbox label { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
   .ai-field-checkbox input[type="checkbox"] { width: auto; flex-shrink: 0; }
   .ai-lang-toggle { display: flex; gap: 6px; }
