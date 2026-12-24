@@ -125,8 +125,8 @@ plus any references, templates or images next to it. Each app has its own skills
   repeats the tier check (Track Changes and up): `SkillSave.Save` writes into the user's own folder only, refuses IT and marketplace skills, checks
   every path and size before writing, and on an update writes only the files listed, first copying the current skill to `.history\<time>\` (the last 5
   stay). Outlook saves text skills only (no email is copied into a skill, `SaveCopyOfOpenDocument` refuses). `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
-  `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB, as it is: comments and tracked
-  changes go with it. The skill tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
+  `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB. The copy is scanned first (`SkillDocumentScan`, Open XML SDK, read-only): comments, tracked changes, hidden text/sheets/slides, speaker notes and author/last-modified-by/company
+  properties. If it finds any and `confirmedDocumentContents` is not true, `save_skill` saves nothing and returns the list once; the skill tells the model to show it, ask, and repeat the call with the flag. The flag is the model's word that the user agreed, not a host-side check. The skill also tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
   The Installed tab's cards for the user's own skills have **Restore** (`skill-restore`, `SkillPackage.RestorePrevious`: the newest kept version
   comes back and the current files become a kept version, so a second click undoes the first; a `.opendocs-restore` file in the kept version made by a restore turns the button into **Undo restore**; the markers and `.history` stay). `.opendocs-published.json` stores
   a hash of the files at publish time (`SkillPackage.ContentHash`); a published skill whose files differ shows **Changed since published**. A published skill is
