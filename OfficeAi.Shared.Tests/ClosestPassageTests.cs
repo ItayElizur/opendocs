@@ -12,6 +12,19 @@ namespace OfficeAi.Shared.Tests
         }
 
         [Fact]
+        public void CountsRepeatedWordsOnceEach()
+        {
+            Assert.Equal("go go stop", TextAnchors.Closest("go now then go go stop", "go go stop"));
+        }
+
+        [Fact]
+        public void HandlesALongerNeedleAndPunctuationOnly()
+        {
+            Assert.Equal("alpha beta", TextAnchors.Closest("alpha beta", "alpha beta gamma"));
+            Assert.Null(TextAnchors.Closest("alpha beta", "---"));
+        }
+
+        [Fact]
         public void UnrelatedTextGivesNothing()
         {
             Assert.Null(TextAnchors.Closest("Hello Dana", "quarterly budget review"));

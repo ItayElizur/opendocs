@@ -140,15 +140,17 @@ namespace OfficeAi.Shared
         public static string Closest(string text, string needle)
         {
             MatchCollection words = Regex.Matches(text ?? "", @"\w+");
-            var wanted = new List<string>();
-            foreach (Match m in Regex.Matches(needle ?? "", @"\w+")) wanted.Add(m.Value.ToLowerInvariant());
-            int size = Math.Min(wanted.Count, words.Count), best = 0, from = 0;
-            for (int s = 0; size > 0 && s + size <= words.Count; s++)
+            MatchCollection wanted = Regex.Matches(needle ?? "", @"\w+");
+            // how many of each needed word the window still lacks (negative: it has spares)
+            var lacking = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match m in wanted) { int n; lacking.TryGetValue(m.Value, out n); lacking[m.Value] = n + 1; }
+            int size = Math.Min(wanted.Count, words.Count), score = 0, best = 0, from = 0;
+            for (int i = 0; size > 0 && i < words.Count; i++)
             {
-                var left = new List<string>(wanted);
-                int score = 0;
-                for (int i = s; i < s + size; i++) if (left.Remove(words[i].Value.ToLowerInvariant())) score++;
-                if (score > best) { best = score; from = s; }
+                int n;
+                if (lacking.TryGetValue(words[i].Value, out n)) { if (n > 0) score++; lacking[words[i].Value] = n - 1; }
+                if (i >= size && lacking.TryGetValue(words[i - size].Value, out n)) { if (n >= 0) score--; lacking[words[i - size].Value] = n + 1; }
+                if (i >= size - 1 && score > best) { best = score; from = i - size + 1; }
             }
             if (best == 0 || best * 2 < wanted.Count) return null;
             Match last = words[from + size - 1];
