@@ -98,13 +98,13 @@ namespace ExcelAiAddIn
             if (!_paneCreationInProgress.Add(hwnd)) return null;
             try
             {
-                object known = window.Parent;
-                TaskPaneHost control = new TaskPaneHost((Excel.Workbook)window.Parent, hwnd);
+                Excel.Workbook doc = (Excel.Workbook)window.Parent;
+                TaskPaneHost control = new TaskPaneHost(doc, hwnd);
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
                 pane.Width = 420;
                 pane.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = known };
+                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = doc };
                 _panes[hwnd] = entry;
                 return entry;
             }
