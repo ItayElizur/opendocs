@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace OfficeAi.Shared
 {
@@ -133,28 +132,6 @@ namespace OfficeAi.Shared
             r.End = pos[clean.Map[s + needle.Length - 1]] + 1;
             r.Status = LocateStatus.Found;
             return r;
-        }
-
-        // The stretch of text that shares the most words with a needle that was not found, so the model can see how its
-        // copy differs. An exact substring of text. Null when fewer than half of the needle's words are in any stretch.
-        public static string Closest(string text, string needle)
-        {
-            MatchCollection words = Regex.Matches(text ?? "", @"\w+");
-            MatchCollection wanted = Regex.Matches(needle ?? "", @"\w+");
-            // how many of each needed word the window still lacks (negative: it has spares)
-            var lacking = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (Match m in wanted) { int n; lacking.TryGetValue(m.Value, out n); lacking[m.Value] = n + 1; }
-            int size = Math.Min(wanted.Count, words.Count), score = 0, best = 0, from = 0;
-            for (int i = 0; size > 0 && i < words.Count; i++)
-            {
-                int n;
-                if (lacking.TryGetValue(words[i].Value, out n)) { if (n > 0) score++; lacking[words[i].Value] = n - 1; }
-                if (i >= size && lacking.TryGetValue(words[i - size].Value, out n)) { if (n >= 0) score--; lacking[words[i - size].Value] = n + 1; }
-                if (i >= size - 1 && score > best) { best = score; from = i - size + 1; }
-            }
-            if (best == 0 || best * 2 < wanted.Count) return null;
-            Match last = words[from + size - 1];
-            return text.Substring(words[from].Index, last.Index + last.Length - words[from].Index);
         }
 
         // "...before[[match]]after..." with up to `context` characters each side; the match is marked so close-together
