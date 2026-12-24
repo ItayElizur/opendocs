@@ -24,6 +24,12 @@ namespace OutlookAiAddIn
             return OutlookTools.ExecuteAsync(GetChatId(), name, input);
         }
 
+        // save_skill with emailId (the email's message_id). Only the main window: an email window is never in a mode that can save.
+        protected override SkillEmail ReadEmailForSkill(string messageId)
+        {
+            return OutlookTools.EmailForSkill(messageId);
+        }
+
         protected override string GetChatId()
         {
             // Per-mailbox: one rolling chat keyed by the primary SMTP address.
