@@ -27,7 +27,7 @@ tool execution: `AgentLoop` still runs the tools, the turn cap, compaction and c
 the provider can be asked: a key for Claude, Gemini, OpenAI and DeepSeek, the Base URL for Custom (its key is optional).
 Then `listModels` (`ai-provider/models.ts`, the page's own `fetch`, so the TLS bypass applies; the form's checkbox
 counts for that call) fills a dropdown. It runs when settings open, when the key or URL field is left, and on the refresh
-button; never per keystroke; the answer is cached in memory per provider, address and key. The dropdown ends with
+button; never per keystroke (the dropdown opens as a popup of about 7 rows with a scrollbar, using Chromium's customizable select; a WebView2 without it shows the native popup); the answer is cached in memory per provider, address and key. The dropdown ends with
 "Other (type a name)", and a saved model (or one set by `aiDefaults`) always stays selectable. If the call fails the
 field is a plain text box with one grey line saying why. Chat models are told apart by what the provider reports first
 (Gemini's `supportedGenerationMethods`, a gateway's type, mode, output modalities or chat capability) and by the
