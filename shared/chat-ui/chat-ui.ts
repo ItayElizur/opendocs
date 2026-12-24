@@ -1103,6 +1103,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       el.placeholder = t(el.dataset.tPlaceholder!)
     })
     updateTextareaDir()
+    if (stringsReady) showModel(lastModelView) // the model control's own words follow the language too
   }
 
   // dir="auto" only inspects the textarea's own value, never its placeholder
@@ -2014,7 +2015,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     pendingReasoningEffort = savedChoices.reasoning
     showChoices()
     // The provider first: switching it rebuilds the model list and refills the boxes, which the saved values then overwrite.
-    if (providerSelect.value !== savedProvider) applyProviderUI(savedProvider)
+    if (providerSelect.value !== savedProvider) applyProviderUI(savedProvider, false) // the view closes right after; the next open loads
     savedFields.forEach((saved, el) => {
       el.value = saved.value
       if (el instanceof HTMLInputElement) el.checked = saved.checked

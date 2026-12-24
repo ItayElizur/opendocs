@@ -19,7 +19,11 @@ const OPENAI_STYLE_BASE_URLS: Partial<Record<AiProviderId, string>> = {
 //   1. what the provider says about the model (Gemini's supportedGenerationMethods; a type, mode, output modality or chat
 //      capability a gateway reports). Claude's and DeepSeek's lists hold chat models only, so they are not filtered.
 //   2. only when a row says nothing: its name. A last resort, kept to families that cannot answer a chat message.
-const NAME_NOT_CHAT = /embed|whisper|tts|dall-e|moderation|transcribe|speech|realtime|audio|image|davinci|babbage|instruct|codex|deep-research|computer-use|\blive\b|rerank/i
+const NAME_NOT_CHAT = /embed|whisper|tts|dall-e|moderation|transcribe|speech|realtime|audio|image|codex|deep-research|computer-use|\blive\b|rerank/i
+
+// Old completion-only OpenAI names (gpt-3.5-turbo-instruct, davinci, babbage). Only OpenAI: on a self-hosted server
+// "-Instruct" is simply how most chat models are named (Qwen2.5-72B-Instruct, Llama-3.1-8B-Instruct).
+const OPENAI_COMPLETION_ONLY = /instruct|davinci|babbage/i
 
 type Row = Record<string, unknown>
 const asRow = (v: unknown): Row | undefined => (v && typeof v === 'object' ? (v as Row) : undefined)
@@ -30,7 +34,9 @@ function declaredChat(row: Row): boolean | undefined {
   // LiteLLM-style model info and LM Studio / vLLM-style type fields.
   for (const key of ['mode', 'type']) {
     const v = row[key]
-    if (typeof v === 'string' && v && v !== 'model') return NOT_CHAT_TYPES.test(v) ? false : /^(chat|llm|vlm|text|completion)$/i.test(v) ? true : undefined
+    if (typeof v !== 'string') continue
+    if (NOT_CHAT_TYPES.test(v)) return false
+    if (/^(chat|llm|vlm|text|completion)$/i.test(v)) return true // an unrecognised value says nothing: the other fields are still read
   }
   // OpenRouter-style: what the model outputs.
   const arch = asRow(row['architecture'])
@@ -61,7 +67,7 @@ export function parseModelList(provider: AiProviderId, body: unknown): string[] 
     } else if (row) {
       id = typeof row['id'] === 'string' ? row['id'] : undefined
       if (provider === 'anthropic' || provider === 'deepseek') chat = true
-      else chat = declaredChat(row) ?? !NAME_NOT_CHAT.test(id ?? '')
+      else chat = declaredChat(row) ?? (!NAME_NOT_CHAT.test(id ?? '') && !(provider === 'openai' && OPENAI_COMPLETION_ONLY.test(id ?? '')))
     }
     if (typeof raw === 'string') chat = !NAME_NOT_CHAT.test(raw)
     if (!id || !chat || ids.includes(id)) continue
@@ -127,7 +133,7 @@ export async function listModels(
       throw new Error('the answer was not a model list')
     }
     for (const id of parseModelList(req.provider, body)) if (!ids.includes(id)) ids.push(id)
-    const next = (body as { nextPageToken?: unknown }).nextPageToken
+    const next = asRow(body)?.['nextPageToken']
     if (req.provider !== 'gemini' || typeof next !== 'string' || !next) break
     url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=${encodeURIComponent(next)}`
   }

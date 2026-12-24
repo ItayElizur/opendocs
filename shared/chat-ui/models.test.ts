@@ -44,6 +44,14 @@ describe('parseModelList', () => {
     ] }
     expect(parseModelList('gemini', body)).toEqual(['gemini-3-flash'])
   })
+  it('-Instruct is how self-hosted chat models are named, so only OpenAI loses its completion-only names', () => {
+    const body = { data: [{ id: 'Qwen/Qwen2.5-72B-Instruct' }, { id: 'gpt-3.5-turbo-instruct' }, { id: 'davinci-002' }, { id: 'gpt-4.1' }] }
+    expect(parseModelList('custom', body)).toEqual(['Qwen/Qwen2.5-72B-Instruct', 'gpt-3.5-turbo-instruct', 'davinci-002', 'gpt-4.1'])
+    expect(parseModelList('openai', body)).toEqual(['gpt-4.1'])
+  })
+  it('an unrecognised mode or type does not stop the other fields being read', () => {
+    expect(parseModelList('custom', { data: [{ id: 'flux-schnell', mode: 'other', architecture: { output_modalities: ['image'] } }] })).toEqual([])
+  })
   it('accepts a bare list of strings and ignores junk', () => {
     expect(parseModelList('custom', { data: ['llama3.1:8b', 5, null, { x: 1 }] })).toEqual(['llama3.1:8b'])
     expect(parseModelList('custom', null)).toEqual([])
@@ -86,6 +94,11 @@ describe('listModels', () => {
     expect(await why(async () => { throw new TypeError('Failed to fetch') })).toBe('the server could not be reached')
     expect(await why(async () => ok({ data: [] }))).toBe('the list was empty')
     expect(await listModels({ provider: 'custom', apiKey: '' }, { fetchFn: vi.fn() as unknown as typeof fetch }).catch((e: Error) => e.message)).toBe('enter the Base URL first')
+  })
+
+  it('an answer of null is an empty list, not a crash', async () => {
+    const why = await listModels({ provider: 'openai', apiKey: 'null-body-' + Math.random() }, { fetchFn: async () => new Response('null', { status: 200 }) }).catch((e: Error) => e.message)
+    expect(why).toBe('the list was empty')
   })
 
   it('caches per provider, address and key; refresh asks again', async () => {

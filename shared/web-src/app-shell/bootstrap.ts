@@ -789,6 +789,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // `lastKnownOfficeTheme` is Office's real theme, read once and cached for the
   // pane's lifetime. C# never sees `currentThemePref` - this file alone decides
   // whether Office's answer gets applied (see `bootstrap.ts.md`).
+  let modelCallsInFlight = 0 // model-list calls running now (see onListModels)
   let currentThemePref: 'light' | 'dark' | 'default' = getSettings().theme
   let lastKnownOfficeTheme: 'light' | 'dark' = 'light'
   function effectiveTheme(pref: 'light' | 'dark' | 'default'): 'light' | 'dark' {
@@ -978,10 +979,12 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // the form's TLS-bypass checkbox applies to this call, and the saved setting is put back afterwards.
     onListModels: async (request, refresh) => {
       postTlsBypass(request.skipTlsVerify)
+      modelCallsInFlight++
       try {
         return await listModels({ provider: request.provider, apiKey: request.apiKey, baseUrl: request.baseUrl }, { refresh })
       } finally {
-        postTlsBypass(getSettings().skipTlsVerify)
+        // Only the last call still running puts the saved setting back, so an overlapping call is not cut off mid-request.
+        if (--modelCallsInFlight === 0) postTlsBypass(getSettings().skipTlsVerify)
       }
     },
     onSettingsTest: (settings) => {

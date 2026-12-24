@@ -211,6 +211,17 @@ describe('mountChatUI', () => {
     expect(back.value).toBe('claude-private-preview') // the typed name stays chosen, and is kept in the list
   })
 
+  it('switching the language re-words the model control', async () => {
+    const onListModels = vi.fn(async () => ['claude-a'])
+    const { root, q, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    await settle()
+    expect(q<HTMLElement>('.ai-model-status').textContent).toBe('1 models loaded.')
+    root.querySelector<HTMLButtonElement>('#langToggle [data-lang="he"]')!.click()
+    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    expect(q<HTMLElement>('.ai-model-status').textContent).toBe('1 מודלים נטענו.')
+  })
+
   it('a failed load turns the field into a text box with the reason; the refresh button asks again and skips the cache', async () => {
     const onListModels = vi.fn().mockRejectedValueOnce(new Error('the key was rejected (HTTP 401)')).mockResolvedValueOnce(['gpt-x'])
     const { q, status, settle } = mountWithList(onListModels, { provider: 'openai', providers: { openai: { apiKey: 'k', model: 'gpt-4o' } } })

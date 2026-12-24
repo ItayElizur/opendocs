@@ -18,8 +18,9 @@ Filtering, best evidence first:
 2. Lists that hold chat models only (Claude, DeepSeek) are not filtered.
 3. Only when a row says nothing (OpenAI's list has just id, created and owned_by; most local servers the same), or for
    Gemini models that say `generateContent` but are speech or image models: the name. Names with embed, whisper, tts,
-   dall-e, moderation, transcribe, speech, realtime, audio, image, davinci, babbage, instruct, codex, deep-research,
-   computer-use, live or rerank are left out. A model hidden by mistake can still be typed ("Other (type a name)").
+   dall-e, moderation, transcribe, speech, realtime, audio, image, codex, deep-research,
+   computer-use, live or rerank are left out; for OpenAI only, also instruct, davinci and babbage (completion-only; on a
+   self-hosted server "-Instruct" is how chat models are named, so it is kept there). A model hidden by mistake can still be typed ("Other (type a name)").
 
 Caching: a `Map` per provider, address and key, in memory only. The refresh button skips it.
 
