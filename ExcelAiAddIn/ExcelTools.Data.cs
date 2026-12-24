@@ -91,7 +91,7 @@ namespace ExcelAiAddIn
                 refersTo = "=" + quotedSheet + "!" + refersTo.Substring(1);
             }
 
-            Excel.Names names = sheetScoped ? targetSheet.Names : Globals.ThisAddIn.Application.ActiveWorkbook.Names;
+            Excel.Names names = sheetScoped ? targetSheet.Names : Book.Names;
             if (!overwrite && DefinedNameExists(names, name))
                 throw new ArgumentException("add_defined_name: a " + (sheetScoped ? "sheet" : "workbook") +
                     "-scoped name '" + name + "' already exists. Pass overwrite:true to replace it.");
@@ -103,7 +103,7 @@ namespace ExcelAiAddIn
         {
             string name = op.GetProperty("name").GetString();
             bool sheetScoped = op.TryGetProperty("scope", out var sc) && sc.ValueKind == JsonValueKind.String && sc.GetString() == "sheet";
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             Excel.Names names = sheetScoped ? Sheet(op).Names : wb.Names;
 
             if (!DefinedNameExists(names, name))

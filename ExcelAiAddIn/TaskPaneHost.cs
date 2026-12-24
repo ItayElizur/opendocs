@@ -25,7 +25,7 @@ namespace ExcelAiAddIn
         {
             // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
             if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
-            return Task.FromResult(WithEditHint(ExcelTools.Execute(GetChatId(), name, input)));
+            return Task.FromResult(WithEditHint(ExcelTools.Execute(_workbook, GetChatId(), name, input)));
         }
 
         // save_skill with includeOpenDocument: SaveCopyAs leaves the open workbook as it is. Only a plain .xlsx can be a skill file.

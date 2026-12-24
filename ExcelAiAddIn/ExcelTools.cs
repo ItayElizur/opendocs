@@ -35,7 +35,24 @@ namespace ExcelAiAddIn
         // Shape names: OfficeAi.Shared.ShapeTypes; mirrors tools.ts's shapeType enum (PP-16) - edit both together.
         // Chart types: OfficeAi.Shared.ChartTypes, shared with Word and PowerPoint (PP-15).
 
-        public static ToolResult Execute(string docKey, string name, JsonElement input)
+        // The pane's own document for the call being run. Tools run synchronously on the UI thread; the previous value
+        // is restored because a modal dialog can let another pane's call run inside this one.
+        private static Excel.Workbook _paneWorkbook;
+
+        public static ToolResult Execute(Excel.Workbook document, string docKey, string name, JsonElement input)
+        {
+            try { var unused = document.Name; }
+            catch (Exception)
+            {
+                return new ToolResult { Output = "This chat's document is no longer open, so nothing was done.", IsError = true, Summary = name };
+            }
+            Excel.Workbook previous = _paneWorkbook;
+            _paneWorkbook = document;
+            try { return ExecuteCore(docKey, name, input); }
+            finally { _paneWorkbook = previous; }
+        }
+
+        private static ToolResult ExecuteCore(string docKey, string name, JsonElement input)
         {
             try
             {
@@ -76,14 +93,15 @@ namespace ExcelAiAddIn
             }
         }
 
-        // Known limitation (PP-1 Task 5 Step 5): resolves the ACTIVE workbook/sheet, not necessarily the one
-        // whose pane initiated this call - see WordTools.cs's ActiveDoc for the identical rationale.
+        private static Excel.Workbook Book => _paneWorkbook ?? Globals.ThisAddIn.Application.ActiveWorkbook;
+
+        // Resolves in this pane's workbook: the named sheet, else its active one.
         private static Excel.Worksheet Sheet(JsonElement input)
         {
             Excel.Application app = Globals.ThisAddIn.Application;
             if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("sheet", out var s) && s.ValueKind == JsonValueKind.String)
             {
-                return AsWorksheet(app.ActiveWorkbook.Sheets[s.GetString()], s.GetString());
+                return AsWorksheet(Book.Sheets[s.GetString()], s.GetString());
             }
             return ActiveWorksheet();
         }
@@ -98,7 +116,7 @@ namespace ExcelAiAddIn
 
         private static Excel.Worksheet ActiveWorksheet()
         {
-            object active = Globals.ThisAddIn.Application.ActiveSheet;
+            object active = Book.ActiveSheet;
             if (active is Excel.Worksheet worksheet) return worksheet;
             throw new ArgumentException("The active sheet is a chart sheet, which has no cells. Pass \"sheet\" with a worksheet's name, or ask the user to click a worksheet.");
         }

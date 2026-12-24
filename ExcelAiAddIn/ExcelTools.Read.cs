@@ -12,12 +12,12 @@ namespace ExcelAiAddIn
         private static ToolResult GetWorkbookContext()
         {
             // The active sheet can be a chart sheet, which has no cells: say so instead of failing.
-            object active = Globals.ThisAddIn.Application.ActiveSheet;
+            object active = Book.ActiveSheet;
             Excel.Worksheet sheet = active as Excel.Worksheet;
             string activeName = sheet != null ? sheet.Name : (string)((dynamic)active).Name + " (a chart sheet, no cells)";
             string usedRange = sheet != null ? sheet.UsedRange.Address[false, false] : "(none)";
             // A chart, picture or shape can be selected instead of cells (#126); casting that to a range threw "No such interface".
-            object current = Globals.ThisAddIn.Application.Selection;
+            object current = Book.Windows[1].Selection;
             string selection = current is Excel.Range range
                 ? range.Address[false, false]
                 : TaskPaneHost.DescribeObjectSelection(Globals.ThisAddIn.Application, current);
@@ -30,7 +30,7 @@ namespace ExcelAiAddIn
             // Mirrors get_deck_context's per-slide preview pattern (one line
             // per sheet) so the model gets the whole workbook's shape in one
             // call instead of needing a round-trip per sheet.
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             foreach (Excel.Worksheet s in wb.Worksheets)
             {
                 sb.AppendLine($"- {s.Name}: {s.UsedRange.Address[false, false]}");
@@ -81,6 +81,7 @@ namespace ExcelAiAddIn
         {
             string address = input.GetProperty("address").GetString();
             Excel.Worksheet sheet = Sheet(input);
+            Book.Activate(); // Select only works in the workbook in front
             sheet.Activate();
             Excel.Range range = sheet.Range[address];
             range.Select();
