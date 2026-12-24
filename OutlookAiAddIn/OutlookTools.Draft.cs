@@ -302,7 +302,10 @@ namespace OutlookAiAddIn
                 switch (found.Status)
                 {
                     case LocateStatus.NotFound:
-                        return ItemErr(tool, "The passage was not found in the user's own text. The user may have changed it since you read it: call get_current_item and use the current text.");
+                        string closest = TextAnchors.Closest(TextAnchors.Clean(mine, true).Text, needle);
+                        return ItemErr(tool, "The passage was not found in the user's own text. find must be copied exactly from the current body. "
+                            + (closest == null ? "Call get_current_item and use the current text."
+                                : "The closest text there is between the markers; if it is the passage you meant, pass it as find:\n<<<\n" + closest + "\n>>>"));
                     case LocateStatus.MatchOutOfRange:
                         return ItemErr(tool, "match does not exist: the passage appears " + found.Count + " time(s).");
                     case LocateStatus.Ambiguous:

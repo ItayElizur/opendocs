@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OfficeAi.Shared
 {
@@ -132,6 +133,26 @@ namespace OfficeAi.Shared
             r.End = pos[clean.Map[s + needle.Length - 1]] + 1;
             r.Status = LocateStatus.Found;
             return r;
+        }
+
+        // The stretch of text that shares the most words with a needle that was not found, so the model can see how its
+        // copy differs. An exact substring of text. Null when fewer than half of the needle's words are in any stretch.
+        public static string Closest(string text, string needle)
+        {
+            MatchCollection words = Regex.Matches(text ?? "", @"\w+");
+            var wanted = new List<string>();
+            foreach (Match m in Regex.Matches(needle ?? "", @"\w+")) wanted.Add(m.Value.ToLowerInvariant());
+            int size = Math.Min(wanted.Count, words.Count), best = 0, from = 0;
+            for (int s = 0; size > 0 && s + size <= words.Count; s++)
+            {
+                var left = new List<string>(wanted);
+                int score = 0;
+                for (int i = s; i < s + size; i++) if (left.Remove(words[i].Value.ToLowerInvariant())) score++;
+                if (score > best) { best = score; from = s; }
+            }
+            if (best == 0 || best * 2 < wanted.Count) return null;
+            Match last = words[from + size - 1];
+            return text.Substring(words[from].Index, last.Index + last.Length - words[from].Index);
         }
 
         // "...before[[match]]after..." with up to `context` characters each side; the match is marked so close-together
