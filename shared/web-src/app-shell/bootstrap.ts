@@ -1,5 +1,5 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
-import { classifyError, streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
+import { classifyError, streamForProvider, type AiProviderConfig, listModels } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
@@ -974,6 +974,16 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // instead of what the user just typed. A one-word prompt, no tools, and a
     // tiny token budget keep this cheap; the first delta proves the round
     // trip works without waiting for a full reply.
+    // The provider's own model list for the form's current values (issue #212). The page's fetch is used, as for chat;
+    // the form's TLS-bypass checkbox applies to this call, and the saved setting is put back afterwards.
+    onListModels: async (request, refresh) => {
+      postTlsBypass(request.skipTlsVerify)
+      try {
+        return await listModels({ provider: request.provider, apiKey: request.apiKey, baseUrl: request.baseUrl }, { refresh })
+      } finally {
+        postTlsBypass(getSettings().skipTlsVerify)
+      }
+    },
     onSettingsTest: (settings) => {
       return new Promise<string>((resolve, reject) => {
         const controller = new AbortController()

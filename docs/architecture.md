@@ -22,6 +22,17 @@ the settings dropdown, with a "Test connection" button. `streamForProvider`
 `@ai-sdk/anthropic`, `@ai-sdk/google`, and `@ai-sdk/openai-compatible` for
 openai/deepseek/custom, pinned in `shared/package.json`), with no SDK retries and no SDK
 tool execution: `AgentLoop` still runs the tools, the turn cap, compaction and cancel.
+
+**The model field (issue #212).** There is no built-in model list and no default model. The field is grayed out until
+the provider can be asked: a key for Claude, Gemini, OpenAI and DeepSeek, the Base URL for Custom (its key is optional).
+Then `listModels` (`ai-provider/models.ts`, the page's own `fetch`, so the TLS bypass applies; the form's checkbox
+counts for that call) fills a dropdown. It runs when settings open, when the key or URL field is left, and on the refresh
+button; never per keystroke; the answer is cached in memory per provider, address and key. The dropdown ends with
+"Other (type a name)", and a saved model (or one set by `aiDefaults`) always stays selectable. If the call fails the
+field is a plain text box with one grey line saying why. Chat models are told apart by what the provider reports first
+(Gemini's `supportedGenerationMethods`, a gateway's type, mode, output modalities or chat capability) and by the
+model's name only as a last resort; Claude's and DeepSeek's lists are not filtered. With no model chosen, a message is
+answered with "Choose a model in settings first." See `models.ts.md` for the endpoints and what is not verified.
 `shared/chat-ui/transport-contract.test.ts` pins what the transport reports and sends for
 every provider; run it after an SDK upgrade.
 

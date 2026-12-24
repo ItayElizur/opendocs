@@ -184,6 +184,14 @@
   .ai-secret-toggle:hover { color: var(--color-text-primary); }
   .ai-secret-toggle .ai-secret-slash { display: none; }
   .ai-secret-toggle.shown .ai-secret-slash { display: inline; }
+  .ai-model-row { display: flex; gap: 6px; align-items: center; }
+  .ai-model-row select, .ai-model-row input { flex: 1; min-width: 0; }
+  .ai-model-refresh { display: flex; align-items: center; padding: 6px; border: 1px solid var(--color-border, #98a2b3); border-radius: var(--radius-8); background: none; color: var(--color-text-secondary); cursor: pointer; }
+  .ai-model-refresh:hover:not(:disabled) { color: var(--color-text-primary); }
+  .ai-model-refresh:disabled { opacity: .5; cursor: default; }
+  .ai-model-status { font-size: 12px; color: var(--color-text-secondary); margin-top: 4px; min-height: 1em; }
+  .ai-link { background: none; border: 0; padding: 0; font: inherit; color: var(--docs-brand-ring, #2b5fd9); text-decoration: underline; cursor: pointer; }
+  .ai-model-status.error { color: var(--docs-ai-error); }
   .ai-field-checkbox label { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
   .ai-field-checkbox input[type="checkbox"] { width: auto; flex-shrink: 0; }
   .ai-lang-toggle { display: flex; gap: 6px; }

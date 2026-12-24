@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { caretLineMeasurement, defaultModeFor, mountChatUI, renderMarkdown, type ToolDisplayEntry } from './chat-ui'
+import { caretLineMeasurement, defaultModeFor, mountChatUI, renderMarkdown, type ModelListRequest, type ToolDisplayEntry } from './chat-ui'
 
 // A skill's instructions (anyone who uploads to the skill server) go through renderMarkdown in the Marketplace.
 describe('renderMarkdown with a hostile link', () => {
@@ -155,15 +155,110 @@ describe('mountChatUI', () => {
     expect(root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked).toBe(true)
   })
 
-  it("a saved model that is not in the provider's list stays selected, so Save does not replace it", () => {
+  // Issue #212: the model field follows the provider's own list.
+  function mountWithList(onListModels: (r: ModelListRequest, refresh: boolean) => Promise<string[]>, initialSettings: NonNullable<Parameters<typeof mountChatUI>[1]['initialSettings']>) {
     const root = document.createElement('div')
     document.body.appendChild(root)
-    mountChatUI(root, {
-      onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [],
-      initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } },
-    })
-    expect(root.querySelector<HTMLSelectElement>('select[data-field="model"]')!.value).toBe('claude-opus-4-1')
+    mountChatUI(root, { onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(), starters: [], onListModels, initialSettings })
+    const q = <T extends Element>(sel: string): T => root.querySelector<T>(sel)!
+    const status = (): string => q<HTMLElement>('.ai-model-status').textContent ?? ''
+    const settle = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() }
+    return { root, q, status, settle }
+  }
+
+  it('without a key the model field is grayed out and says what it needs; no request is made', () => {
+    const onListModels = vi.fn(async () => ['m1'])
+    const { q, status } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    const select = q<HTMLSelectElement>('select[data-field="model"]')
+    expect(select.disabled).toBe(true)
+    expect(select.options[0]!.textContent).toBe('Enter an API key first')
+    expect(status()).toContain('once a key is entered')
+    expect(onListModels).not.toHaveBeenCalled()
+  })
+
+  it('opening settings with a saved key loads the list and keeps the saved model selected, even if the list lacks it', async () => {
+    const onListModels = vi.fn(async () => ['claude-a', 'claude-b'])
+    const { q, status, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: 'claude-old' } } })
+    expect(onListModels).not.toHaveBeenCalled() // nothing at mount; only when settings open
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    expect(q<HTMLSelectElement>('select[data-field="model"]').disabled).toBe(true) // loading
+    expect(q<HTMLSelectElement>('select[data-field="model"]').value).toBe('claude-old') // the saved model shows while loading
+    await settle()
+    const select = q<HTMLSelectElement>('select[data-field="model"]')
+    expect(select.disabled).toBe(false)
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'claude-a', 'claude-b', 'claude-old', '__other__'])
+    expect(select.value).toBe('claude-old')
+    expect(status()).toBe('2 models loaded.')
+    expect(onListModels).toHaveBeenCalledWith(expect.objectContaining({ provider: 'anthropic', apiKey: 'k' }), false)
+  })
+
+  it('with a list loaded the user can still type a name of their own, and go back to the list', async () => {
+    const onListModels = vi.fn(async () => ['claude-a'])
+    const { q, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    await settle()
+    const select = q<HTMLSelectElement>('select[data-field="model"]')
+    select.value = '__other__'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    const input = q<HTMLInputElement>('input[data-field="model"]')
+    expect(input.hidden).toBe(false)
+    input.value = 'claude-private-preview'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    q<HTMLButtonElement>('.ai-model-status .ai-link').click()
+    const back = q<HTMLSelectElement>('select[data-field="model"]')
+    expect(back.hidden).toBe(false)
+    expect(back.value).toBe('claude-private-preview') // the typed name stays chosen, and is kept in the list
+  })
+
+  it('a failed load turns the field into a text box with the reason; the refresh button asks again and skips the cache', async () => {
+    const onListModels = vi.fn().mockRejectedValueOnce(new Error('the key was rejected (HTTP 401)')).mockResolvedValueOnce(['gpt-x'])
+    const { q, status, settle } = mountWithList(onListModels, { provider: 'openai', providers: { openai: { apiKey: 'k', model: 'gpt-4o' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    await settle()
+    const input = q<HTMLInputElement>('input[data-field="model"]')
+    expect(input.hidden).toBe(false)
+    expect(input.value).toBe('gpt-4o')
+    expect(status()).toBe('Could not load models: the key was rejected (HTTP 401). Type the model name, or try again.')
+    q<HTMLButtonElement>('.ai-model-refresh').click()
+    await settle()
+    expect(onListModels).toHaveBeenLastCalledWith(expect.anything(), true)
+    expect(q<HTMLSelectElement>('select[data-field="model"]').value).toBe('gpt-4o')
+  })
+
+  it('Custom waits for the Base URL, needs no key, and loads when the URL field is left', async () => {
+    const onListModels = vi.fn(async () => ['llama3.1:8b'])
+    const { q, settle } = mountWithList(onListModels, { provider: 'custom', providers: { custom: { apiKey: '', model: '', baseUrl: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    expect(q<HTMLSelectElement>('select[data-field="model"]').options[0]!.textContent).toBe('Enter the Base URL first')
+    const url = q<HTMLInputElement>('input[data-field="baseUrl"]')
+    url.value = 'http://localhost:11434/v1'
+    url.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    expect(onListModels).toHaveBeenCalledWith(expect.objectContaining({ provider: 'custom', apiKey: '', baseUrl: 'http://localhost:11434/v1' }), false)
+    expect(Array.from(q<HTMLSelectElement>('select[data-field="model"]').options).map((o) => o.value)).toContain('llama3.1:8b')
+  })
+
+  it('an answer for the provider the user has already left is ignored', async () => {
+    let release: (v: string[]) => void = () => {}
+    const onListModels = vi.fn(() => new Promise<string[]>((r) => { release = r }))
+    const { q, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: '' }, gemini: { apiKey: '', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    const provider = q<HTMLSelectElement>('.ai-settings-provider')
+    provider.value = 'gemini'
+    provider.dispatchEvent(new Event('change', { bubbles: true }))
+    release(['claude-late'])
+    await settle()
+    expect(q<HTMLSelectElement>('select[data-field="model"]').options[0]!.textContent).toBe('Enter an API key first')
+    expect(Array.from(q<HTMLSelectElement>('select[data-field="model"]').options).map((o) => o.value)).not.toContain('claude-late')
+  })
+
+  it('with no model list from the host the field is a plain text box and no refresh button shows', () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    mountChatUI(root, { onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(), starters: [], initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } } })
+    expect(root.querySelector<HTMLInputElement>('input[data-field="model"]')!.value).toBe('claude-opus-4-1')
+    expect(root.querySelector<HTMLButtonElement>('.ai-model-refresh')!.hidden).toBe(true)
   })
 
   it('a tool group renders a step per addStep call and reflects completion, collapsed by default', () => {
