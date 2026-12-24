@@ -16,8 +16,6 @@ export interface AiProviderConfig {
 export interface AiProviderMeta {
   id: AiProviderId
   label: string
-  models: string[]
-  defaultModel: string
   keyPlaceholder: string
   needsBaseUrl?: boolean
 }

@@ -29,7 +29,7 @@ describe('starting AI settings (issue #151)', () => {
     const a = await freshSettings()
     expect(a.ai.provider).toBe('anthropic')
     expect(a.ai.providers.anthropic.apiKey).toBe('sk-ant-shared')
-    expect(a.ai.providers.anthropic.model).toBe('claude-opus-4-7') // the provider's own default model
+    expect(a.ai.providers.anthropic.model).toBe('') // no built-in default model any more (issue #212): the user picks one from the provider's list
   })
 
   it('an unknown provider is ignored', async () => {

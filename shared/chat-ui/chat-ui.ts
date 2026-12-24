@@ -39,6 +39,18 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   showApiKey:           { en: 'Show API key', he: 'הצג מפתח API' },
   hideApiKey:           { en: 'Hide API key', he: 'הסתר מפתח API' },
   settingsModel:        { en: 'Model name', he: 'שם המודל' },
+  modelNeedKey:         { en: 'Enter an API key first', he: 'הזינו תחילה מפתח API' },
+  modelNeedUrl:         { en: 'Enter the Base URL first', he: 'הזינו תחילה את כתובת הבסיס' },
+  modelStatusNeedKey:   { en: 'The model list loads once a key is entered.', he: 'רשימת המודלים נטענת לאחר הזנת מפתח.' },
+  modelStatusNeedUrl:   { en: 'The model list loads once the Base URL is entered.', he: 'רשימת המודלים נטענת לאחר הזנת כתובת הבסיס.' },
+  modelLoading:         { en: 'Loading models…', he: 'טוען מודלים…' },
+  modelLoaded:          { en: '{n} models loaded.', he: '{n} מודלים נטענו.' },
+  modelChoose:          { en: 'Choose a model', he: 'בחרו מודל' },
+  modelType:            { en: 'Type the model name', he: 'הקלידו את שם המודל' },
+  modelFailed:          { en: 'Could not load models: {why}. Type the model name, or try again.', he: 'לא ניתן לטעון מודלים: {why}. הקלידו את שם המודל או נסו שוב.' },
+  modelOther:           { en: 'Other (type a name)…', he: 'אחר (הקלדת שם)…' },
+  modelPickFromList:    { en: 'Choose from the list', he: 'בחירה מהרשימה' },
+  refreshModels:        { en: 'Refresh model list', he: 'רענן רשימת מודלים' },
   settingsSkipTls:      { en: 'Skip TLS certificate verification (insecure - testing only)', he: 'דלג על אימות אישור TLS (לא מאובטח - לבדיקות בלבד)' },
   settingsLanguage:     { en: 'Language', he: 'שפה' },
   langDefault:          { en: 'Default', he: 'ברירת מחדל' },
@@ -272,6 +284,13 @@ export interface InitialSettings {
   developerTools?: boolean
 }
 
+export interface ModelListRequest {
+  provider: AiProviderId
+  baseUrl: string
+  apiKey: string
+  skipTlsVerify: boolean
+}
+
 export interface ChatUIOptions {
   onSend: (text: string) => void
   /** Runs `!tool({...})` without the model. Return false when it cannot start (e.g. a run is in flight); the typed text then stays in the box. Only called while Developer tools is on. */
@@ -285,6 +304,8 @@ export interface ChatUIOptions {
   onSettingsSave: (settings: SettingsSavePayload) => void
   /** Tries connecting with the form's current (unsaved) values; resolves with a short success message, rejects with the error text. */
   onSettingsTest?: (settings: SettingsSavePayload) => Promise<string>
+  /** The provider's own model list for the form's current (unsaved) values (issue #212). `refresh` skips the host's cache. Rejects with a short reason. Omit it and the model field stays a plain text box. */
+  onListModels?: (request: ModelListRequest, refresh: boolean) => Promise<string[]>
   starters: Array<{ en: string; he: string }>
   /** The user clicked the pill's "x": the host stops sending the selection to the model until setSelectionScope() is called again (issue #82). */
   onDismissSelection?: () => void
@@ -701,8 +722,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-field"><label data-t="settingsApiKey">API Key</label><div class="ai-secret"><input data-field="apiKey" type="password" /><button type="button" class="ai-secret-toggle" data-secret-toggle data-t-title="showApiKey" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line class="ai-secret-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button></div></div>
           <div class="ai-field">
             <label data-t="settingsModel">Model name</label>
-            <select class="ai-settings-model-select" hidden></select>
-            <input class="ai-settings-model-input" data-field="model" type="text" />
+            <div class="ai-model-row">
+              <select class="ai-settings-model-select" hidden></select>
+              <input class="ai-settings-model-input" data-field="model" type="text" data-t-placeholder="modelType" />
+              <button type="button" class="ai-model-refresh" data-t-title="refreshModels" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+            </div>
+            <div class="ai-model-status" role="status"></div>
           </div>
           <div class="ai-field ai-field-checkbox">
             <label><input type="checkbox" data-field="skipTlsVerify" /> <span data-t="settingsSkipTls">Skip TLS certificate verification (insecure - testing only)</span></label>
@@ -870,12 +895,106 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const rememberedProviders = new Map<string, { apiKey: string; model: string; baseUrl?: string }>()
   for (const p of AI_PROVIDERS) {
     const saved = options.initialSettings?.providers?.[p.id]
-    rememberedProviders.set(p.id, saved ?? { apiKey: '', model: p.defaultModel, baseUrl: p.needsBaseUrl ? '' : undefined })
+    rememberedProviders.set(p.id, saved ?? { apiKey: '', model: '', baseUrl: p.needsBaseUrl ? '' : undefined })
   }
 
-  function applyProviderUI(providerId: string): void {
+  const baseUrlInput = root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!
+  const modelRefreshBtn = root.querySelector<HTMLButtonElement>('.ai-model-refresh')!
+  const modelStatusEl = root.querySelector<HTMLDivElement>('.ai-model-status')!
+  // The model the form holds, kept while the control is rebuilt (loading, loaded, failed) so Save never drops it.
+  let chosenModel = ''
+  let modelRequest = 0 // a later request makes an earlier answer stale
+  type ModelView = { kind: 'idle' | 'needs' | 'loading' } | { kind: 'ready' | 'typing'; list: string[] } | { kind: 'failed'; why: string }
+  let lastModelView: ModelView = { kind: 'idle' }
+  // t() reads tables that are built further down, so the first model view is drawn there, once they exist.
+  let stringsReady = false
+  const OTHER_MODEL = '__other__' // the dropdown's last entry: the user types a name the list does not have
+
+  function modelInputsReady(): boolean {
+    const meta = AI_PROVIDERS.find((p) => p.id === providerSelect.value) ?? AI_PROVIDERS[0]!
+    return (meta.needsBaseUrl ? baseUrlInput.value : apiKeyInput.value).trim() !== ''
+  }
+
+  // Two controls share the model slot; only the shown one carries data-field="model" (see the note above).
+  function useModelSelect(select: boolean): void {
+    modelSelect.hidden = !select
+    modelInput.hidden = select
+    const on = select ? modelSelect : modelInput
+    const off = select ? modelInput : modelSelect
+    on.setAttribute('data-field', 'model')
+    off.removeAttribute('data-field')
+  }
+
+  function showModel(view: ModelView): void {
+    lastModelView = view
+    const needsUrl = (AI_PROVIDERS.find((p) => p.id === providerSelect.value) ?? AI_PROVIDERS[0]!).needsBaseUrl === true
+    modelStatusEl.className = 'ai-model-status'
+    modelStatusEl.textContent = ''
+    if (!options.onListModels) {
+      // A host with no model list: the plain text box, as for any endpoint that cannot list.
+      useModelSelect(false)
+      modelInput.value = chosenModel
+      modelRefreshBtn.hidden = true
+      return
+    }
+    modelRefreshBtn.hidden = false
+    modelRefreshBtn.disabled = view.kind === 'needs' || view.kind === 'loading'
+    if (view.kind === 'failed') {
+      useModelSelect(false)
+      modelInput.value = chosenModel
+      modelStatusEl.classList.add('error')
+      modelStatusEl.textContent = t('modelFailed').replace('{why}', view.why)
+      return
+    }
+    if (view.kind === 'typing') {
+      // The user chose to type a name although a list is loaded; the link goes back to the list.
+      useModelSelect(false)
+      modelInput.value = chosenModel
+      const back = document.createElement('button')
+      back.type = 'button'
+      back.className = 'ai-link'
+      back.textContent = t('modelPickFromList')
+      back.addEventListener('click', () => showModel({ kind: 'ready', list: view.list }))
+      modelStatusEl.replaceChildren(back)
+      return
+    }
+    useModelSelect(true)
+    modelSelect.disabled = view.kind !== 'ready'
+    const names = view.kind === 'ready' ? view.list.slice() : []
+    // A model already saved (or set by policy.json's aiDefaults) stays selectable even when the list lacks it.
+    if (chosenModel && !names.includes(chosenModel)) names.push(chosenModel)
+    const placeholder = view.kind === 'needs' ? t(needsUrl ? 'modelNeedUrl' : 'modelNeedKey') : view.kind === 'loading' ? t('modelLoading') : t('modelChoose')
+    modelSelect.innerHTML = '<option value="">' + escapeHtml(placeholder) + '</option>' + names.map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + '</option>').join('') + (view.kind === 'ready' ? '<option value="' + OTHER_MODEL + '">' + escapeHtml(t('modelOther')) + '</option>' : '')
+    modelSelect.value = chosenModel
+    if (view.kind === 'needs') modelStatusEl.textContent = t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey')
+    else if (view.kind === 'loading') modelStatusEl.textContent = t('modelLoading')
+    else if (view.kind === 'ready') modelStatusEl.textContent = t('modelLoaded').replace('{n}', String(view.list.length))
+  }
+
+  async function loadModels(refresh: boolean): Promise<void> {
+    const request = ++modelRequest
+    if (!options.onListModels) return
+    if (!modelInputsReady()) { showModel({ kind: 'needs' }); return }
+    showModel({ kind: 'loading' })
+    try {
+      const list = await options.onListModels(
+        {
+          provider: providerSelect.value as AiProviderId,
+          baseUrl: baseUrlInput.value,
+          apiKey: apiKeyInput.value,
+          skipTlsVerify: root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked,
+        },
+        refresh,
+      )
+      if (request === modelRequest) showModel({ kind: 'ready', list })
+    } catch (e) {
+      if (request === modelRequest) showModel({ kind: 'failed', why: e instanceof Error ? e.message : String(e) })
+    }
+  }
+
+  function applyProviderUI(providerId: string, load = true): void {
     const meta = AI_PROVIDERS.find((p) => p.id === providerId) ?? AI_PROVIDERS[0]!
-    const slot = rememberedProviders.get(providerId) ?? { apiKey: '', model: meta.defaultModel, baseUrl: '' }
+    const slot = rememberedProviders.get(providerId) ?? { apiKey: '', model: '', baseUrl: '' }
 
     providerSelect.value = meta.id
     baseUrlField.hidden = !meta.needsBaseUrl
@@ -886,26 +1005,25 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     apiKeyInput.placeholder = meta.keyPlaceholder
     apiKeyInput.value = slot.apiKey
 
-    if (meta.models.length > 0) {
-      modelSelect.innerHTML = meta.models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')
-      // A model not in the list (from policy.json's aiDefaults, or dropped from the list since) stays selectable, so a
-      // Save does not silently replace it.
-      if (slot.model && !meta.models.includes(slot.model)) modelSelect.add(new Option(slot.model, slot.model))
-      modelSelect.value = slot.model || meta.defaultModel
-      modelSelect.hidden = false
-      modelSelect.setAttribute('data-field', 'model')
-      modelInput.hidden = true
-      modelInput.removeAttribute('data-field')
-    } else {
-      modelInput.value = slot.model
-      modelInput.hidden = false
-      modelInput.setAttribute('data-field', 'model')
-      modelSelect.hidden = true
-      modelSelect.removeAttribute('data-field')
-    }
+    chosenModel = slot.model
+    modelRequest++ // an answer still on its way belongs to the previous provider
+    const view: ModelView = modelInputsReady() ? { kind: 'idle' } : { kind: 'needs' }
+    if (stringsReady) showModel(view)
+    else lastModelView = view
+    if (load && options.onListModels) void loadModels(false)
   }
 
   providerSelect.addEventListener('change', () => applyProviderUI(providerSelect.value))
+  baseUrlInput.addEventListener('change', () => { if (options.onListModels) void loadModels(false) })
+  apiKeyInput.addEventListener('change', () => { if (options.onListModels) void loadModels(false) })
+  modelRefreshBtn.addEventListener('click', () => { void loadModels(true) })
+  modelSelect.addEventListener('change', () => {
+    if (modelSelect.value === OTHER_MODEL && lastModelView.kind === 'ready') {
+      showModel({ kind: 'typing', list: lastModelView.list })
+      modelInput.focus()
+    } else chosenModel = modelSelect.value
+  })
+  modelInput.addEventListener('input', () => { chosenModel = modelInput.value })
 
   // 'custom' matches this repo's actual default provider (settings.ts), and
   // is also the only sane fallback for the pre-PP-6 flat-settings shape a
@@ -919,10 +1037,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     if (init.apiKey || init.model || init.baseUrl) {
       rememberedProviders.set(providerId, { apiKey: init.apiKey ?? '', model: init.model ?? '', baseUrl: init.baseUrl })
     }
-    applyProviderUI(providerId)
+    applyProviderUI(providerId, false)
     if (init.skipTlsVerify) root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked = true
   } else {
-    applyProviderUI(DEFAULT_PROVIDER)
+    applyProviderUI(DEFAULT_PROVIDER, false)
   }
 
 
@@ -962,6 +1080,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   function t(key: string): string {
     return modeOverrideStrings[key]?.[currentLang] ?? STRINGS[key]?.[currentLang] ?? key
   }
+  stringsReady = true
+  showModel(lastModelView)
 
   function applyStrings(): void {
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => {
@@ -983,6 +1103,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       el.placeholder = t(el.dataset.tPlaceholder!)
     })
     updateTextareaDir()
+    if (stringsReady) showModel(lastModelView) // the model control's own words follow the language too
   }
 
   // dir="auto" only inspects the textarea's own value, never its placeholder
@@ -1875,12 +1996,14 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   type SettingsField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   let savedChoices = { lang: pendingLang, theme: pendingTheme, reasoning: pendingReasoningEffort }
   let savedProvider = ''
+  let savedChosenModel = ''
   let savedFields = new Map<SettingsField, { value: string; checked: boolean }>()
   let savedTools: string[] = []
   let savedMode = ''
   function rememberSettingsView(): void {
     savedChoices = { lang: pendingLang, theme: pendingTheme, reasoning: pendingReasoningEffort }
     savedProvider = providerSelect.value
+    savedChosenModel = chosenModel
     const fields = settingsView.querySelectorAll<SettingsField>('input:not(.ai-tool-toggle), textarea, select')
     savedFields = new Map(Array.from(fields, (el) => [el, { value: el.value, checked: el instanceof HTMLInputElement && el.checked }]))
     savedTools = registeredToolNames
@@ -1892,11 +2015,13 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     pendingReasoningEffort = savedChoices.reasoning
     showChoices()
     // The provider first: switching it rebuilds the model list and refills the boxes, which the saved values then overwrite.
-    if (providerSelect.value !== savedProvider) applyProviderUI(savedProvider)
+    if (providerSelect.value !== savedProvider) applyProviderUI(savedProvider, false) // the view closes right after; the next open loads
     savedFields.forEach((saved, el) => {
       el.value = saved.value
       if (el instanceof HTMLInputElement) el.checked = saved.checked
     })
+    chosenModel = savedChosenModel
+    showModel(lastModelView)
     // The scope before the tools: changing it makes the host reset the tool list, which the saved one then replaces.
     if (savedMode && modeBtn.dataset.editingMode !== savedMode) selectMode(savedMode as EditingMode)
     if (registeredToolNames !== savedTools) {
@@ -1925,6 +2050,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     showScreen('settings')
     dirty = false
     settingsSavedNote.classList.remove('visible')
+    if (options.onListModels) void loadModels(false)
   }
 
   function closeSettingsView(): void {
@@ -1991,6 +2117,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     if (!inSettingsView) {
       settingsPanel.classList.toggle('open')
       setApiKeyVisible(false)
+      if (settingsPanel.classList.contains('open') && options.onListModels) void loadModels(false)
     }
   })
   root.querySelector<HTMLButtonElement>('#settingsViewBack')!.addEventListener('click', () => goTo('chat'))

@@ -255,7 +255,8 @@ already connected:
 ```
 
 - `provider` is required: `anthropic`, `gemini`, `deepseek`, `openai`, or `custom` (any OpenAI-compatible server,
-  which needs a `baseUrl`). `model` and `apiKey` are optional.
+  which needs a `baseUrl`). `model` and `apiKey` are optional. With no `model`, a user picks one from the provider's own
+  list in Settings once the key is in; there is no built-in default model.
 - **`baseUrl` is only for `custom`.** The other providers always use their own public service. For an internal
   gateway, even one that speaks the OpenAI API, use `custom`; a `baseUrl` with any other provider drops the section,
   so documents are never sent to the public service by mistake.
