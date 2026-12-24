@@ -11,6 +11,7 @@ namespace OfficeAi.Shared
         // is kept (a failed lookup is not evidence the document changed).
         public static bool SameOrUnknown(object known, Func<object> current)
         {
+            if (known == null) return true; // nothing recorded to compare with, so no evidence the document changed
             object now;
             try { now = current(); } catch { return true; }
             return Same(known, now);
