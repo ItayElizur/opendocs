@@ -27,8 +27,12 @@ template is applied with "continue": applying it straight over the new list's ow
 `replace_blocks` with `text` does the same with the list of the first replaced paragraph, so replacing list items with text
 keeps them list items.
 `replace_blocks` with `html` joins a leading html list of the same kind to the first replaced paragraph's list too (when
-`preserveFormatting` is true), so the numbering does not restart at 1. Not verified in live Word (middle items, an earlier list with
-the same template above, Track Changes).
+`preserveFormatting` is true), so the numbering does not restart at 1. This path does not use `ApplyListTemplate`: in a copy of a real
+letter (items 2-3 of a 5-item numbered list replaced) `ApplyListTemplate(continue)` gave the new items a list of their own at every
+combination of apply-to and behavior (they restarted at 1; removing the numbering of all new items first did not help either).
+Assigning the replaced item's `ParagraphFormat` (copied with `Duplicate` before it is deleted) to the new paragraphs put them in the old
+list, numbered 1 to 5, in the same Word instance. Checked on a scratch copy of the paragraphs, not through the add-in; still not checked:
+an earlier list with the same template above, Track Changes, nested items.
 
 ## Tables
 

@@ -19,6 +19,8 @@ namespace WordAiAddIn
             public Word.ListTemplate Template;
             public int Level;
             public bool Bullet;
+            // A copy of the paragraph's format. Assigning it to a paragraph puts that paragraph in the same list (see JoinList).
+            public Word.ParagraphFormat Format;
         }
 
         private static ListContext? ListOf(Word.Paragraph p)
@@ -134,7 +136,13 @@ namespace WordAiAddIn
             foreach (ListItemPosition item in items)
             {
                 Word.ListFormat lf = doc.Paragraphs[first + item.Offset + 1].Range.ListFormat;
-                if (item.Depth == 1)
+                if (item.Depth == 1 && context.Format != null)
+                {
+                    // Checked in Word: after a replace, ApplyListTemplate(continue) gives the new items a list of their own (they restart
+                    // at 1) whatever the apply-to or behavior arguments; assigning the old item's format joins the old list. See WordTools.Insert.cs.md.
+                    doc.Paragraphs[first + item.Offset + 1].Format = context.Format;
+                }
+                else if (item.Depth == 1)
                 {
                     lf.RemoveNumbers();
                     lf.ApplyListTemplate(context.Template, ref cont, ref applyTo, ref behavior);
@@ -164,6 +172,8 @@ namespace WordAiAddIn
             Word.Paragraph first = paragraphs[startIndex + 1];
             string capturedStyle = (preserveFormatting && !hasHtml) ? first.Range.get_Style().NameLocal : null;
             ListContext? capturedList = preserveFormatting ? ListOf(first) : null;
+            // The old paragraph is deleted below, so its format is copied now (Duplicate is detached and survives the delete).
+            if (capturedList.HasValue && hasHtml) { ListContext c = capturedList.Value; c.Format = first.Format.Duplicate; capturedList = c; }
 
             Word.Range range = doc.Range(first.Range.Start, paragraphs[endIndex + 1].Range.End);
             int countBefore = paragraphs.Count;
