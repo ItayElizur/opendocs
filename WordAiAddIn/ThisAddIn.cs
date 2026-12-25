@@ -62,7 +62,7 @@ namespace WordAiAddIn
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
             foreach (PaneEntry entry in _panes.Values)
-                if (entry.Frameless != null) entry.Frameless.Dispose();
+                if (entry.Frameless != null) try { entry.Frameless.Dispose(); } catch { }
 
             this.Application.WindowActivate -= Application_WindowActivate;
             this.Application.DocumentBeforeClose -= Application_DocumentBeforeClose;

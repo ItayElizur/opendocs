@@ -57,8 +57,8 @@ namespace WordAiAddIn
                 _visible = value;
                 if (value)
                 {
-                    _form.Show();
                     Layout();
+                    _form.Show();
                     _layoutTimer.Start();
                 }
                 else
@@ -77,7 +77,15 @@ namespace WordAiAddIn
                 Rectangle current;
                 if (!TryGetDocumentArea(out current)) return;
                 // Only the right edge is compared: if Word adjusts what we set, shrinking again would compound every tick.
-                if (!_narrowed.IsEmpty && current.Right == _narrowed.Right) return;
+                if (!_narrowed.IsEmpty && current.Right == _narrowed.Right)
+                {
+                    // Moved or resized with our width left in place (ribbon, left-side pane): the pane follows.
+                    if (current == _narrowed) return;
+                    _full = Rectangle.FromLTRB(current.Left, current.Top, _full.Right, current.Bottom);
+                    _narrowed = current;
+                    SetWindowPos(_form.Handle, HWND_TOP, current.Right, current.Top, _full.Right - current.Right, current.Height, SWP_NOACTIVATE);
+                    return;
+                }
 
                 _full = current;
                 uint dpi = GetDpiForWindow(_word);
