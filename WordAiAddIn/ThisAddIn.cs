@@ -16,6 +16,13 @@ namespace WordAiAddIn
             public CustomTaskPane Pane;
             public TaskPaneHost Control;
             public object Doc;
+            public FramelessPane Frameless; // set instead of Pane when the prototype is on
+
+            public bool Visible
+            {
+                get { return Frameless != null ? Frameless.Visible : Pane.Visible; }
+                set { if (Frameless != null) Frameless.Visible = value; else Pane.Visible = value; }
+            }
         }
 
         // Keyed by the window's Hwnd rather than the Word.Window RCW: reference
@@ -45,8 +52,18 @@ namespace WordAiAddIn
             catch { }
         }
 
+        private void RemovePane(PaneEntry entry)
+        {
+            if (entry.Frameless != null) { entry.Frameless.Dispose(); return; }
+            entry.Pane.Visible = false;
+            this.CustomTaskPanes.Remove(entry.Pane);
+        }
+
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
+            foreach (PaneEntry entry in _panes.Values)
+                if (entry.Frameless != null) try { entry.Frameless.Dispose(); } catch { }
+
             this.Application.WindowActivate -= Application_WindowActivate;
             this.Application.DocumentBeforeClose -= Application_DocumentBeforeClose;
             this.Application.WindowSelectionChange -= Application_WindowSelectionChange;
@@ -87,7 +104,7 @@ namespace WordAiAddIn
                 // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
                 if (OfficeAi.Shared.ComIdentity.SameOrUnknown(existing.Doc, () => window.Document)) return existing;
                 _panes.Remove(hwnd);
-                try { existing.Pane.Visible = false; this.CustomTaskPanes.Remove(existing.Pane); } catch { }
+                try { RemovePane(existing); } catch { }
                 try { existing.Control.Dispose(); } catch { }
             }
 
@@ -98,11 +115,15 @@ namespace WordAiAddIn
             {
                 Word.Document doc = window.Document;
                 TaskPaneHost control = new TaskPaneHost(doc, hwnd);
-                CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
-                pane.Width = 420;
-                pane.Visible = true;
+                PaneEntry entry = new PaneEntry { Control = control, Doc = doc };
+                if (FramelessPane.Enabled) entry.Frameless = FramelessPane.TryCreate(hwnd, control);
+                if (entry.Frameless == null)
+                {
+                    entry.Pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
+                    entry.Pane.Width = 420;
+                }
+                entry.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control, Doc = doc };
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -137,8 +158,7 @@ namespace WordAiAddIn
                     // "save, then immediately close" (no after-save event to hook).
                     entry.Control.FlushChatIdMigration();
                     _panes.Remove(hwnd);
-                    entry.Pane.Visible = false;
-                    this.CustomTaskPanes.Remove(entry.Pane);
+                    RemovePane(entry);
                     entry.Control.Dispose();
                 }
             }
@@ -179,7 +199,7 @@ namespace WordAiAddIn
             try
             {
                 PaneEntry entry = EnsurePaneFor(this.Application.ActiveWindow);
-                if (entry != null) entry.Pane.Visible = !entry.Pane.Visible;
+                if (entry != null) entry.Visible = !entry.Visible;
             }
             catch { }
         }
