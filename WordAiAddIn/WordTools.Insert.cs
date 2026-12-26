@@ -141,6 +141,9 @@ namespace WordAiAddIn
                     // Checked in Word: after a replace, ApplyListTemplate(continue) gives the new items a list of their own (they restart
                     // at 1) whatever the apply-to or behavior arguments; assigning the old item's format joins the old list. See WordTools.Insert.cs.md.
                     doc.Paragraphs[first + item.Offset + 1].Format = context.Format;
+                    // The copy carries the level too, and setting ListLevelNumber would reset the indent to the template's (checked in Word:
+                    // 36 pt against the old items' 21.45 pt).
+                    continue;
                 }
                 else if (item.Depth == 1)
                 {
