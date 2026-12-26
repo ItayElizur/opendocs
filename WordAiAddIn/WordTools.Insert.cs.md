@@ -26,6 +26,13 @@ template is applied with "continue": applying it straight over the new list's ow
 (`CanContinuePreviousList` says reset; "four" stayed 1. while "five" joined). Items go to the list level of the item they follow; nested items of the new list (their own lists, with their own bullets or numbers) are not joined, they only move to the level below their parent (`ListItemPosition` carries each item's depth).
 `replace_blocks` with `text` does the same with the list of the first replaced paragraph, so replacing list items with text
 keeps them list items.
+`replace_blocks` with `html` joins a leading html list of the same kind to the first replaced paragraph's list too (when
+`preserveFormatting` is true), so the numbering does not restart at 1. This path does not use `ApplyListTemplate`: in a copy of a real
+letter (items 2-3 of a 5-item numbered list replaced) `ApplyListTemplate(continue)` gave the new items a list of their own at every
+combination of apply-to and behavior (they restarted at 1; removing the numbering of all new items first did not help either).
+Assigning the replaced item's `ParagraphFormat` (copied with `Duplicate` before it is deleted) to the new paragraphs put them in the old
+list, numbered 1 to 5, with the old items' indent, in the same Word instance. The level is not set again afterwards: setting `ListLevelNumber` reset the indent to the template's (36 pt against 21.45 pt on the old items). Checked on a scratch copy of the paragraphs, not through the add-in; still not checked:
+an earlier list with the same template above, Track Changes, nested items.
 
 ## Tables
 

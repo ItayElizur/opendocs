@@ -19,6 +19,8 @@ namespace WordAiAddIn
             public Word.ListTemplate Template;
             public int Level;
             public bool Bullet;
+            // A copy of the paragraph's format. Assigning it to a paragraph puts that paragraph in the same list (see JoinList).
+            public Word.ParagraphFormat Format;
         }
 
         private static ListContext? ListOf(Word.Paragraph p)
@@ -134,7 +136,16 @@ namespace WordAiAddIn
             foreach (ListItemPosition item in items)
             {
                 Word.ListFormat lf = doc.Paragraphs[first + item.Offset + 1].Range.ListFormat;
-                if (item.Depth == 1)
+                if (item.Depth == 1 && context.Format != null)
+                {
+                    // Checked in Word: after a replace, ApplyListTemplate(continue) gives the new items a list of their own (they restart
+                    // at 1) whatever the apply-to or behavior arguments; assigning the old item's format joins the old list. See WordTools.Insert.cs.md.
+                    doc.Paragraphs[first + item.Offset + 1].Format = context.Format;
+                    // The copy carries the level too, and setting ListLevelNumber would reset the indent to the template's (checked in Word:
+                    // 36 pt against the old items' 21.45 pt).
+                    continue;
+                }
+                else if (item.Depth == 1)
                 {
                     lf.RemoveNumbers();
                     lf.ApplyListTemplate(context.Template, ref cont, ref applyTo, ref behavior);
@@ -163,7 +174,9 @@ namespace WordAiAddIn
 
             Word.Paragraph first = paragraphs[startIndex + 1];
             string capturedStyle = (preserveFormatting && !hasHtml) ? first.Range.get_Style().NameLocal : null;
-            ListContext? capturedList = (preserveFormatting && !hasHtml) ? ListOf(first) : null;
+            ListContext? capturedList = preserveFormatting ? ListOf(first) : null;
+            // The old paragraph is deleted below, so its format is copied now (Duplicate is detached and survives the delete).
+            if (capturedList.HasValue && hasHtml) { ListContext c = capturedList.Value; c.Format = first.Format.Duplicate; capturedList = c; }
 
             Word.Range range = doc.Range(first.Range.Start, paragraphs[endIndex + 1].Range.End);
             int countBefore = paragraphs.Count;
@@ -219,6 +232,12 @@ namespace WordAiAddIn
                 }
                 if (capturedList.HasValue) JoinList(doc, startIndex, newCount, capturedList.Value, null);
                 preservedNote = $" (preserved '{capturedStyle}' style)";
+            }
+            else if (hasHtml && capturedList.HasValue && build.FirstBlockIsList && build.FirstListOrdered == !capturedList.Value.Bullet)
+            {
+                // A replacement list of the same kind as the list it replaces into continues that list (as insert_content does),
+                // so its numbering does not restart at 1. The old items after it are in that list already and follow on.
+                JoinList(doc, startIndex, newCount, capturedList.Value, build.FirstListItems);
             }
             else if (!preserveFormatting)
             {
