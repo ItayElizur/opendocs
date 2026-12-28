@@ -475,6 +475,36 @@ function escapeHtml(s: string): string {
 // no attributes). Those exact tags, and only those, are turned into the markdown the renderer below already draws, so the
 // DOM still gets nothing but tags this file builds. A tag with an attribute, or any other tag, stays visible text. Fenced
 // blocks and `code spans` are left alone. (#232)
+// <ul>/<ol>/<li> as markdown list lines, nested lists indented two spaces per level. Only when the tags pair up exactly (a list
+// opened inside a list item, every tag closed); otherwise they are left alone and stay visible text.
+function listsToMarkdown(s: string): string {
+  const tag = /<(\/?)(ul|ol|li)>/gi
+  const tokens = [...s.matchAll(tag)]
+  const open: string[] = []
+  for (const t of tokens) {
+    const name = t[2]!.toLowerCase()
+    if (!t[1]) open.push(name)
+    else if (open.pop() !== name) return s
+  }
+  if (open.length > 0 || tokens.length === 0) return s
+  const lists: Array<{ ordered: boolean; n: number }> = []
+  // Space around the tags is layout only; a blank line inside a list would end it.
+  return s.replace(/\s*(<\/?(?:ul|ol|li)>)\s*/gi, '$1').replace(tag, (_m, close: string, name: string) => {
+    name = name.toLowerCase()
+    if (name === 'li') {
+      if (close || lists.length === 0) return ''
+      const l = lists[lists.length - 1]!
+      return '\n' + '  '.repeat(lists.length - 1) + (l.ordered ? ++l.n + '. ' : '- ')
+    }
+    if (!close) {
+      lists.push({ ordered: name === 'ol', n: 0 })
+      return lists.length === 1 ? '\n\n' : ''
+    }
+    lists.pop()
+    return lists.length === 0 ? '\n\n' : ''
+  })
+}
+
 export function allowlistedHtmlToMarkdown(src: string): string {
   const kept: string[] = []
   const hold = (s: string): string => '\u0000' + (kept.push(s) - 1) + '\u0000'
@@ -487,12 +517,13 @@ export function allowlistedHtmlToMarkdown(src: string): string {
       const line = (cells: string[]): string => '| ' + cells.join(' | ') + ' |'
       return '\n\n' + [line(rows[0]!), line(rows[0]!.map(() => '---')), ...rows.slice(1).map(line)].join('\n') + '\n\n'
     })
-    s = s.replace(/<ul>([\s\S]*?)<\/ul>/gi, (_m, body: string) => '\n\n' + body.replace(/<li>([\s\S]*?)<\/li>/gi, '- $1\n') + '\n')
-    s = s.replace(/<ol>([\s\S]*?)<\/ol>/gi, (_m, body: string) => { let n = 0; return '\n\n' + body.replace(/<li>([\s\S]*?)<\/li>/gi, (_x, li: string) => ++n + '. ' + li + '\n') + '\n' })
+    s = listsToMarkdown(s)
     s = s.replace(/<h([1-3])>([\s\S]*?)<\/h\1>/gi, (_m, n: string, h: string) => '\n\n' + '#'.repeat(Number(n)) + ' ' + h.trim() + '\n\n')
     s = s.replace(/<p>([\s\S]*?)<\/p>/gi, '\n\n$1\n\n')
     s = s.replace(/<br\s*\/?>/gi, '\n')
     s = s.replace(/<(b|strong)>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(i|em)>([\s\S]*?)<\/\1>/gi, '*$2*')
+    // The few entities a model writes in HTML; one pass, so &amp;lt; stays the text &lt;. The renderer escapes the result again.
+    s = s.replace(/&(amp|lt|gt|quot|#39);/g, (_m, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]!)
     return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)]!)
   }
   const out: string[] = []
@@ -605,23 +636,30 @@ export function renderMarkdown(src: string): string {
       continue
     }
 
-    if (isUl(line)) {
-      const items: string[] = []
-      while (i < lines.length && isUl(lines[i]!)) {
-        items.push(`<li>${inline(lines[i]!.replace(/^\s*[-*+]\s+/, ''))}</li>`)
+    if (isUl(line) || isOl(line)) {
+      // One block of list lines; a deeper indent nests, a numbered list that does not start at 1 keeps its start.
+      let html = ''
+      const open: Array<{ indent: number; tag: string }> = []
+      const closeList = (): void => { html += `</li></${open.pop()!.tag}>` }
+      while (i < lines.length && (isUl(lines[i]!) || isOl(lines[i]!))) {
+        const m = lines[i]!.match(/^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/)!
+        const indent = m[1]!.replace(/\t/g, '    ').length
+        const tag = m[2] === undefined ? 'ul' : 'ol'
+        while (open.length && indent < open[open.length - 1]!.indent) closeList()
+        const top = open[open.length - 1]
+        if (top && indent === top.indent) {
+          if (top.tag === tag) html += '</li>'
+          else closeList()
+        }
+        if (!top || indent !== top.indent || top.tag !== tag) {
+          html += tag === 'ol' && Number(m[2]) !== 1 ? `<ol start="${Number(m[2])}">` : `<${tag}>`
+          open.push({ indent, tag })
+        }
+        html += `<li>${inline(m[3]!)}`
         i++
       }
-      out.push(`<ul>${items.join('')}</ul>`)
-      continue
-    }
-
-    if (isOl(line)) {
-      const items: string[] = []
-      while (i < lines.length && isOl(lines[i]!)) {
-        items.push(`<li>${inline(lines[i]!.replace(/^\s*\d+[.)]\s+/, ''))}</li>`)
-        i++
-      }
-      out.push(`<ol>${items.join('')}</ol>`)
+      while (open.length) closeList()
+      out.push(html)
       continue
     }
 

@@ -2172,6 +2172,23 @@ describe('Shift+Enter list continuation', () => {
 })
 
 describe('renderMarkdown with the tool HTML subset (#232)', () => {
+  it('nests lists inside list items and decodes &amp; in them, leaving no tag visible', () => {
+    const html = renderMarkdown('<ol><li><b>Produce</b>\n<ul><li><b>Dairy &amp; Eggs</b><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>')
+    expect(html).toBe(
+      '<ol><li><strong>Produce</strong><ul><li><strong>Dairy &amp; Eggs</strong><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>',
+    )
+    expect(html).not.toContain('&lt;')
+  })
+
+  it('leaves unbalanced list tags as visible text instead of half-converting them', () => {
+    expect(renderMarkdown('<ul><li>a</li>')).toContain('&lt;ul&gt;')
+  })
+
+  it('markdown with indented items nests and keeps a numbered list start', () => {
+    expect(renderMarkdown('- a\n  - b\n- c')).toBe('<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>')
+    expect(renderMarkdown('3. x\n4. y')).toBe('<ol start="3"><li>x</li><li>y</li></ol>')
+  })
+
   const render = (s: string): HTMLDivElement => { const d = document.createElement('div'); d.innerHTML = renderMarkdown(s); return d }
 
   it('draws the allowlisted tags as the markdown elements, with no raw tags left', () => {
