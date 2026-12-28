@@ -11,8 +11,8 @@ namespace ExcelAiAddIn
         // save: the flow lives in OfficeAi.Shared.SaveTool. See ExcelTools.File.cs.md.
         private static ToolResult SaveWorkbook(JsonElement input)
         {
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
-            return SaveTool.Run(input, wb.Path, () => wb.Save(), ShowSaveAsDialog, () => Globals.ThisAddIn.Application.ActiveWorkbook.FullName);
+            Excel.Workbook wb = Book;
+            return SaveTool.Run(input, wb.Path, () => wb.Save(), ShowSaveAsDialog, () => Book.FullName);
         }
 
         // Dialog.Show() returns true when the user confirmed (Excel has already saved) and false on cancel.
@@ -20,6 +20,7 @@ namespace ExcelAiAddIn
         {
             // Sent from the chat pane the pointer can already be invisible; fix that before the dialog opens.
             HiddenPointer.Reset();
+            Book.Activate(); // the built-in dialog saves whichever workbook is in front
             return Globals.ThisAddIn.Application.Dialogs[Excel.XlBuiltInDialog.xlDialogSaveAs].Show();
         }
 
@@ -31,7 +32,7 @@ namespace ExcelAiAddIn
             ToolResult bad;
             if (!SkillCatalog.ResolveFile(SkillCatalog.For("ExcelAiAddIn"), input, "insert_skill_template", ".xlsx", out full, out bad)) return bad;
             Excel.Application app = Globals.ThisAddIn.Application;
-            Excel.Workbook target = app.ActiveWorkbook;
+            Excel.Workbook target = Book;
             bool events = app.EnableEvents;
             Excel.Workbook source = null;
             int copied = 0;

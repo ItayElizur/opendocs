@@ -141,10 +141,10 @@ namespace ExcelAiAddIn
             string targetCell = op.GetProperty("targetCell").GetString();
             Excel.Worksheet sourceSheet = Sheet(op);
             Excel.Worksheet targetSheet = op.TryGetProperty("targetSheetId", out var tsid) && tsid.ValueKind == JsonValueKind.String
-                ? (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveWorkbook.Sheets[tsid.GetString()]
+                ? (Excel.Worksheet)Book.Sheets[tsid.GetString()]
                 : sourceSheet;
 
-            Excel.PivotCache cache = Globals.ThisAddIn.Application.ActiveWorkbook.PivotCaches().Create(
+            Excel.PivotCache cache = Book.PivotCaches().Create(
                 Excel.XlPivotTableSourceType.xlDatabase, sourceSheet.Range[sourceRange]);
             Excel.PivotTable pivot = cache.CreatePivotTable(targetSheet.Range[targetCell],
                 op.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : "PivotTable1");

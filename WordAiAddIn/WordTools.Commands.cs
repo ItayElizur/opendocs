@@ -273,7 +273,7 @@ namespace WordAiAddIn
             int selStart = -1, selEnd = -1;
             if (scope == "selection")
             {
-                Word.Selection sel = Globals.ThisAddIn.Application.Selection;
+                Word.Selection sel = ActiveDoc.ActiveWindow.Selection;
                 if (sel.Type != Word.WdSelectionType.wdNoSelection)
                 {
                     selStart = sel.Range.Start;

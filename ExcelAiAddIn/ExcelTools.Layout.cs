@@ -95,8 +95,9 @@ namespace ExcelAiAddIn
             int rows = op.GetProperty("rows").GetInt32();
             int columns = op.GetProperty("columns").GetInt32();
             Excel.Worksheet sheet = Sheet(op);
+            Book.Activate(); // Select only works in the workbook in front
             sheet.Activate();
-            Excel.Window window = Globals.ThisAddIn.Application.ActiveWindow;
+            Excel.Window window = Book.Windows[1];
             window.FreezePanes = false;
             if (rows == 0 && columns == 0) return; // unfreeze only
             sheet.Cells[rows + 1, columns + 1].Select();
@@ -174,7 +175,7 @@ namespace ExcelAiAddIn
 
             string targetCellAddr = op.GetProperty("targetCell").GetString();
             Excel.Worksheet targetSheet = op.TryGetProperty("targetSheetId", out var tsid) && tsid.ValueKind == JsonValueKind.String
-                ? (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveWorkbook.Sheets[tsid.GetString()]
+                ? (Excel.Worksheet)Book.Sheets[tsid.GetString()]
                 : sourceSheet;
             // Plain indexer lookup only (no .Resize/.Offset chain) - defensive against a COM E_INVALIDARG
             // seen elsewhere with chained Range objects; see ExcelTools.Layout.cs.md.
@@ -195,7 +196,7 @@ namespace ExcelAiAddIn
 
         private static void AddSheet(JsonElement op)
         {
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             Excel.Worksheet newSheet = (Excel.Worksheet)wb.Worksheets.Add(After: wb.Worksheets[wb.Worksheets.Count]);
             newSheet.Name = op.GetProperty("name").GetString();
         }
@@ -218,9 +219,10 @@ namespace ExcelAiAddIn
         private static void DuplicateSheet(JsonElement op)
         {
             Excel.Worksheet source = Sheet(op);
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             source.Copy(After: wb.Worksheets[wb.Worksheets.Count]);
-            Excel.Worksheet copy = (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveSheet;
+            // Copy(After: last) puts it at the end; the active sheet may not follow in a workbook that is not in front
+            Excel.Worksheet copy = (Excel.Worksheet)wb.Worksheets[wb.Worksheets.Count];
             if (op.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String)
             {
                 copy.Name = name.GetString();
@@ -236,7 +238,7 @@ namespace ExcelAiAddIn
         private static void MoveSheet(JsonElement op)
         {
             int position = op.GetProperty("position").GetInt32(); // 1-based, desired final position
-            Excel.Workbook wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            Excel.Workbook wb = Book;
             Excel.Worksheet target = Sheet(op);
             int count = wb.Worksheets.Count;
             int currentIndex = target.Index; // 1-based
