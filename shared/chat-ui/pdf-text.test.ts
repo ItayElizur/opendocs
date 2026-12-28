@@ -57,7 +57,7 @@ describe('pdfToText (a PDF Word exported: Hebrew paragraphs and a bidi table)', 
     expect(r.text).toContain('הלקוח Acme Ltd שילם 1,234.50')
     expect(r.text).toContain('אזור | רבעון 1 | רבעון 2 | סה"כ')
     expect(r.text).toContain('צפון | 110 | 120 | 130')
-  })
+  }, 30_000) // loading pdf.js takes about 6 s on a CI runner; the 5 s default timed out (#222)
 
   it('explains a file that is not a PDF instead of throwing', async () => {
     const r = await pdfToText(new TextEncoder().encode('this is not a pdf'), 'x.pdf')
