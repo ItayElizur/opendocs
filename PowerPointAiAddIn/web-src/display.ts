@@ -97,6 +97,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Apply theme', he: 'החלת ערכת נושא' },
     description: { en: "Restyles all or chosen slides with a theme from the presentation, PowerPoint's own themes, or a skill.", he: 'מעצב מחדש את כל השקופיות או שקופיות נבחרות בערכת נושא מהמצגת, מערכות הנושא של PowerPoint או של מיומנות.' },
   },
+  export_image: {
+    label: { en: 'Save picture to a file', he: 'שמירת תמונה לקובץ' },
+    description: { en: 'Saves a picture from a slide as an image file, for example to keep it in a skill.', he: 'שומר תמונה משקופית כקובץ תמונה, למשל כדי לשמור אותה במיומנות.' },
+  },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },
     description: { en: "Reverses the presentation's last action, like Ctrl+Z.", he: 'מבטל את הפעולה האחרונה במצגת, כמו Ctrl+Z.' },

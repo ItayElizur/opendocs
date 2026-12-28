@@ -263,6 +263,12 @@ namespace OfficeAi.Shared
                         bool confirmed = input.TryGetProperty("confirmedEmailContents", out var ce) && ce.ValueKind == JsonValueKind.True;
                         req.CopiedFiles = SkillEmailTemplate.Prepare(ReadEmailForSkill(eid.GetString(), tempFolder), confirmed);
                     }
+                    if (input.TryGetProperty("images", out var imgs) && imgs.ValueKind == JsonValueKind.Array)
+                        foreach (KeyValuePair<string, string> img in SkillImages.Read(imgs))
+                        {
+                            if (req.CopiedFiles.ContainsKey(img.Key)) throw new SkillPackageException("duplicate_path", img.Key + " is listed twice.");
+                            req.CopiedFiles[img.Key] = img.Value;
+                        }
                     if (input.TryGetProperty("includeOpenDocument", out var inc) && inc.ValueKind == JsonValueKind.True)
                     {
                         if (tempFolder == null)

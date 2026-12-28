@@ -425,6 +425,19 @@ export const ALL_WORD_TOOLS = [
       },
     },
     {
+      name: 'export_image',
+      description:
+        'Saves one inline picture of the document to a file and returns its path, for example to keep a logo in a skill: pass the path in save_skill images. imageIndex is the 0-based inline picture index in document order, the same one add_image returns and apply_commands updateImageProperties uses. The original format is kept (png, jpg or gif, at most 5 MB); a floating picture, a linked picture, a chart or an object cannot be exported. The document is not changed.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          imageIndex: { type: 'number' },
+          name: { type: 'string', description: 'File name to save as, e.g. logo.png. Default: word-image-N.' },
+        },
+        required: ['imageIndex'],
+      },
+    },
+    {
       name: 'edit_table',
       description:
         'Edits an existing table. kind: "set_cell" (row,col,text - all three, e.g. {"kind":"set_cell","row":0,"col":2,"text":"Total"}), "insert_row"/"delete_row"/"insert_col"/"delete_col" (index,before?; index is an existing 0-based row/column and before picks the side, delete needs an existing one, insert also accepts index == count to append after the last), ' +

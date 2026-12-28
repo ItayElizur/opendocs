@@ -73,7 +73,7 @@ namespace OutlookAiAddIn
         {
             "mark_email_read", "flag_email_important", "move_email", "create_folder", "rename_folder", "move_folder", "delete_email",
             "create_task", "update_task", "set_reminder", "set_email_reminder",
-            "draft_email", "draft_event", "insert_skill_email",
+            "draft_email", "draft_event", "insert_skill_email", "insert_image", "add_attachment",
             "set_event_categories", "set_category_color", "set_event_availability", "apply_search",
             // undo/redo only replay the assistant's own recorded actions (see
             // OutlookTools.Undo.cs) and never send anything - sends and
@@ -202,6 +202,8 @@ namespace OutlookAiAddIn
                     case "set_email_reminder": return SetEmailReminder(mbxKey, input);
 
                     case "insert_skill_email": return InsertSkillEmail(null, input);
+                    case "insert_image": return InsertImage(null, input);
+                    case "add_attachment": return AddAttachment(null, input);
                     case "draft_email": return ComposeEmail(mbxKey, input, false);
                     case "draft_event": return EventAction(mbxKey, input, false);
 

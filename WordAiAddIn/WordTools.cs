@@ -130,6 +130,8 @@ namespace WordAiAddIn
                             return AddComment(input);
                         case "add_image":
                             return AddImage(input);
+                        case "export_image":
+                            return ExportImage(input);
                         case "edit_content_control":
                             return EditContentControl(input);
                         case "edit_header_footer":
