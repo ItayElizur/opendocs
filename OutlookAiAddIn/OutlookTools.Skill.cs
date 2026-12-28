@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -30,38 +31,52 @@ namespace OutlookAiAddIn
                 if (att.Type == Outlook.OlAttachmentType.olEmbeddeditem && !name.EndsWith(".msg", StringComparison.OrdinalIgnoreCase)) name += ".msg";
                 var a = new SkillEmailAttachment { Name = name };
                 copy.Attachments.Add(a);
-                if (att.Type == Outlook.OlAttachmentType.olByReference || att.Type == Outlook.OlAttachmentType.olOLE) { a.Skipped = "a link or OLE object with no file"; continue; }
+                if (att.Type == Outlook.OlAttachmentType.olByReference || att.Type == Outlook.OlAttachmentType.olOLE) { a.Skipped = "a link or OLE object with no file"; Marshal.ReleaseComObject(att); continue; }
                 a.Skipped = SkillEmailTemplate.Classify(name, att.Size);
-                if (a.Skipped != null) continue;
+                if (a.Skipped != null) { Marshal.ReleaseComObject(att); continue; }
                 string temp = Path.Combine(folder, "att-" + i + Path.GetExtension(name).ToLowerInvariant());
                 try { att.SaveAsFile(temp); a.SourcePath = temp; }
                 catch (Exception ex) { DebugLog.WriteException("save_skill attachment", ex); a.Skipped = "could not be saved"; }
+                Marshal.ReleaseComObject(att);
             }
 
             mail.SaveAs(copy.MsgPath, Outlook.OlSaveAsType.olMSGUnicode);
-            if (count > 0) RemoveAttachmentsFromFile(copy.MsgPath, folder);
+            if (count > 0) copy.MsgPath = RemoveAttachmentsFromFile(copy.MsgPath, folder);
             return copy;
         }
 
         // The saved .msg carries its attachments; the skill keeps them as separate files, so they come out of the .msg.
         // The file is opened as a stand-alone item (OpenSharedItem), changed in memory and saved under a new name: nothing in the mailbox changes.
-        private static void RemoveAttachmentsFromFile(string msgPath, string folder)
+        // Returns the path of the stripped copy. Outlook keeps the opened .msg locked for as long as any COM object of it lives (found live:
+        // "being used by another process" when the file was replaced), so every object is released and the finalizers run, and the first
+        // file is only deleted if that works: the stripped copy is what is stored, so a leftover file is harmless (the temp folder is removed
+        // afterwards, and a failure there is only logged).
+        private static string RemoveAttachmentsFromFile(string msgPath, string folder)
         {
             string stripped = Path.Combine(folder, "email-stripped.msg");
             var m = Ns.OpenSharedItem(msgPath) as Outlook.MailItem;
             if (m == null) throw new SkillPackageException("bad_file", "Outlook could not reopen the saved email.");
             try
             {
-                for (int i = m.Attachments.Count; i >= 1; i--) m.Attachments[i].Delete();
+                Outlook.Attachments atts = m.Attachments;
+                for (int i = atts.Count; i >= 1; i--)
+                {
+                    Outlook.Attachment a = atts[i];
+                    a.Delete();
+                    Marshal.ReleaseComObject(a);
+                }
                 m.SaveAs(stripped, Outlook.OlSaveAsType.olMSGUnicode);
+                Marshal.ReleaseComObject(atts);
             }
             finally
             {
                 m.Close(Outlook.OlInspectorClose.olDiscard);
-                Marshal.ReleaseComObject(m);
+                Marshal.FinalReleaseComObject(m);
             }
-            File.Delete(msgPath);
-            File.Move(stripped, msgPath);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            try { File.Delete(msgPath); } catch (Exception ex) { DebugLog.WriteException("save_skill temp msg", ex); }
+            return stripped;
         }
 
         private const int MsgPartMax = 20000;
@@ -89,7 +104,7 @@ namespace OutlookAiAddIn
             finally
             {
                 m.Close(Outlook.OlInspectorClose.olDiscard);
-                Marshal.ReleaseComObject(m);
+                Marshal.FinalReleaseComObject(m);
             }
         }
 
@@ -150,10 +165,29 @@ namespace OutlookAiAddIn
             finally { try { File.Delete(tmp); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email temp", ex); } }
 
             if (string.IsNullOrWhiteSpace(mail.Subject) && subject != "") mail.Subject = subject;
+
+            // attach: true also adds the files the skill saved with that email as real attachments of the draft.
+            var attached = new System.Collections.Generic.List<string>();
+            if (Bool(input, "attach", false))
+            {
+                string skillName = Str(input, "skill", null);
+                var skills = SkillCatalog.For("OutlookAiAddIn");
+                Skill sk = skills.FirstOrDefault(s => s.Name == skillName);
+                foreach (string rel in sk == null ? new System.Collections.Generic.List<string>() : sk.Files.Where(f => f.StartsWith(SkillEmailTemplate.AttachmentFolder, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    JsonElement one = JsonDocument.Parse(JsonSerializer.Serialize(new { skill = skillName, path = rel })).RootElement;
+                    string afull;
+                    ToolResult abad;
+                    if (!SkillCatalog.ResolveFile(skills, one, tool, null, out afull, out abad)) continue;
+                    mail.Attachments.Add(afull);
+                    attached.Add(Path.GetFileName(afull));
+                }
+            }
             return new ToolResult
             {
                 Output = (created ? "Opened a new draft with the saved email in it, as it was formatted." : "Inserted the saved email at the top of this draft, as it was formatted; the signature and anything quoted stay below. The user can undo it with Ctrl+Z in the body.")
-                    + " Its subject was \"" + subject + "\"" + (created || string.IsNullOrWhiteSpace(mail.Subject) ? "" : " (the draft's own subject is kept)") + ".",
+                    + " Its subject was \"" + subject + "\"" + (created || string.IsNullOrWhiteSpace(mail.Subject) ? "" : " (the draft's own subject is kept)") + "."
+                    + (attached.Count > 0 ? " Attached: " + string.Join(", ", attached) + "." : Bool(input, "attach", false) ? " The skill has no saved attachments to attach." : ""),
                 Mutated = true,
                 Summary = tool,
             };

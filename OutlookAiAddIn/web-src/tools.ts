@@ -48,12 +48,13 @@ export const ALL_OUTLOOK_TOOLS = [
   {
     name: 'insert_skill_email',
     description:
-      'Puts an example email that a skill saved (its templates/email.msg) into a draft with its ORIGINAL formatting: fonts, colors and links as they were. Use it instead of retyping the email with edit_current_body, whose html cannot carry links or colors. In an email window it inserts at the top of the open draft (the signature and any quoted original stay below; the user can undo with Ctrl+Z) and fills the subject only when it is empty; in the main window it opens a new draft. Edit the text afterwards with edit_current_body (replace a passage). Read the file first with read_skill_file to know what it says.',
+      'Puts an example email that a skill saved (its templates/email.msg) into a draft with its ORIGINAL formatting: fonts, colors and links as they were. Use it instead of retyping the email with edit_current_body, whose html cannot carry links or colors. In an email window it inserts at the top of the open draft (the signature and any quoted original stay below; the user can undo with Ctrl+Z) and fills the subject only when it is empty; in the main window it opens a new draft. Pass attach true when the skill says the saved attachments should go with the email. Edit the text afterwards with edit_current_body (replace a passage). Read the file first with read_skill_file to know what it says.',
     inputSchema: {
       type: 'object',
       properties: {
         skill: { type: 'string', description: 'The skill name.' },
         path: { type: 'string', description: 'The .msg file of the skill, as listed when the skill loads, e.g. templates/email.msg.' },
+        attach: { type: 'boolean', description: 'true also attaches the files the skill saved with that email (templates/email-attachments/) to the draft as real attachments. Default false.' },
       },
       required: ['skill', 'path'],
     },

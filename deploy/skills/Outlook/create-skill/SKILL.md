@@ -33,7 +33,7 @@ argument-hint: [optional hint for what to type after the name]
    passing `emailId` (its message_id) to `save_skill`. The call is always refused the first time with a list (subject, from, to, the attachments
    kept and left out): show that list, ask whether to keep it, and only after a yes repeat the call with `confirmedEmailContents` true. Never offer
    to copy a document into the skill. In the SKILL.md, tell the future run to read `templates/email.msg` and the files in
-   `templates/email-attachments/` with `read_skill_file`, and, to put the email into a draft with its original look (fonts, colors, links), call `insert_skill_email` with the skill and `templates/email.msg`, then change the passages that must differ with `edit_current_body`. Do not retype it with `html`: that cannot carry links or colors. The attachments are for reading, not attached to the draft.
+   `templates/email-attachments/` with `read_skill_file`, and, to put the email into a draft with its original look (fonts, colors, links), call `insert_skill_email` with the skill and `templates/email.msg` (add `attach: true` when the user wants the saved attachments sent with it), then change the passages that must differ with `edit_current_body`. Do not retype it with `html`: that cannot carry links or colors. Without `attach: true` the saved attachments are only for reading.
 5. Only after the user agrees, call `save_skill`. Do not call it before. If they ask for changes, change the draft and show it again.
 6. Tell them it is saved and available from the next New chat (the + button), and that they can publish it from the Skills
    screen if their organization has a skill server.
