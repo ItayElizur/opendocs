@@ -272,6 +272,7 @@ namespace OfficeAi.Shared
                         }
                         req.DocumentPath = SaveCopyOfOpenDocument(tempFolder);
                         req.DocumentName = System.IO.Path.GetFileName(req.DocumentPath);
+                        req.ConfirmedDocumentContents = input.TryGetProperty("confirmedDocumentContents", out var conf) && conf.ValueKind == JsonValueKind.True;
                     }
                     var itNames = SkillCatalog.For(_appDataFolderName).Where(s => s.Source == "machine").Select(s => s.Name).ToList();
                     string text = SkillSave.Save(SkillCatalog.UserRoot(_appDataFolderName), req, itNames);

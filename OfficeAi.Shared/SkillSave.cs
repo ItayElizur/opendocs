@@ -21,6 +21,8 @@ namespace OfficeAi.Shared
         public string DocumentName;
         /// <summary>Files the host wrote to temp (an email's .msg and attachments): skill path to the temp file.</summary>
         public Dictionary<string, string> CopiedFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>True once the user has seen what the copy holds (SkillDocumentScan) and agreed it goes into the skill.</summary>
+        public bool ConfirmedDocumentContents;
     }
 
     /// <summary>
@@ -79,6 +81,15 @@ namespace OfficeAi.Shared
                 var info = new FileInfo(r.DocumentPath);
                 if (info.Length > SkillCatalog.MaxFileBytes)
                     throw SkillPackage.Bad("file_too_large", "The open document is " + (info.Length / 1024) + " KB; a skill file can be at most " + SkillCatalog.MaxFileBytes / 1024 + " KB (the marketplace's limit). Save a smaller example instead.");
+                if (!r.ConfirmedDocumentContents)
+                {
+                    List<string> held;
+                    try { held = SkillDocumentScan.Scan(r.DocumentPath); }
+                    catch (Exception ex) when (!(ex is SkillPackageException)) { throw SkillPackage.Bad("bad_file", "The copy of the open document could not be checked for comments and personal data: " + ex.Message); }
+                    if (held.Count > 0)
+                        throw SkillPackage.Bad("document_contents", "Nothing was saved. The copy of the open document still holds: " + string.Join("; ", held)
+                            + ". Show this list to the user and ask whether the copy should go into the skill as it is. If they agree, call save_skill again with the same arguments and confirmedDocumentContents true; otherwise leave includeOpenDocument out.");
+                }
                 if (writes.ContainsKey(docPath)) throw SkillPackage.Bad("duplicate_path", docPath + " is listed twice.");
                 writes[docPath] = File.ReadAllBytes(r.DocumentPath);
             }

@@ -131,7 +131,7 @@ export const SAVE_SKILL_TOOL = {
     'Call it only after you showed the user the draft (for an update: what changes) and they agreed. skillMd is the WHOLE SKILL.md ' +
     '(frontmatter with name and description, then the instructions); it is required for a new skill, and optional on an update. ' +
     'files are extra text files (references, notes) by path, written in full; remove lists paths to delete. Files you do not list stay as they are. ' +
-    'includeOpenDocument adds a copy of the open document as a template under templates/: tell the user first that comments, tracked changes and document properties go with it. ' +
+    'includeOpenDocument adds a copy of the open document as a template under templates/: the host scans the copy and, if it holds comments, tracked changes, hidden content or speaker notes, refuses once and lists them: show the list, ask, and only if the user agrees repeat the call with confirmedDocumentContents true. ' +
     'Outlook only: emailId (a message_id) stores the email as templates/email.msg (who it is from and to included) and its attachments of type msg, docx, xlsx, pptx or pdf (at most 256 KB each) under templates/email-attachments/; other attachments are left out. ' +
     'The first call is always refused with a list of the subject, sender, recipients and the attachments kept and left out: show it to the user and, if they agree, repeat the call with confirmedEmailContents true. ' +
     'The skill is available from the next New chat. An update keeps the previous version, which the user can restore.',
@@ -146,6 +146,7 @@ export const SAVE_SKILL_TOOL = {
         items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
       },
       remove: { type: 'array', items: { type: 'string' }, description: 'Paths of files to delete (update only).' },
+      confirmedDocumentContents: { type: 'boolean', description: 'Set true only after the user saw the list of contents the copy holds and agreed.' },
       includeOpenDocument: { type: 'boolean', description: 'Also store a copy of the open document under templates/ (at most 256 KB).' },
       emailId: { type: 'string', description: 'Outlook only: message_id of the email to store as templates/email.msg with its attachments.' },
       confirmedEmailContents: { type: 'boolean', description: 'true only after the user agreed to keep what the refusal listed (the people in the email and its attachments).' },
