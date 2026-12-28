@@ -44,7 +44,7 @@ namespace OutlookAiAddIn
         // itemEditExtraTools.
         private static readonly HashSet<string> ItemEditTools = new HashSet<string>
         {
-            "edit_current_body", "set_current_fields", "insert_skill_email", "insert_image", "add_attachment",
+            "edit_current_body", "set_current_fields", "insert_skill_email", "insert_image", "add_attachment", "remove_attachment",
         };
 
         // The mode the page last set; PaneHostBase runs no tool before the first one.
@@ -73,6 +73,7 @@ namespace OutlookAiAddIn
                     case "insert_skill_email": return Task.FromResult(OutlookTools.InsertSkillEmail(_item, input));
                     case "insert_image": return Task.FromResult(OutlookTools.InsertImage(_item, input));
                     case "add_attachment": return Task.FromResult(OutlookTools.AddAttachment(_item, input));
+                    case "remove_attachment": return Task.FromResult(OutlookTools.RemoveAttachment(_item, input));
                     case "set_current_fields": return Task.FromResult(OutlookTools.SetCurrentFields(_item, input));
                     case "find_meeting_slots": return OutlookTools.FindSlotsForItem(_item, input);
                 }

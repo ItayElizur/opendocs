@@ -119,10 +119,11 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
     'insert_skill_email',
     'insert_image',
     'add_attachment',
+    'remove_attachment',
   ]
   const meeting = kind === 'appointment'
   // These only work on an email, so a meeting window is not offered them.
-  const mailOnlyTools = ['insert_skill_email', 'insert_image', 'add_attachment']
+  const mailOnlyTools = ['insert_skill_email', 'insert_image', 'add_attachment', 'remove_attachment']
   const editTools = itemEditExtraTools.filter((n) => !(meeting && mailOnlyTools.includes(n)))
   const offered = new Set([...itemReadOnlyTools, ...editTools])
   startAddIn({

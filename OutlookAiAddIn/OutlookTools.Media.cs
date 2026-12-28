@@ -106,6 +106,45 @@ namespace OutlookAiAddIn
             };
         }
 
+        // remove_attachment: takes one attachment off the open draft by file name (draft windows only; there is no draft to name in the main window).
+        // An attachment the body shows (its Content-ID is used by a cid: image) is refused: removing it would leave a broken picture in the text.
+        // NOT VERIFIED AGAINST LIVE OUTLOOK.
+        internal static ToolResult RemoveAttachment(object target, JsonElement input)
+        {
+            const string tool = "remove_attachment";
+            string name = ToolArgs.RequiredString(input, "name").Trim();
+            var mail = target as Outlook.MailItem;
+            if (mail == null) return new ToolResult { Output = "This window is not an email.", IsError = true, Summary = tool };
+            if (mail.Sent) return new ToolResult { Output = "This is a message that was already sent or received, not a draft; nothing was changed.", IsError = true, Summary = tool };
+            Outlook.Attachments list = mail.Attachments;
+            var names = new System.Collections.Generic.List<string>();
+            int match = 0;
+            for (int i = 1; i <= list.Count; i++)
+            {
+                Outlook.Attachment a = list[i];
+                try
+                {
+                    names.Add(a.FileName);
+                    if (match == 0 && string.Equals(a.FileName, name, StringComparison.OrdinalIgnoreCase)) match = i;
+                }
+                finally { Marshal.ReleaseComObject(a); }
+            }
+            if (match == 0)
+                return new ToolResult { Output = tool + ": no attachment named '" + name + "'. This draft has: " + (names.Count == 0 ? "no attachments" : string.Join(", ", names)) + ".", IsError = true, Summary = tool };
+            Outlook.Attachment found = list[match];
+            try
+            {
+                string cid = null;
+                try { cid = found.PropertyAccessor.GetProperty("http://schemas.microsoft.com/mapi/proptag/0x3712001F") as string; }
+                catch (Exception ex) { DebugLog.WriteException("remove_attachment content id", ex); }
+                if (!string.IsNullOrEmpty(cid) && (mail.HTMLBody ?? "").IndexOf("cid:" + cid, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return new ToolResult { Output = tool + ": '" + name + "' is a picture shown in the body, not a file attachment; removing it would leave a broken picture. Remove the picture from the body instead.", IsError = true, Summary = tool };
+                found.Delete();
+            }
+            finally { Marshal.ReleaseComObject(found); }
+            return new ToolResult { Output = "Removed '" + name + "' from this draft's attachments.", Mutated = true, Summary = tool };
+        }
+
         // null when the file is inside a skill folder or the folder get_attachment saves into; otherwise the refusal.
         private static string OutsideAllowedFolders(string path, string tool)
         {

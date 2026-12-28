@@ -92,6 +92,16 @@ export const ALL_OUTLOOK_TOOLS = [
     },
   },
   {
+    name: 'remove_attachment',
+    description:
+      'Removes one file attachment from the draft in this window, by its file name (get_current_item lists the attachments). Only in a draft window. A picture shown in the body is not a file attachment and is refused: remove it from the body instead.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'The attachment file name, e.g. report.pdf.' } },
+      required: ['name'],
+    },
+  },
+  {
     name: 'search_emails',
     description:
       'Lists or searches a folder, newest first. With no query/date/sender/recipient filter it simply lists the most recent messages using Outlook\'s fast table API (unread_only limits to unread). With filters it searches server-side (Outlook Restrict/DASL) by text (subject+body), date range, and/or sender, falling back to a capped scan only if the filter cannot be pushed down; recipient is matched client-side. Returns message_id (EntryID), subject, sender, received time, unread flag, and has_attachments.',
