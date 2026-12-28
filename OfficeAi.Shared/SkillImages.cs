@@ -22,6 +22,9 @@ namespace OfficeAi.Shared
                 string error = PathGuard.LocalFileError(source);
                 if (error != null) throw SkillPackage.Bad("bad_file", "images: " + error);
                 string asName = item.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString()) ? n.GetString() : Path.GetFileName(source.Trim());
+                // The file itself must be an image: the name it is stored under is only a label.
+                if (!SkillSave.ImageExtensions.Contains(Path.GetExtension(source.Trim()).ToLowerInvariant()))
+                    throw SkillPackage.Bad("bad_file", "images: '" + Path.GetFileName(source.Trim()) + "' is not an image type a skill can store (" + string.Join(", ", SkillSave.ImageExtensions) + ").");
                 string name = SkillEmailTemplate.SafeName(asName);
                 string ext = Path.GetExtension(name).ToLowerInvariant();
                 if (!SkillSave.ImageExtensions.Contains(ext))

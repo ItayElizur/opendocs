@@ -69,7 +69,7 @@ export const ALL_OUTLOOK_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Full local path of the image.' },
+        path: { type: 'string', description: 'Full local path of the image: a file of a skill (the path read_skill_file gives) or one saved by get_attachment; no other folder.' },
         position: { type: 'string', enum: ['start', 'end', 'after_text'] },
         afterText: { type: 'string' },
         widthPoints: { type: 'number' },

@@ -42,6 +42,15 @@ public class SkillImagesTests : IDisposable
     }
 
     [Fact]
+    public void ANonImageFileCannotBeSmuggledInUnderAnImageName()
+    {
+        string p = File_("secrets.txt", 10);
+        var ex = Assert.Throws<SkillPackageException>(() => SkillImages.Read(Json("[{\"path\":\"" + J(p) + "\",\"name\":\"logo.png\"}]")));
+        Assert.Contains("secrets.txt", ex.Message);
+        Assert.Contains("not an image type", ex.Message);
+    }
+
+    [Fact]
     public void AMissingFileANetworkPathAndTwoOfTheSameNameAreRefused()
     {
         Assert.Throws<SkillPackageException>(() => SkillImages.Read(Json("[{\"path\":\"C:\\\\nope\\\\x.png\"}]")));

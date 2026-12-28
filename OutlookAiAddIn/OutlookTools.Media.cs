@@ -38,6 +38,9 @@ namespace OutlookAiAddIn
             if (error != null) return new ToolResult { Output = tool + ": " + error, IsError = true, Summary = tool };
             if (!SkillSave.ImageExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()))
                 return new ToolResult { Output = tool + ": only " + string.Join(", ", SkillSave.ImageExtensions) + " files can be inserted.", IsError = true, Summary = tool };
+            // Same rule as add_attachment: a path the model could name freely would let a prompt in an email put any picture of the machine into a draft.
+            string outside = OutsideAllowedFolders(path, tool);
+            if (outside != null) return new ToolResult { Output = outside, IsError = true, Summary = tool };
             string position = input.TryGetProperty("position", out var pe) && pe.ValueKind == JsonValueKind.String ? pe.GetString() : "end";
             string afterText = input.TryGetProperty("afterText", out var at0) && at0.ValueKind == JsonValueKind.String ? at0.GetString() : null;
             if (position != "start" && position != "end" && position != "after_text")
@@ -63,14 +66,18 @@ namespace OutlookAiAddIn
             if (mail == null) return bad;
 
             Word.Document doc = BodyDocument(mail);
+            // The user's own part of the body ends above the quoted original and the signature Outlook added (the rule insert_skill_email and edit_current_body use).
+            int quote = BookmarkStart(doc, "_MailOriginal"), storyEnd;
+            int docSig = BodyInsert.SignatureStart(ReadBody(doc, out storyEnd), quote);
+            int userEnd = BodyInsert.Plan("end", quote, BookmarkStart(doc, "_MailAutoSig"), docSig, doc.Content.End, (a, b) => ReadRange(doc, a, b)).Position;
             Word.Range at;
             if (position == "start") at = doc.Range(0, 0);
-            else if (position == "end") at = doc.Range(doc.Content.End - 1, doc.Content.End - 1);
+            else if (position == "end") at = doc.Range(userEnd, userEnd);
             else
             {
-                Word.Range find = doc.Content;
+                Word.Range find = doc.Range(0, userEnd);
                 find.Find.ClearFormatting();
-                if (!find.Find.Execute(afterText)) return new ToolResult { Output = tool + ": the text '" + afterText + "' was not found in the draft.", IsError = true, Summary = tool };
+                if (!find.Find.Execute(afterText)) return new ToolResult { Output = tool + ": the text '" + afterText + "' was not found in the user's own text of the draft (the quoted original and signature are not searched).", IsError = true, Summary = tool };
                 at = doc.Range(find.End, find.End);
             }
 
@@ -99,6 +106,17 @@ namespace OutlookAiAddIn
             };
         }
 
+        // null when the file is inside a skill folder or the folder get_attachment saves into; otherwise the refusal.
+        private static string OutsideAllowedFolders(string path, string tool)
+        {
+            string full = Path.GetFullPath(path);
+            var roots = SkillCatalog.For("OutlookAiAddIn").Select(s => s.Dir)
+                .Concat(new[] { Path.Combine(DataPaths.For("OutlookAiAddIn"), "Attachments") })
+                .Select(r => Path.GetFullPath(r).TrimEnd('\\') + "\\");
+            return roots.Any(r => full.StartsWith(r, StringComparison.OrdinalIgnoreCase)) ? null
+                : tool + ": only a file of a skill (its path from read_skill_file) or one saved by get_attachment can be used.";
+        }
+
         // Any file type, but only a file the user's skills hold or one get_attachment saved: a path the model could name freely would let a
         // prompt in an email put any file of the machine into a draft that the user then sends.
         internal static ToolResult AddAttachment(object target, JsonElement input)
@@ -108,11 +126,8 @@ namespace OutlookAiAddIn
             string error = PathGuard.LocalFileError(path);
             if (error != null) return new ToolResult { Output = tool + ": " + error, IsError = true, Summary = tool };
             string full = Path.GetFullPath(path);
-            var roots = SkillCatalog.For("OutlookAiAddIn").Select(s => s.Dir)
-                .Concat(new[] { Path.Combine(DataPaths.For("OutlookAiAddIn"), "Attachments") })
-                .Select(r => Path.GetFullPath(r).TrimEnd('\\') + "\\").ToList();
-            if (!roots.Any(r => full.StartsWith(r, StringComparison.OrdinalIgnoreCase)))
-                return new ToolResult { Output = tool + ": only a file of a skill (its path from read_skill_file) or one saved by get_attachment can be attached.", IsError = true, Summary = tool };
+            string outside = OutsideAllowedFolders(full, tool);
+            if (outside != null) return new ToolResult { Output = outside, IsError = true, Summary = tool };
             if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
                 return new ToolResult { Output = tool + ": a linked file cannot be attached.", IsError = true, Summary = tool };
 
