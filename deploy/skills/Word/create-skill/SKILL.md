@@ -30,7 +30,7 @@ argument-hint: [optional hint for what to type after the name]
    text files (`references/style.md`) instead of the SKILL.md.
 4. Show the user the full SKILL.md and the list of files in the chat. If you would copy the open document into the skill
    as a template, say so. A copied document must be under 256 KB. `save_skill` scans the copy: if it holds comments,
-   tracked changes, hidden content, speaker notes or author/company properties it saves nothing and returns the list.
+   tracked changes, hidden content or speaker notes it saves nothing and returns the list.
    Show that list to the user and ask whether to keep the copy as it is; only if they agree, call `save_skill` again
    with the same arguments and `confirmedDocumentContents` true. If they do not, leave `includeOpenDocument` out.
 5. Only after the user agrees, call `save_skill`. Do not call it before. If they ask for changes, change the draft and show it again.

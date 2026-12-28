@@ -12,7 +12,7 @@ namespace OfficeAi.Shared
 {
     /// <summary>
     /// save_skill with includeOpenDocument: lists what a copied .docx/.xlsx/.pptx still holds that the user may not want to
-    /// share (comments, tracked changes, hidden text/sheets/slides, speaker notes, author/last-modified-by/company).
+    /// share (comments, tracked changes, hidden text/sheets/slides, speaker notes). Author and other file properties are deliberately not listed.
     /// Read-only, COM-free; the file is opened read-only and nothing in it is run.
     /// </summary>
     public static class SkillDocumentScan
@@ -23,9 +23,9 @@ namespace OfficeAi.Shared
             var found = new List<string>();
             switch (Path.GetExtension(path).ToLowerInvariant())
             {
-                case ".docx": using (var d = WordprocessingDocument.Open(path, false)) { ScanWord(d, found); ScanProps(d, found); } break;
-                case ".xlsx": using (var d = SpreadsheetDocument.Open(path, false)) { ScanExcel(d, found); ScanProps(d, found); } break;
-                case ".pptx": using (var d = PresentationDocument.Open(path, false)) { ScanPowerPoint(d, found); ScanProps(d, found); } break;
+                case ".docx": using (var d = WordprocessingDocument.Open(path, false)) { ScanWord(d, found); } break;
+                case ".xlsx": using (var d = SpreadsheetDocument.Open(path, false)) { ScanExcel(d, found); } break;
+                case ".pptx": using (var d = PresentationDocument.Open(path, false)) { ScanPowerPoint(d, found); } break;
                 default: throw new NotSupportedException("Only .docx, .xlsx and .pptx copies can be checked.");
             }
             return found;
@@ -96,17 +96,6 @@ namespace OfficeAi.Shared
         {
             s = new string((s ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
             return s.Length > 80 ? s.Substring(0, 80) + "..." : s;
-        }
-
-        private static void ScanProps(OpenXmlPackage d, List<string> found)
-        {
-            var p = d.PackageProperties;
-            var props = new List<string>();
-            if (!string.IsNullOrWhiteSpace(p.Creator)) props.Add("author \"" + Clean(p.Creator) + "\"");
-            if (!string.IsNullOrWhiteSpace(p.LastModifiedBy)) props.Add("last modified by \"" + Clean(p.LastModifiedBy) + "\"");
-            string company = d.GetPartsOfType<ExtendedFilePropertiesPart>().FirstOrDefault()?.Properties?.Company?.Text;
-            if (!string.IsNullOrWhiteSpace(company)) props.Add("company \"" + Clean(company) + "\"");
-            if (props.Count > 0) found.Add("document properties: " + string.Join(", ", props));
         }
     }
 }

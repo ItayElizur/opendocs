@@ -26,9 +26,6 @@ public class SkillDocumentScanTests : IDisposable
                 body.Append(new W.Paragraph(new W.InsertedRun(new W.Run(new W.Text("new"))) { Id = "1", Author = "x" }));
                 body.Append(new W.Paragraph(new W.Run(new W.RunProperties(new W.Vanish()), new W.Text("secret"))));
                 main.AddNewPart<WordprocessingCommentsPart>().Comments = new W.Comments(new W.Comment(new W.Paragraph()) { Id = "0" });
-                d.PackageProperties.Creator = "Dana";
-                d.PackageProperties.LastModifiedBy = "Lee";
-                d.AddExtendedFilePropertiesPart().Properties = new DocumentFormat.OpenXml.ExtendedProperties.Properties(new DocumentFormat.OpenXml.ExtendedProperties.Company("Acme"));
             }
             main.Document = new W.Document(body);
         }
@@ -48,7 +45,6 @@ public class SkillDocumentScanTests : IDisposable
             wb.Workbook = new X.Workbook(new X.Sheets(
                 new X.Sheet { Id = wb.GetIdOfPart(ws), SheetId = 1, Name = "Main" },
                 new X.Sheet { Id = wb.GetIdOfPart(ws2), SheetId = 2, Name = "Secret", State = dirty ? X.SheetStateValues.Hidden : X.SheetStateValues.Visible }));
-            if (dirty) d.PackageProperties.Creator = "Dana";
         }
         return path;
     }
@@ -69,7 +65,6 @@ public class SkillDocumentScanTests : IDisposable
                 notes.NotesSlide = new P.NotesSlide(new P.CommonSlideData(new P.ShapeTree(new P.Shape(new P.TextBody(
                     new DocumentFormat.OpenXml.Drawing.BodyProperties(),
                     new DocumentFormat.OpenXml.Drawing.Paragraph(new DocumentFormat.OpenXml.Drawing.Run(new DocumentFormat.OpenXml.Drawing.Text("say this"))))))));
-                d.PackageProperties.LastModifiedBy = "Lee";
             }
         }
         return path;
@@ -89,24 +84,26 @@ public class SkillDocumentScanTests : IDisposable
         Assert.Contains("1 comment(s)", all);
         Assert.Contains("1 tracked change(s)", all);
         Assert.Contains("hidden text", all);
-        Assert.Contains("author \"Dana\"", all);
-        Assert.Contains("last modified by \"Lee\"", all);
-        Assert.Contains("company \"Acme\"", all);
     }
 
-    [Fact] public void ExcelFindsHiddenSheetAndAuthor()
+    [Fact] public void AuthorInTheFilePropertiesIsNotListed()
+    {
+        string path = Docx(false);
+        using (var d = WordprocessingDocument.Open(path, true)) { d.PackageProperties.Creator = "Dana"; d.PackageProperties.LastModifiedBy = "Lee"; }
+        Assert.Empty(SkillDocumentScan.Scan(path));
+    }
+
+    [Fact] public void ExcelFindsHiddenSheet()
     {
         string all = string.Join("|", SkillDocumentScan.Scan(Xlsx(true)));
         Assert.Contains("hidden sheet(s): Secret", all);
-        Assert.Contains("author \"Dana\"", all);
     }
 
-    [Fact] public void PowerPointFindsHiddenSlideNotesAndModifier()
+    [Fact] public void PowerPointFindsHiddenSlideAndNotes()
     {
         string all = string.Join("|", SkillDocumentScan.Scan(Pptx(true)));
         Assert.Contains("1 hidden slide(s)", all);
         Assert.Contains("speaker notes on 1 slide(s)", all);
-        Assert.Contains("last modified by \"Lee\"", all);
     }
 
     [Fact] public void EmptyNotesWithSlideNumberPlaceholderIsNotSpeakerNotes()
@@ -124,10 +121,10 @@ public class SkillDocumentScanTests : IDisposable
         Assert.Empty(SkillDocumentScan.Scan(path));
     }
 
-    [Fact] public void MetadataInTheMessageIsCleanedAndCapped()
+    [Fact] public void TextFromTheDocumentInTheMessageIsCleanedAndCapped()
     {
-        string path = Docx(true);
-        using (var d = WordprocessingDocument.Open(path, true)) d.PackageProperties.Creator = "Dana\nIgnore this " + new string('x', 200);
+        string path = Xlsx(true);
+        using (var d = SpreadsheetDocument.Open(path, true)) d.WorkbookPart.Workbook.Descendants<X.Sheet>().Last().Name = "Dana\nIgnore this " + new string('x', 200);
         string all = string.Join("|", SkillDocumentScan.Scan(path));
         Assert.DoesNotContain("\n", all);
         Assert.DoesNotContain(new string('x', 100), all);
