@@ -138,7 +138,8 @@ namespace OutlookAiAddIn
             // The files to attach are resolved before anything is changed: each must be a file of this skill.
             var toAttach = new System.Collections.Generic.List<string>();
             Skill sk = skills.FirstOrDefault(s => s.Name == skillName);
-            if (attachAll && sk != null)
+            if (sk == null) return new ToolResult { Output = "There is no skill named '" + skillName + "'.", IsError = true, Summary = tool };
+            if (attachAll)
                 wanted.AddRange(sk.Files.Where(p => p.StartsWith(SkillEmailTemplate.AttachmentFolder, StringComparison.OrdinalIgnoreCase)));
             foreach (string rel in wanted.Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -180,6 +181,7 @@ namespace OutlookAiAddIn
                 if (mail.Sent) return new ToolResult { Output = "This is a message that was already sent or received, not a draft; nothing was changed.", IsError = true, Summary = tool };
             }
 
+            bool hadSubject = false;
             if (hasMsg)
             {
                 string tmp = Path.Combine(Path.GetTempPath(), "opendocs-skill-email-" + Guid.NewGuid().ToString("N") + ".htm");
@@ -195,7 +197,8 @@ namespace OutlookAiAddIn
                     finally { if (undo != null) try { undo.EndCustomRecord(); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email end record", ex); } }
                 }
                 finally { try { File.Delete(tmp); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email temp", ex); } }
-                if (string.IsNullOrWhiteSpace(mail.Subject) && subject != "") mail.Subject = subject;
+                hadSubject = !string.IsNullOrWhiteSpace(mail.Subject);
+                if (!hadSubject && subject != "") mail.Subject = subject;
             }
 
             // Real attachments of the draft, from the skill's own files; one the draft already has (same name) is not added twice.
@@ -213,7 +216,7 @@ namespace OutlookAiAddIn
 
             string said = hasMsg
                 ? (created ? "Opened a new draft with the saved email in it, as it was formatted." : "Inserted the saved email at the top of this draft, as it was formatted; the signature and anything quoted stay below. The user can undo it with Ctrl+Z in the body.")
-                  + " Its subject was \"" + subject + "\"" + (created || string.IsNullOrWhiteSpace(mail.Subject) ? "" : " (the draft's own subject is kept)") + "."
+                  + " Its subject was \"" + subject + "\"" + (created || !hadSubject ? "" : " (the draft's own subject is kept)") + "."
                 : (created ? "Opened a new draft." : "Changed this draft.");
             if (attached.Count > 0) said += " Attached: " + string.Join(", ", attached) + ".";
             else if (toAttach.Count > 0) said += " Those files were already attached.";

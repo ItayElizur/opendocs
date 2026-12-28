@@ -66,6 +66,15 @@ public class SkillEmailTemplateTests : IDisposable
     }
 
     [Fact]
+    public void NamesSkillSaveWouldRefuseAreFixedBeforeTheConfirm()
+    {
+        var files = SkillEmailTemplate.Prepare(Mail(Att(".pdf"), Att("CON.pdf"), Att("nul.pdf")), true);
+        string skills = Path.Combine(_root, "skills2");
+        var req = new SkillSaveRequest { Name = "x", SkillMd = "---\nname: x\ndescription: x.\n---\nx", CopiedFiles = files };
+        SkillSave.Save(skills, req, null);
+    }
+
+    [Fact]
     public void MoreThanTenAttachmentsAreLeftOutWithAReason()
     {
         var atts = Enumerable.Range(1, 12).Select(i => Att("f" + i + ".pdf")).ToArray();

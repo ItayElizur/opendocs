@@ -52,7 +52,12 @@ namespace OfficeAi.Shared
             string name = Path.GetFileName((fileName ?? "").Replace('\\', '/'));
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             name = name.Trim().TrimEnd('.');
-            return name == "" ? "attachment" : name;
+            if (name.StartsWith(".")) name = "attachment" + name; // ".pdf" keeps its type
+            if (name == "") return "attachment";
+            // SkillSave refuses a leading dot and Windows device names (con, nul, com1...): fix them here so a confirmed save cannot fail on them.
+            int dot = name.IndexOf('.');
+            string stem = (dot < 0 ? name : name.Substring(0, dot)).ToLowerInvariant();
+            return System.Text.RegularExpressions.Regex.IsMatch(stem, "^(con|prn|aux|nul|com[1-9]|lpt[1-9])$") ? "_" + name : name;
         }
 
         /// <summary>

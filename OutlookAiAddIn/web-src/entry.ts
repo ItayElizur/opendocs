@@ -116,15 +116,17 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
     'set_current_fields',
     'insert_skill_email',
   ]
-  const offered = new Set([...itemReadOnlyTools, ...itemEditExtraTools])
   const meeting = kind === 'appointment'
+  // insert_skill_email only works on an email, so a meeting window is not offered it.
+  const editTools = itemEditExtraTools.filter((n) => !(meeting && n === 'insert_skill_email'))
+  const offered = new Set([...itemReadOnlyTools, ...editTools])
   startAddIn({
     tools: [...ITEM_WINDOW_TOOLS, ...ALL_OUTLOOK_TOOLS].filter((t) => offered.has(t.name)),
     toolDisplay: OUTLOOK_TOOL_DISPLAY,
     systemPrompt: ITEM_SYSTEM_PROMPT,
     starters: ITEM_STARTERS[kind],
     readOnlyTools: itemReadOnlyTools,
-    commentOnlyExtraTools: itemEditExtraTools,
+    commentOnlyExtraTools: editTools,
     useSelectionContext: true,
     scopeUnit: 'mailbox',
     availableModes: ['readOnly', 'commentOnly'],
