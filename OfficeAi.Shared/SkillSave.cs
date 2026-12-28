@@ -38,7 +38,12 @@ namespace OfficeAi.Shared
         private const int MaxFilesPerCall = 20;
         private static readonly string[] TextExtensions = { ".md", ".txt", ".csv", ".json", ".html", ".htm", ".xml", ".yml", ".yaml" };
         private static readonly string[] DocumentExtensions = { ".docx", ".xlsx", ".pptx" };
-        private static readonly string[] CopiedExtensions = { ".msg", ".docx", ".xlsx", ".pptx", ".pdf" };
+        public static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif" };
+        /// <summary>An image file of a skill may be bigger than the 256 KB of other files: a logo or a photo.</summary>
+        public const long MaxImageBytes = 5L * 1024 * 1024;
+        private static readonly string[] CopiedExtensions = { ".msg", ".docx", ".xlsx", ".pptx", ".pdf", ".png", ".jpg", ".jpeg", ".gif" };
+
+        public static long LimitFor(string path) => ImageExtensions.Contains(Path.GetExtension(path ?? "").ToLowerInvariant()) ? MaxImageBytes : SkillCatalog.MaxFileBytes;
 
         /// <param name="root">The app's user skills folder.</param>
         /// <param name="itNames">Names of this app's IT (machine) skills: a user skill of that name would be shadowed, so it is refused.</param>
@@ -98,7 +103,8 @@ namespace OfficeAi.Shared
             {
                 string path = CleanPath(c.Key);
                 if (!CopiedExtensions.Contains(Path.GetExtension(path).ToLowerInvariant())) throw SkillPackage.Bad("bad_file", path + " is not a type a skill can store (" + string.Join(", ", CopiedExtensions) + ").");
-                if (new FileInfo(c.Value).Length > SkillCatalog.MaxFileBytes) throw SkillPackage.Bad("file_too_large", path + " is larger than " + SkillCatalog.MaxFileBytes / 1024 + " KB.");
+                long limit = LimitFor(path);
+                if (new FileInfo(c.Value).Length > limit) throw SkillPackage.Bad("file_too_large", path + " is larger than " + limit / 1024 + " KB.");
                 if (writes.ContainsKey(path)) throw SkillPackage.Bad("duplicate_path", path + " is listed twice.");
                 writes[path] = File.ReadAllBytes(c.Value);
             }

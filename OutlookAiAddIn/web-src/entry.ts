@@ -52,6 +52,8 @@ function startMainWindow(): void {
       'draft_email',
       'draft_event',
       'insert_skill_email',
+      'insert_image',
+      'add_attachment',
       'set_event_categories',
       'set_category_color',
       'set_event_availability',
@@ -115,10 +117,13 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
     'edit_current_body',
     'set_current_fields',
     'insert_skill_email',
+    'insert_image',
+    'add_attachment',
   ]
   const meeting = kind === 'appointment'
-  // insert_skill_email only works on an email, so a meeting window is not offered it.
-  const editTools = itemEditExtraTools.filter((n) => !(meeting && n === 'insert_skill_email'))
+  // These only work on an email, so a meeting window is not offered them.
+  const mailOnlyTools = ['insert_skill_email', 'insert_image', 'add_attachment']
+  const editTools = itemEditExtraTools.filter((n) => !(meeting && mailOnlyTools.includes(n)))
   const offered = new Set([...itemReadOnlyTools, ...editTools])
   startAddIn({
     tools: [...ITEM_WINDOW_TOOLS, ...ALL_OUTLOOK_TOOLS].filter((t) => offered.has(t.name)),
