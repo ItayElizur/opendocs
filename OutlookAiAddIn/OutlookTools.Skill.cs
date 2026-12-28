@@ -10,7 +10,7 @@ namespace OutlookAiAddIn
     public static partial class OutlookTools
     {
         // save_skill with an email (SkillEmailTemplate.cs): the message saved as .msg with its attachments removed, plus each
-        // attachment of a recognized type as a file of its own. NOT VERIFIED AGAINST LIVE OUTLOOK: builds clean, never run.
+        // attachment of a recognized type as a file of its own. The SaveAs / OpenSharedItem / strip calls were run by hand in Outlook 16; the add-in path itself was not.
         // See OutlookTools.Skill.cs.md.
         internal static SkillEmailCopy EmailForSkill(string messageId, string folder)
         {
