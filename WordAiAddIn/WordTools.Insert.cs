@@ -176,7 +176,7 @@ namespace WordAiAddIn
             string capturedStyle = (preserveFormatting && !hasHtml) ? first.Range.get_Style().NameLocal : null;
             ListContext? capturedList = preserveFormatting ? ListOf(first) : null;
             // The old paragraph is deleted below, so its format is copied now (Duplicate is detached and survives the delete).
-            if (capturedList.HasValue && hasHtml) { ListContext c = capturedList.Value; c.Format = first.Format.Duplicate; capturedList = c; }
+            if (capturedList.HasValue) { ListContext c = capturedList.Value; c.Format = first.Format.Duplicate; capturedList = c; }
 
             Word.Range range = doc.Range(first.Range.Start, paragraphs[endIndex + 1].Range.End);
             int countBefore = paragraphs.Count;
