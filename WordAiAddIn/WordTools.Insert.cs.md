@@ -33,6 +33,8 @@ letter (items 2-3 of a 5-item numbered list replaced) `ApplyListTemplate(continu
 combination of apply-to and behavior (they restarted at 1; removing the numbering of all new items first did not help either).
 Assigning the replaced item's `ParagraphFormat` (copied with `Duplicate` before it is deleted) to the new paragraphs put them in the old
 list, numbered 1 to 5, with the old items' indent, in the same Word instance. The level is not set again afterwards: setting `ListLevelNumber` reset the indent to the template's (36 pt against 21.45 pt on the old items). Checked live through the add-in on a real letter: middle items, the first item with an earlier list of the same template above (it did not join that list), and Track Changes on (the struck-through old items stay, the visible ones number on). A sub-item replaced with `text` failed in the same way and is fixed the same way (scratch copy only); a nested list inside an `html` replacement was not tried.
+Replacing list items also carries the old item's text size over (live: the old items were 16 pt by direct formatting, the new text came out in the style's
+12 pt): `text` takes the old item's whole font, an html list only its size so its own bold, underline and links stay. Checked on a scratch copy only.
 
 ## Tables
 
