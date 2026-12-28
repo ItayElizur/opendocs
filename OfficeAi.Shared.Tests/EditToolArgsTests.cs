@@ -44,6 +44,8 @@ namespace OfficeAi.Shared.Tests
             Assert.Contains("\"operator\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelConditionalRule("number", Json("{\"value\":1}"))).Message);
             Assert.Contains("\"text\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelConditionalRule("text", Json("{}"))).Message);
             Assert.Contains("\"field\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelPivotValue(Json("{\"agg\":\"sum\"}"))).Message);
+            Assert.Contains("\"value\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelConditionalRule("number", Json("{\"operator\":\"greaterThan\"}"))).Message);
+            Assert.Contains("\"formula\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelConditionalRule("formula", Json("{}"))).Message);
             EditToolArgs.CheckExcelConditionalRule("blank", Json("{}"));
         }
 

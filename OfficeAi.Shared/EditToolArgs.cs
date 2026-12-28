@@ -74,8 +74,9 @@ namespace OfficeAi.Shared
 
         private static readonly Dictionary<string, string[]> XlRule = new Dictionary<string, string[]>
         {
-            { "number", new[] { "operator" } },
+            { "number", new[] { "operator", "value" } },
             { "text", new[] { "text" } },
+            { "formula", new[] { "formula" } },
         };
 
         public static void CheckExcelValidation(JsonElement validation) =>
