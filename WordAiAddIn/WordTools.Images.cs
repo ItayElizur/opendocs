@@ -24,6 +24,9 @@ namespace WordAiAddIn
         {
             string path = ValidateLocalImagePath(input.GetProperty("path").GetString());
             bool floating = input.TryGetProperty("floating", out var flEl) && flEl.ValueKind == JsonValueKind.True;
+            string alignArg = input.TryGetProperty("align", out var alEl) && alEl.ValueKind == JsonValueKind.String ? alEl.GetString() : null;
+            Word.WdParagraphAlignment alignment = ImageAlignment(alignArg, "add_image");
+            if (floating && alignArg != null) throw new ArgumentException("add_image: align applies to inline images only.");
             int afterBlockIndex = input.TryGetProperty("afterBlockIndex", out var abEl) && abEl.ValueKind == JsonValueKind.Number
                 ? abEl.GetInt32() : int.MinValue; // sentinel: append at end (-1 already means "start of document" in this file's convention)
 
@@ -67,6 +70,7 @@ namespace WordAiAddIn
                 shape.Width = finalWidth;
                 shape.Height = finalHeight;
                 if (altText != null) shape.AlternativeText = altText;
+                if (alignArg != null) shape.Range.ParagraphFormat.Alignment = alignment;
                 // InlineShapes is ordered by document position, not insertion time -
                 // find the real index by position instead of assuming Count-1.
                 int newIndex = -1;

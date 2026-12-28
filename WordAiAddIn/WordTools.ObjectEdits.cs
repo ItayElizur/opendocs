@@ -231,7 +231,7 @@ namespace WordAiAddIn
 
         private static ToolResult EditHeaderFooter(JsonElement input)
         {
-            string action = RequireAction(input, "edit_header_footer", "set", "clear");
+            string action = RequireAction(input, "edit_header_footer", "set", "clear", "add_image", "remove_images");
             string which = OptStr(input, "which");
             if (which != "header" && which != "footer")
                 throw new ArgumentException("edit_header_footer: which is required. Valid: header, footer.");
@@ -247,6 +247,10 @@ namespace WordAiAddIn
             string text = OptStr(input, "text");
             if (action == "set" && text == null)
                 throw new ArgumentException("edit_header_footer: text is required for set.");
+            string imagePath = null;
+            if (action == "add_image")
+                imagePath = ValidateLocalImagePath(ToolArgs.RequiredString(input, "imagePath"));
+            Word.WdParagraphAlignment imageAlign = ImageAlignment(OptStr(input, "align"), "edit_header_footer");
 
             Word.Document doc = ActiveDoc;
             int sectionCount = doc.Sections.Count;
@@ -265,13 +269,31 @@ namespace WordAiAddIn
             // the edit stays in the requested section.
             bool unlinked = false;
             if (section > 1 && (bool)hf.LinkToPrevious) { hf.LinkToPrevious = false; unlinked = true; }
+            if (action == "add_image") return AddHeaderFooterImage(hf, imagePath, imageAlign, input, section, which, type, unlinked);
+            if (action == "remove_images")
+            {
+                int removed = (int)hf.Range.InlineShapes.Count;
+                for (int i = removed; i >= 1; i--) hf.Range.InlineShapes[i].Delete();
+                return new ToolResult { Output = "Removed " + removed + " image(s) from section " + section + " " + which + " (" + type.Replace('_', ' ') + ").", Mutated = removed > 0, Summary = "edit_header_footer remove_images" };
+            }
             int replacedFields = (int)hf.Range.Fields.Count;
 
             // The old content goes out first (a tracked deletion under Track Changes), then the new content is built left to
             // right before the part's final paragraph mark: text, a field for each {PAGE}-style token, more text, and so on.
             // Nothing is searched for afterwards, so deleted text that is still in the range under Track Changes can never be
             // matched a second time.
-            hf.Range.Text = "";
+            // Only the paragraphs without an inline image are emptied, so a logo added earlier stays. (An image sits in a paragraph of its
+            // own; the text goes in a paragraph below it.)
+            for (int i = (int)hf.Range.Paragraphs.Count; i >= 1; i--)
+            {
+                Word.Paragraph para = hf.Range.Paragraphs[i];
+                if ((int)para.Range.InlineShapes.Count == 0) para.Range.Delete();
+            }
+            if ((int)hf.Range.Paragraphs.Last.Range.InlineShapes.Count > 0)
+            {
+                hf.Range.InsertParagraphAfter();
+                hf.Range.Paragraphs.Last.Range.ParagraphFormat.Reset(); // the new paragraph copied the image's alignment
+            }
             int insertedFields = 0;
             if (action == "set")
             {
@@ -290,7 +312,7 @@ namespace WordAiAddIn
                         insertedFields++;
                     }
                 }
-                ApplyAutoDirection((Word.Range)hf.Range);
+                ApplyAutoDirection((Word.Range)hf.Range.Paragraphs.Last.Range);
             }
 
             return new ToolResult
@@ -302,6 +324,51 @@ namespace WordAiAddIn
                     + (action == "set" && typeCode == 3 ? " Even-page headers/footers are now switched on for the whole document." : "")
                     + (action == "set" && typeCode == 2 ? " A different first page is now switched on for this section." : ""),
                 Mutated = true, Summary = "edit_header_footer " + action,
+            };
+        }
+
+        private static Word.WdParagraphAlignment ImageAlignment(string align, string tool)
+        {
+            switch (align)
+            {
+                case null: case "left": return Word.WdParagraphAlignment.wdAlignParagraphLeft;
+                case "center": return Word.WdParagraphAlignment.wdAlignParagraphCenter;
+                case "right": return Word.WdParagraphAlignment.wdAlignParagraphRight;
+                default: throw new ArgumentException(tool + ": unknown align '" + align + "'. Valid: left, center, right.");
+            }
+        }
+
+        // Puts an inline image in a paragraph of its own at the top of the part, above any text. The Range/paragraph steps were tried by
+        // hand in Word 16 on a scratch document through PowerShell COM (text kept, image kept by set/clear, alignment, remove); the add-in path itself was not run.
+        private static ToolResult AddHeaderFooterImage(dynamic hf, string imagePath, Word.WdParagraphAlignment align, JsonElement input, int section, string which, string type, bool unlinked)
+        {
+            Word.Range whole = hf.Range;
+            bool empty = (int)whole.Paragraphs.Count == 1 && (int)whole.InlineShapes.Count == 0 && string.IsNullOrWhiteSpace(((string)whole.Text).Replace("\r", "").Replace("\a", ""));
+            Word.Range at = hf.Range;
+            at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+            if (!empty)
+            {
+                at.InsertBefore("\r");
+                at = hf.Range;
+                at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+            }
+            Word.InlineShape shape = ((Word.Range)hf.Range).InlineShapes.AddPicture(imagePath, false, true, at);
+            float? widthPoints = ToolArgs.OptionalFloat(input, "widthPoints");
+            float? heightPoints = ToolArgs.OptionalFloat(input, "heightPoints");
+            // A logo at its natural size can fill the page: with no size given, cap the height at 60 pt.
+            if (!widthPoints.HasValue && !heightPoints.HasValue && shape.Height > 60f) heightPoints = 60f;
+            float w, h;
+            GeometryUtil.ResolveImageSize(shape.Width, shape.Height, widthPoints, heightPoints, out w, out h);
+            shape.Width = w;
+            shape.Height = h;
+            string alt = OptStr(input, "altText");
+            if (alt != null) shape.AlternativeText = alt;
+            shape.Range.ParagraphFormat.Alignment = align;
+            return new ToolResult
+            {
+                Output = "Added the image to section " + section + " " + which + " (" + type.Replace('_', ' ') + "), " + w.ToString("0") + "x" + h.ToString("0") + " pt, " + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + ", above any text. The header text is unchanged."
+                    + (unlinked ? " It was linked to the previous section; the link is now broken so the edit stays in this section." : ""),
+                Mutated = true, Summary = "edit_header_footer add_image",
             };
         }
 
