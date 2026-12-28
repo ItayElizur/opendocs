@@ -549,7 +549,7 @@ export const ALL_WORD_TOOLS = [
       description:
         'Sets or clears a section\'s header or footer. which: "header"|"footer"; type: "primary" (default) | "first_page" | "even_pages" (writing one of the last two switches that option on for the section); ' +
         'section is 1-based (default 1). action "set" needs text (newlines make paragraphs); "clear" empties it. For section 2+, the part is unlinked from the previous section first so the edit stays in that section. ' +
-        'Images: action "add_image" (imagePath, align left|center|right, optional widthPoints/heightPoints, altText) puts an inline image in a paragraph of its own above the text and keeps the text; "remove_images" removes only the images. "set" and "clear" never remove an image, they replace the text paragraphs only. ' +
+        'Images: action "add_image" (imagePath, align left|center|right, optional widthPoints/heightPoints, altText) puts an inline image in a paragraph of its own above the text and keeps the text (with floating:true a floating picture on the margin at align left|center|right instead, anchored in a text-free first paragraph, so it can share a line with the text; wrap square (default, text runs beside it) | behind | front | top_bottom); "remove_images" removes only the images. "set" and "clear" never remove an image, they replace the text paragraphs only. ' +
         'Writes all the TEXT of the part: the text already in it, page-number fields included, is replaced. To put a field in the text write {PAGE}, {NUMPAGES}, {DATE}, {TIME}, {FILENAME}, {AUTHOR} or {TITLE} (e.g. "Page {PAGE} of {NUMPAGES}"); read_object shows fields the same way (format switches such as a date format are not kept when you rewrite a field). ' +
         'Use read_object kind "header_footer" to see what the document has now.',
       inputSchema: {
@@ -561,6 +561,8 @@ export const ALL_WORD_TOOLS = [
           widthPoints: { type: 'number' },
           heightPoints: { type: 'number' },
           altText: { type: 'string' },
+          floating: { type: 'boolean', description: 'add_image: a floating picture on the margin instead of an inline one.' },
+          wrap: { type: 'string', enum: ['square', 'behind', 'front', 'top_bottom'], description: 'add_image with floating: how text wraps. Default square.' },
           which: { type: 'string', enum: ['header', 'footer'] },
           type: { type: 'string', enum: ['primary', 'first_page', 'even_pages'] },
           section: { type: 'number' },
