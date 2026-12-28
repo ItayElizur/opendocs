@@ -12,6 +12,7 @@ namespace PowerPointAiAddIn
     {
         private static ToolResult EditPicture(JsonElement input)
         {
+            EditToolArgs.CheckPowerPointPicture(input);
             string kind = input.GetProperty("kind").GetString();
             switch (kind)
             {
