@@ -25,9 +25,15 @@ namespace OutlookAiAddIn
         }
 
         // save_skill with emailId (the email's message_id). Only the main window: an email window is never in a mode that can save.
-        protected override SkillEmail ReadEmailForSkill(string messageId)
+        protected override SkillEmailCopy ReadEmailForSkill(string messageId, string folder)
         {
-            return OutlookTools.EmailForSkill(messageId);
+            return OutlookTools.EmailForSkill(messageId, folder);
+        }
+
+        // read_skill_file on a .msg of a skill.
+        protected override string DescribeMessageFile(string fullPath)
+        {
+            return OutlookTools.DescribeMessageFile(fullPath);
         }
 
         protected override string GetChatId()
