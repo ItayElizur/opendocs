@@ -544,6 +544,24 @@ const MUTATION_TOOLS = [
     },
   },
   {
+    name: 'add_html_slide',
+    description:
+      'Adds ONE new slide that you design in HTML and CSS; use it to make a deck or a designed slide from scratch (for changes to an existing slide use the other tools). ' +
+      'Plan the whole deck first (an outline and one shared stylesheet), then call once per slide, in order, passing the SAME css every time so the slides match; position puts each one after the previous. ' +
+      'html: one <div class="slide"> (the page sets it to 1920x1080 px; do not size it yourself) holding the slide. Use plain HTML and CSS only: div, flex/grid, h1-h3, p, ul/ol/li, table, span, img with a data: URL, inline svg. No script, no remote images, fonts or links. ' +
+      "Give every text element an explicit font-family, font-size in px and colour; use fonts the user's PC has (Calibri, Arial, Segoe UI). Solid fills, borders and rounded boxes become real editable shapes, text becomes editable text and tables become real tables; a gradient, an image background or an svg arrives as one picture. " +
+      'For Hebrew or Arabic put dir="rtl" on the slide; the host then sets those paragraphs right-to-left. Keep a slide to about 60 words and one idea. Returns the new slide number; if a slide fails to convert it is skipped and the error says so, so tell the user which one.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        html: { type: 'string', description: 'The slide: one <div class="slide">...</div>.' },
+        css: { type: 'string', description: 'The shared stylesheet, the same text on every call of a deck.' },
+        position: { type: 'number', description: 'Insert after this slide number (0 = first). Default: the end.' },
+      },
+      required: ['html'],
+    },
+  },
+  {
     name: 'undo_last_action',
     description:
       "Reverses the presentation's last action, like Ctrl+Z (dispatched via PowerPoint's own ribbon Undo command, since the object model has no direct Undo method). " +

@@ -514,6 +514,9 @@ export interface AddInConfig {
   defaultMode?: EditingMode
   /** Tool names that send/create something externally with no review step - see ChatUIOptions.autoSendTools. */
   autoSendTools?: string[]
+  /** Tools whose input the page completes before the host runs them (PowerPoint's add_html_slide converts the model's HTML to a .pptx in a sandboxed frame).
+   * The returned input replaces the model's whole input, so the host never sees what the model wrote; an error is the tool's result. */
+  prepareCalls?: Record<string, (input: Record<string, unknown>) => Promise<{ input: Record<string, unknown> } | { error: string }>>
   /** How the Approve card looks for some calls (see ConfirmRule). Whether a card is shown at all is the policy's call (policy.json requireApproval). */
   confirmActions?: ConfirmRule[]
 }
@@ -725,6 +728,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
   function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
     if (call.name === READ_SKILL_FILE && typeof call.input.path === 'string' && /\.pdf$/i.test(call.input.path.trim())) return readSkillPdfText(String(call.input.skill ?? ''), call.input.path.trim())
+    const prepare = config.prepareCalls?.[call.name]
+    if (prepare) return prepare(call.input).then((p) => ('error' in p ? { output: p.error, isError: true, summary: call.name } : callDotNetTool(call.name, p.input)))
     return callDotNetTool(call.name, call.input)
   }
 
