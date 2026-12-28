@@ -544,6 +544,20 @@ const MUTATION_TOOLS = [
     },
   },
   {
+    name: 'export_image',
+    description:
+      'Saves one shape of a slide (normally a picture, such as a logo) as a PNG file as it looks on the slide, crop and effects included, and returns its path, for example to keep it in a skill: pass the path in save_skill images. Find slideIndex and shapeIndex with read_slide. The deck is not changed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: SHAPE_PATH,
+        name: { type: 'string', description: 'File name to save as, e.g. logo.png. Default: from the slide and shape.' },
+      },
+      required: ['slideIndex', 'shapeIndex'],
+    },
+  },
+  {
     name: 'undo_last_action',
     description:
       "Reverses the presentation's last action, like Ctrl+Z (dispatched via PowerPoint's own ribbon Undo command, since the object model has no direct Undo method). " +

@@ -98,6 +98,25 @@ namespace PowerPointAiAddIn
                 "Call read_slide to find the picture's shapeIndex.");
         }
 
+        // export_image: a shape of the slide (a picture, normally) written to a PNG with Shape.Export, as it looks on the slide (crop and
+        // effects applied); the path can be passed on, for example in save_skill's images. NOT VERIFIED AGAINST LIVE POWERPOINT.
+        private static ToolResult ExportImagePpt(JsonElement input)
+        {
+            const string tool = "export_image";
+            PowerPoint.Shape shape = ResolveShape(input);
+            string path = ExportedImage.NewPath("PowerPointAiAddIn", Opt(input, "name"), "slide-" + ResolveSlide(input).SlideIndex + "-" + shape.Name, ".png");
+            shape.Export(path, PowerPoint.PpShapeFormat.ppShapeFormatPNG);
+            if (!System.IO.File.Exists(path))
+                return new ToolResult { Output = tool + ": PowerPoint wrote no file for shape " + input.GetProperty("shapeIndex") + ".", IsError = true, Summary = tool };
+            long size = new System.IO.FileInfo(path).Length;
+            if (size > SkillSave.MaxImageBytes)
+            {
+                System.IO.File.Delete(path);
+                return new ToolResult { Output = tool + ": the exported picture is " + size / 1024 + " KB; at most " + SkillSave.MaxImageBytes / 1024 / 1024 + " MB.", IsError = true, Summary = tool };
+            }
+            return new ToolResult { Output = "Saved shape " + input.GetProperty("shapeIndex") + " (\"" + shape.Name + "\", " + size / 1024 + " KB) as " + path + ". Pass this path to save_skill (images) to keep it in a skill.", Summary = tool };
+        }
+
         private static ToolResult CropImage(JsonElement input)
         {
             PowerPoint.Shape shape = ResolveShape(input);

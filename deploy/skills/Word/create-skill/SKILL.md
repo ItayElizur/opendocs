@@ -33,7 +33,7 @@ argument-hint: [optional hint for what to type after the name]
    tracked changes, hidden content or speaker notes it saves nothing and returns the list.
    Show that list to the user and ask whether to keep the copy as it is; only if they agree, call `save_skill` again
    with the same arguments and `confirmedDocumentContents` true. If they do not, leave `includeOpenDocument` out.
-   Images (a logo, a photo): pass `images` with the full local path of each png, jpg, jpeg or gif (5 MB at most). They are stored under
+   Images (a logo, a photo): pass `images` with the full local path of each png, jpg, jpeg or gif (5 MB at most). If the image is already in the open document, call `export_image` (`imageIndex`, an inline picture) first and pass the path it returns. They are stored under
    `templates/images/`. In the SKILL.md say what each image is and where it goes, and tell the future run to put it in with
    `add_image` (also `edit_header_footer` `add_image` for a logo in a header or footer), using the full path `read_skill_file` gives for it. Never copy an image into the skill folder by any other tool.
 5. Only after the user agrees, call `save_skill`. Do not call it before. If they ask for changes, change the draft and show it again.

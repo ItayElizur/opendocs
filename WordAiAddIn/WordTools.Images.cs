@@ -20,6 +20,31 @@ namespace WordAiAddIn
             return path.Trim();
         }
 
+        // export_image: an inline picture of the open document written to a file (OfficeAi.Shared/ExportedImage.cs) whose path the model can pass on,
+        // for example in save_skill's images. The picture's own bytes come from the Range's flat OPC (WordOpenXML), so the original format is kept.
+        // NOT VERIFIED AGAINST LIVE WORD through the add-in; a floating picture is not supported (its anchor paragraph's XML can hold other pictures).
+        private static ToolResult ExportImage(JsonElement input)
+        {
+            const string tool = "export_image";
+            int index = ToolArgs.OptionalInt(input, "imageIndex", -1);
+            Word.Document doc = ActiveDoc;
+            int count = doc.InlineShapes.Count;
+            if (index < 0 || index >= count)
+                return new ToolResult { Output = tool + ": imageIndex must be 0 to " + (count - 1) + " (the document has " + count + " inline picture(s); a floating picture cannot be exported).", IsError = true, Summary = tool };
+            string xml = doc.InlineShapes[index + 1].Range.WordOpenXML;
+            var media = ExportedImage.FlatOpcMedia(xml);
+            if (media.Count == 0)
+                return new ToolResult { Output = tool + ": inline shape " + index + " holds no embedded picture (a linked picture, chart or object cannot be exported).", IsError = true, Summary = tool };
+            string ext = System.IO.Path.GetExtension(media[0].Key).ToLowerInvariant();
+            if (!SkillSave.ImageExtensions.Contains(ext))
+                return new ToolResult { Output = tool + ": the picture is stored as " + ext + "; only " + string.Join(", ", SkillSave.ImageExtensions) + " can be exported.", IsError = true, Summary = tool };
+            if (media[0].Value.Length > SkillSave.MaxImageBytes)
+                return new ToolResult { Output = tool + ": the picture is " + media[0].Value.Length / 1024 + " KB; at most " + SkillSave.MaxImageBytes / 1024 / 1024 + " MB.", IsError = true, Summary = tool };
+            string path = ExportedImage.NewPath("WordAiAddIn", OptStr(input, "name"), "word-image-" + index, ext);
+            System.IO.File.WriteAllBytes(path, media[0].Value);
+            return new ToolResult { Output = "Saved inline picture " + index + " (" + media[0].Value.Length / 1024 + " KB) as " + path + ". Pass this path to save_skill (images) to keep it in a skill.", Summary = tool };
+        }
+
         private static ToolResult AddImage(JsonElement input)
         {
             string path = ValidateLocalImagePath(input.GetProperty("path").GetString());
