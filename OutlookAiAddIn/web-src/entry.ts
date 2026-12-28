@@ -51,6 +51,7 @@ function startMainWindow(): void {
       'set_email_reminder',
       'draft_email',
       'draft_event',
+      'insert_skill_email',
       'set_event_categories',
       'set_category_color',
       'set_event_availability',
@@ -113,6 +114,7 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
   const itemEditExtraTools = [
     'edit_current_body',
     'set_current_fields',
+    'insert_skill_email',
   ]
   const offered = new Set([...itemReadOnlyTools, ...itemEditExtraTools])
   const meeting = kind === 'appointment'

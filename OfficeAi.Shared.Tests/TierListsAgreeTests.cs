@@ -103,7 +103,8 @@ namespace OfficeAi.Shared.Tests
             // Only reads pass on to the mailbox tools: an item window's lists hold no main-window action.
             const string main = "OutlookAiAddIn/OutlookTools.cs";
             var actions = CSharpSet(main, "DraftTierTools").Union(CSharpSet(main, "ApprovalTierTools")).Union(CSharpSet(main, "SendTierTools"));
-            Assert.Empty(actions.Intersect(CSharpSet(cs, "ItemReadTools").Union(CSharpSet(cs, "ItemEditTools"))));
+            // insert_skill_email is the one name in both: in the main window it opens a draft (a draft-tier action), in an item window it only edits the open draft.
+            Assert.Empty(actions.Except(new[] { "insert_skill_email" }).Intersect(CSharpSet(cs, "ItemReadTools").Union(CSharpSet(cs, "ItemEditTools"))));
         }
 
         // Every tool of the tier that asks (Actions with approval) must have its own Approve card in confirm.ts, so the

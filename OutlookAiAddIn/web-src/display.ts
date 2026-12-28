@@ -33,6 +33,7 @@ export const OUTLOOK_TOOL_DISPLAY: Record<string, ReturnType<typeof d>> = {
   update_task: d('Update task', 'עדכון משימה', 'Updates or completes an existing task.', 'מעדכן או משלים משימה קיימת.'),
   set_reminder: d('Set reminder', 'הגדרת תזכורת', 'Sets a reminder on an appointment or task.', 'מגדיר תזכורת לפגישה או משימה.'),
   set_email_reminder: d('Flag with reminder', 'סימון עם תזכורת', 'Flags an email for follow-up with a reminder.', 'מסמן הודעה למעקב עם תזכורת.'),
+  insert_skill_email: d('Insert saved email', 'הוספת הודעה שמורה', 'Puts an example email saved with a skill into a draft, with its original formatting.', 'מוסיף לטיוטה הודעת דוגמה ששמורה במיומנות, בעיצוב המקורי.'),
   draft_email: d('Draft email', 'טיוטת הודעה', 'Opens a pre-filled new email, reply or forward to review and send.', 'פותח הודעה חדשה, תשובה או העברה מלאה מראש לבדיקה ושליחה.'),
   draft_event: d('Draft event', 'טיוטת אירוע', 'Opens a pre-filled new event, or an existing event with edits or a cancellation, to review.', 'פותח אירוע חדש, או אירוע קיים עם עריכות או ביטול, לבדיקה.'),
   send_email: d('Send email (auto-send)', 'שליחת הודעה (שליחה אוטומטית)', 'Sends a new email, reply or forward immediately, no review window.', 'שולח הודעה חדשה, תשובה או העברה מיידית, ללא חלון בדיקה.'),

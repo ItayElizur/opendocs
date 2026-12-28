@@ -46,6 +46,19 @@ const EVENT_PROPS = {
 
 export const ALL_OUTLOOK_TOOLS = [
   {
+    name: 'insert_skill_email',
+    description:
+      'Puts an example email that a skill saved (its templates/email.msg) into a draft with its ORIGINAL formatting: fonts, colors and links as they were. Use it instead of retyping the email with edit_current_body, whose html cannot carry links or colors. In an email window it inserts at the top of the open draft (the signature and any quoted original stay below; the user can undo with Ctrl+Z) and fills the subject only when it is empty; in the main window it opens a new draft. Edit the text afterwards with edit_current_body (replace a passage). Read the file first with read_skill_file to know what it says.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        skill: { type: 'string', description: 'The skill name.' },
+        path: { type: 'string', description: 'The .msg file of the skill, as listed when the skill loads, e.g. templates/email.msg.' },
+      },
+      required: ['skill', 'path'],
+    },
+  },
+  {
     name: 'search_emails',
     description:
       'Lists or searches a folder, newest first. With no query/date/sender/recipient filter it simply lists the most recent messages using Outlook\'s fast table API (unread_only limits to unread). With filters it searches server-side (Outlook Restrict/DASL) by text (subject+body), date range, and/or sender, falling back to a capped scan only if the filter cannot be pushed down; recipient is matched client-side. Returns message_id (EntryID), subject, sender, received time, unread flag, and has_attachments.',
