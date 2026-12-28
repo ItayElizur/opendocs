@@ -12,7 +12,8 @@ namespace PowerPointAiAddIn
     {
         private static ToolResult EditTable(JsonElement input)
         {
-            string kind = input.GetProperty("kind").GetString();
+            string kind = ToolArgs.RequiredString(input, "kind");
+            TableEditArgs.CheckPowerPoint(kind, input);
             switch (kind)
             {
                 case "create": return AddTable(input);

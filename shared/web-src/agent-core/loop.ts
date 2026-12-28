@@ -1,4 +1,5 @@
 import type { Toolset } from './toolset'
+import { missingRequired } from './required'
 import type {
   AgentImage,
   AgentMessage,
@@ -572,6 +573,14 @@ export class AgentLoop<TSnapshot = unknown> {
           call,
           execution: { output, isError: true, summary: call.name },
         })
+        continue
+      }
+      // A field the tool's schema marks required is missing: say which, without running the tool.
+      const missing = missingRequired(toolset.tools, call)
+      if (missing.length > 0) {
+        const output = `${call.name}: missing required field${missing.length > 1 ? 's' : ''} ${missing.map((m) => `"${m}"`).join(', ')}; the tool was not run. Call it again with ${missing.length > 1 ? 'them' : 'it'}.`
+        results.push({ id: call.id, name: call.name, output, isError: true })
+        events?.onToolExecuted?.({ call, execution: { output, isError: true, summary: call.name } })
         continue
       }
       this.inputParseFails = 0

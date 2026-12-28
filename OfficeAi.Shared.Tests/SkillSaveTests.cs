@@ -108,7 +108,7 @@ public class SkillSaveTests : IDisposable
         Directory.CreateDirectory(_root);
         File.WriteAllBytes(doc, new byte[] { 1, 2, 3 });
         var r = Req("with-doc");
-        r.DocumentPath = doc; r.DocumentName = "Q1 plan.docx";
+        r.DocumentPath = doc; r.DocumentName = "Q1 plan.docx"; r.ConfirmedDocumentContents = true; // fake bytes: skip the scan
         SkillSave.Save(_root, r, new string[0]);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(Dir("with-doc"), "templates", "Q1 plan.docx")));
 

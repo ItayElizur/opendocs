@@ -415,6 +415,7 @@ namespace PowerPointAiAddIn
 
         private static ToolResult EditMasterElement(JsonElement input)
         {
+            EditToolArgs.CheckPowerPointMaster(input);
             string kind = input.GetProperty("kind").GetString();
             switch (kind)
             {

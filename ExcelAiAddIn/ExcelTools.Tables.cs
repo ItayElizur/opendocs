@@ -172,6 +172,7 @@ namespace ExcelAiAddIn
             }
             foreach (JsonElement v in op.GetProperty("values").EnumerateArray())
             {
+                EditToolArgs.CheckExcelPivotValue(v);
                 string fieldName = v.GetProperty("field").GetString();
                 string agg = v.TryGetProperty("agg", out var a) ? a.GetString() : "sum";
                 if (v.TryGetProperty("formula", out var formula) && formula.ValueKind == JsonValueKind.String)

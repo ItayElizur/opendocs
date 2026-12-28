@@ -142,6 +142,7 @@ namespace ExcelAiAddIn
                 return;
             }
 
+            EditToolArgs.CheckExcelValidation(validation); // before Delete(), so a bad call keeps the existing validation
             string kind = validation.GetProperty("kind").GetString();
             target.Validation.Delete();
 

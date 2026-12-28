@@ -136,6 +136,7 @@ namespace WordAiAddIn
 
         private static ToolResult EditSmartArt(JsonElement input)
         {
+            EditToolArgs.CheckWordSmartArt(input);
             dynamic doc = ActiveDoc;
             var shapes = ListSmartArtShapes(doc);
             if (shapes.Count == 0)
