@@ -41,12 +41,19 @@ namespace PowerPointAiAddIn
             }
             if (inserted <= 0) return HtmlSlideError("PowerPoint inserted no slide from the converted file.");
 
+            // The slide is already in the deck: a failure here must not fail the call, or the model would insert it a second time.
             int rtl = 0;
-            for (int i = 1; i <= inserted; i++) rtl += MarkRtlInShapes(slides[after + i].Shapes);
+            string warning = "";
+            try { for (int i = 1; i <= inserted; i++) rtl += MarkRtlInShapes(slides[after + i].Shapes); }
+            catch (Exception ex)
+            {
+                DebugLog.WriteException("add_html_slide right-to-left pass", ex);
+                warning = " WARNING: setting right-to-left failed after " + rtl + " paragraph(s) (" + ex.Message + "); check the slide's Hebrew or Arabic text. Do not insert the slide again.";
+            }
             return new ToolResult
             {
                 Output = "Inserted " + inserted + " slide(s) after slide " + after + ", now slide " + (after + 1) + (inserted > 1 ? " to " + (after + inserted) : "")
-                    + " of " + slides.Count + ". Text and tables are editable; fonts are not embedded. " + rtl + " right-to-left paragraph(s) fixed (unsaved until the user saves).",
+                    + " of " + slides.Count + ". Text and tables are editable; fonts are not embedded. " + rtl + " right-to-left paragraph(s) fixed (unsaved until the user saves)." + warning,
                 Mutated = true,
                 Summary = "add_html_slide",
             };

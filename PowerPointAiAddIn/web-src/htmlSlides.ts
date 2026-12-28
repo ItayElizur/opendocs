@@ -72,7 +72,7 @@ function toBase64(buf: ArrayBuffer): string {
   return btoa(s)
 }
 
-function runInFrame(srcdoc: string, nonce: string): Promise<ArrayBuffer> {
+function runInFrame(srcdoc: string, nonce: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
     frame.setAttribute('sandbox', 'allow-scripts')
@@ -81,6 +81,7 @@ function runInFrame(srcdoc: string, nonce: string): Promise<ArrayBuffer> {
     const done = (fn: () => void) => {
       clearTimeout(timer)
       window.removeEventListener('message', onMessage)
+      signal?.removeEventListener('abort', onAbort)
       frame.remove()
       fn()
     }
@@ -89,26 +90,29 @@ function runInFrame(srcdoc: string, nonce: string): Promise<ArrayBuffer> {
       if (e.data.ok) done(() => resolve(e.data.buf as ArrayBuffer))
       else done(() => reject(new Error(String(e.data.error))))
     }
+    const onAbort = () => done(() => reject(new Error('stopped')))
     const timer = setTimeout(() => done(() => reject(new Error('the converter did not answer in time'))), FRAME_TIMEOUT_MS)
     window.addEventListener('message', onMessage)
+    if (signal?.aborted) return onAbort()
+    signal?.addEventListener('abort', onAbort)
     frame.srcdoc = srcdoc
     document.body.appendChild(frame)
   })
 }
 
 /** HTML slide(s) to .pptx bytes. Rejects with the reason. */
-export async function htmlToPptx(html: string, css: string): Promise<ArrayBuffer> {
+export async function htmlToPptx(html: string, css: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   const { body, slides } = cleanHtml(html)
   if (slides === 0) throw new Error('the html has no element with class="slide"; wrap each slide in <div class="slide">')
   const converter = await loadConverter()
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
-  return runInFrame(buildSrcdoc(body, cleanCss(css), converter, nonce), nonce)
+  return runInFrame(buildSrcdoc(body, cleanCss(css), converter, nonce), nonce, signal)
 }
 
 export type PreparedCall = { input: Record<string, unknown> } | { error: string }
 
 /** Completes an add_html_slide call for the host: converts the model's html (one retry, as decided in #245) and replaces it with the bytes. */
-export async function prepareHtmlSlide(input: Record<string, unknown>, convert: typeof htmlToPptx = htmlToPptx): Promise<PreparedCall> {
+export async function prepareHtmlSlide(input: Record<string, unknown>, signal?: AbortSignal, convert: typeof htmlToPptx = htmlToPptx): Promise<PreparedCall> {
   const html = typeof input.html === 'string' ? input.html : ''
   const css = typeof input.css === 'string' ? input.css : ''
   if (html.trim() === '') return { error: 'add_html_slide: html is missing.' }
@@ -117,11 +121,12 @@ export async function prepareHtmlSlide(input: Record<string, unknown>, convert: 
   let last = ''
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const buf = await convert(html, css)
+      const buf = await convert(html, css, signal)
       // Only these two fields reach the host: whatever else the model sent (a pptxBase64 of its own) is dropped.
       return { input: { pptxBase64: toBase64(buf), ...(typeof input.position === 'number' ? { position: input.position } : {}) } }
     } catch (e) {
       last = e instanceof Error ? e.message : String(e)
+      if (signal?.aborted) return { error: 'add_html_slide: stopped by the user, nothing was inserted.' }
     }
   }
   return { error: `add_html_slide: the slide could not be converted (${last}). It was skipped; carry on with the next slide and tell the user which one failed.` }

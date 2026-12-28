@@ -516,7 +516,7 @@ export interface AddInConfig {
   autoSendTools?: string[]
   /** Tools whose input the page completes before the host runs them (PowerPoint's add_html_slide converts the model's HTML to a .pptx in a sandboxed frame).
    * The returned input replaces the model's whole input, so the host never sees what the model wrote; an error is the tool's result. */
-  prepareCalls?: Record<string, (input: Record<string, unknown>) => Promise<{ input: Record<string, unknown> } | { error: string }>>
+  prepareCalls?: Record<string, (input: Record<string, unknown>, signal?: AbortSignal) => Promise<{ input: Record<string, unknown> } | { error: string }>>
   /** How the Approve card looks for some calls (see ConfirmRule). Whether a card is shown at all is the policy's call (policy.json requireApproval). */
   confirmActions?: ConfirmRule[]
 }
@@ -688,7 +688,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // mode (needsApproval). The app's matching confirmActions rule shapes the card; a tool with none gets a plain card
   // with its name and simple arguments. A typed "!" call (runDirectCall) skips this: the user wrote the call themselves.
   async function executeConfirmed(call: AgentToolCall, signal?: AbortSignal): Promise<ToolExecution> {
-    if (call.name === LOAD_SKILL) return runTool(call)
+    if (call.name === LOAD_SKILL) return runTool(call, signal)
     if (needsApproval(call.name)) {
       const rule = config.confirmActions?.find((r) => r.name === call.name && (r.when?.(call.input) ?? true))
       const lang = effectiveLang(currentLangPref)
@@ -720,16 +720,17 @@ export function startAddIn(config: AddInConfig): AddInShell {
       const approved = await ui.confirmAction({ title, rows, danger: rule?.danger === true }, signal)
       if (!approved) return { output: DECLINED_TEXT, isError: true, summary: call.name }
     }
-    return runTool(call)
+    return runTool(call, signal)
   }
 
   // load_skill is answered from the catalog this page already holds, and so is a skill's .pdf (its text is read by pdf.js
   // here, from bytes the app sends after checking the path); every other tool runs in the app.
-  function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
+  function runTool(call: { name: string; input: Record<string, unknown> }, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
     if (call.name === READ_SKILL_FILE && typeof call.input.path === 'string' && /\.pdf$/i.test(call.input.path.trim())) return readSkillPdfText(String(call.input.skill ?? ''), call.input.path.trim())
     const prepare = config.prepareCalls?.[call.name]
-    if (prepare) return prepare(call.input).then((p) => ('error' in p ? { output: p.error, isError: true, summary: call.name } : callDotNetTool(call.name, p.input)))
+    // Stop pressed while the page was still preparing: nothing is sent to the app.
+    if (prepare) return prepare(call.input, signal).then((p) => ('error' in p ? { output: p.error, isError: true, summary: call.name } : signal?.aborted ? { output: DECLINED_TEXT, isError: true, summary: call.name } : callDotNetTool(call.name, p.input)))
     return callDotNetTool(call.name, call.input)
   }
 
