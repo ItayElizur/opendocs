@@ -50,6 +50,12 @@ namespace OutlookAiAddIn
         // The mode the page last set; PaneHostBase runs no tool before the first one.
         private EditingMode _mode = EditingMode.ReadOnly;
 
+        // read_skill_file on a skill's .msg (an example email saved with a skill): an email window reads it too, it only reads.
+        protected override string DescribeMessageFile(string fullPath)
+        {
+            return OutlookTools.DescribeMessageFile(fullPath);
+        }
+
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
             bool edit = ItemEditTools.Contains(name);
