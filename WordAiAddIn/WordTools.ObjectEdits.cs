@@ -295,15 +295,24 @@ namespace WordAiAddIn
             // right before the part's final paragraph mark: text, a field for each {PAGE}-style token, more text, and so on.
             // Nothing is searched for afterwards, so deleted text that is still in the range under Track Changes can never be
             // matched a second time.
-            // Only the paragraphs without a picture (inline, or floating and anchored there) are emptied, so a logo added earlier stays.
-            // (A picture sits in a paragraph of its own; the text goes in a paragraph below it. Deleting the paragraph a floating
-            // picture is anchored in deletes the picture, checked by hand in Word 16.)
+            // An inline picture sits in a paragraph of its own, which stays; the text goes in a paragraph below it. A floating picture is
+            // anchored in a text paragraph: that paragraph is emptied but kept (deleting it deletes the picture, checked by hand in Word 16),
+            // and the new text goes into the last paragraph, so a single-paragraph header keeps the picture and the text on one line.
             for (int i = (int)hf.Range.Paragraphs.Count; i >= 1; i--)
             {
                 Word.Paragraph para = hf.Range.Paragraphs[i];
-                if (!HoldsPictures(para.Range)) para.Range.Delete();
+                if ((int)para.Range.InlineShapes.Count > 0) continue;
+                if ((int)para.Range.ShapeRange.Count > 0)
+                {
+                    // A floating picture is anchored in this text paragraph: empty the text but keep the paragraph, or the picture goes with it.
+                    Word.Range oldText = para.Range;
+                    oldText.MoveEnd(Word.WdUnits.wdCharacter, -1);
+                    if (oldText.End > oldText.Start) oldText.Delete();
+                    continue;
+                }
+                para.Range.Delete();
             }
-            if (HoldsPictures(hf.Range.Paragraphs.Last.Range))
+            if ((int)hf.Range.InlineShapes.Count > 0 && (int)hf.Range.Paragraphs.Last.Range.InlineShapes.Count > 0)
             {
                 hf.Range.InsertParagraphAfter();
                 hf.Range.Paragraphs.Last.Range.ParagraphFormat.Reset(); // the new paragraph copied the image's alignment
@@ -330,7 +339,7 @@ namespace WordAiAddIn
                 for (int i = 1; i <= (int)hf.Range.Paragraphs.Count; i++)
                 {
                     Word.Paragraph para = hf.Range.Paragraphs[i];
-                    if (!HoldsPictures(para.Range)) ApplyAutoDirection((Word.Range)para.Range);
+                    if ((int)para.Range.InlineShapes.Count == 0) ApplyAutoDirection((Word.Range)para.Range);
                 }
             }
 
@@ -367,6 +376,7 @@ namespace WordAiAddIn
 
         private static ToolResult AddHeaderFooterImage(dynamic hf, string imagePath, Word.WdParagraphAlignment align, JsonElement input, int section, string which, string type, bool unlinked, int typeCode)
         {
+            if (ToolArgs.OptionalFlag(input, "floating")) return AddFloatingHeaderFooterImage(hf, imagePath, align, input, section, which, type, unlinked, typeCode);
             Word.Range whole = hf.Range;
             bool empty = (int)whole.Paragraphs.Count == 1 && !HoldsPictures(whole) && string.IsNullOrWhiteSpace(((string)whole.Text).Replace("\r", "").Replace("\a", ""));
             Word.Range at = hf.Range;
@@ -377,7 +387,6 @@ namespace WordAiAddIn
                 at = hf.Range;
                 at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
             }
-            if (ToolArgs.OptionalFlag(input, "floating")) return AddFloatingHeaderFooterImage(hf, at, imagePath, align, input, section, which, type, unlinked, typeCode);
             Word.InlineShape shape = ((Word.Range)hf.Range).InlineShapes.AddPicture(imagePath, false, true, at);
             float? widthPoints = ToolArgs.OptionalFloat(input, "widthPoints");
             float? heightPoints = ToolArgs.OptionalFloat(input, "heightPoints");
@@ -402,10 +411,10 @@ namespace WordAiAddIn
             };
         }
 
-        // floating:true: the picture is a shape anchored in the new first paragraph (otherwise empty), placed on the margin at the left, centre or
+        // floating:true: the picture is a shape anchored in the first text paragraph, placed on the margin at the left, centre or
         // right, so it can share a line with the text (wrap square, the default: the text runs beside it). The calls were tried by hand in Word 16
         // on a scratch document (anchor, margin position, wrap, ShapeRange per paragraph, delete); the add-in path itself was not run.
-        private static ToolResult AddFloatingHeaderFooterImage(dynamic hf, Word.Range at, string imagePath, Word.WdParagraphAlignment align, JsonElement input, int section, string which, string type, bool unlinked, int typeCode)
+        private static ToolResult AddFloatingHeaderFooterImage(dynamic hf, string imagePath, Word.WdParagraphAlignment align, JsonElement input, int section, string which, string type, bool unlinked, int typeCode)
         {
             string wrapName = OptStr(input, "wrap") ?? "square";
             Word.WdWrapType wrap;
@@ -417,27 +426,56 @@ namespace WordAiAddIn
                 case "top_bottom": wrap = Word.WdWrapType.wdWrapTopBottom; break;
                 default: throw new ArgumentException("edit_header_footer: unknown wrap '" + wrapName + "'. Valid: square, behind, front, top_bottom.");
             }
-            Word.Shape shape = hf.Shapes.AddPicture(imagePath, false, true, 0, 0, -1, -1, at);
-            float? widthPoints = ToolArgs.OptionalFloat(input, "widthPoints");
-            float? heightPoints = ToolArgs.OptionalFloat(input, "heightPoints");
-            if (!widthPoints.HasValue && !heightPoints.HasValue && shape.Height > 60f) heightPoints = 60f;
-            float w, h;
-            GeometryUtil.ResolveImageSize(shape.Width, shape.Height, widthPoints, heightPoints, out w, out h);
-            shape.LockAspectRatio = Microsoft.Office.Core.MsoTriState.msoFalse;
-            shape.Width = w;
-            shape.Height = h;
-            shape.RelativeHorizontalPosition = Word.WdRelativeHorizontalPosition.wdRelativeHorizontalPositionMargin;
-            shape.RelativeVerticalPosition = Word.WdRelativeVerticalPosition.wdRelativeVerticalPositionParagraph;
-            shape.Left = (float)(align == Word.WdParagraphAlignment.wdAlignParagraphCenter ? Word.WdShapePosition.wdShapeCenter
-                : align == Word.WdParagraphAlignment.wdAlignParagraphRight ? Word.WdShapePosition.wdShapeRight : Word.WdShapePosition.wdShapeLeft);
-            shape.Top = 0;
-            shape.WrapFormat.Type = wrap;
-            string alt = OptStr(input, "altText");
-            if (alt != null) shape.AlternativeText = alt;
+            // Anchored in the first paragraph that holds no inline picture (the text paragraph; an empty header's own empty paragraph), so the
+            // picture and the text share the line. Only when every paragraph holds an inline picture is a new one added.
+            Word.Range at = null;
+            for (int i = 1; i <= (int)hf.Range.Paragraphs.Count && at == null; i++)
+            {
+                Word.Paragraph para = hf.Range.Paragraphs[i];
+                if ((int)para.Range.InlineShapes.Count == 0) { at = para.Range; at.Collapse(Word.WdCollapseDirection.wdCollapseStart); }
+            }
+            if (at == null)
+            {
+                hf.Range.InsertParagraphAfter();
+                at = hf.Range.Paragraphs.Last.Range;
+                at.ParagraphFormat.Reset();
+                at.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+            }
+            // Added at 50x50 pt on purpose: asking for the natural size (-1) made a 0x0 shape in Word, and setting a size on that left a broken
+            // shape every later call refused ("drawing operation cannot be applied to the current selection"). The scale calls below give the natural size.
+            Word.Shape shape = hf.Shapes.AddPicture(imagePath, false, true, 0, 0, 50, 50, at);
+            float w = 0, h = 0;
+            try
+            {
+                shape.LockAspectRatio = Microsoft.Office.Core.MsoTriState.msoFalse;
+                shape.ScaleHeight(1f, Microsoft.Office.Core.MsoTriState.msoTrue);
+                shape.ScaleWidth(1f, Microsoft.Office.Core.MsoTriState.msoTrue);
+                float? widthPoints = ToolArgs.OptionalFloat(input, "widthPoints");
+                float? heightPoints = ToolArgs.OptionalFloat(input, "heightPoints");
+                if (!widthPoints.HasValue && !heightPoints.HasValue && shape.Height > 60f) heightPoints = 60f;
+                GeometryUtil.ResolveImageSize(shape.Width, shape.Height, widthPoints, heightPoints, out w, out h);
+                if (w < 1f || h < 1f) throw new InvalidOperationException("edit_header_footer: could not read the picture's size.");
+                shape.Width = w;
+                shape.Height = h;
+                shape.RelativeHorizontalPosition = Word.WdRelativeHorizontalPosition.wdRelativeHorizontalPositionMargin;
+                shape.RelativeVerticalPosition = Word.WdRelativeVerticalPosition.wdRelativeVerticalPositionParagraph;
+                shape.Left = (float)(align == Word.WdParagraphAlignment.wdAlignParagraphCenter ? Word.WdShapePosition.wdShapeCenter
+                    : align == Word.WdParagraphAlignment.wdAlignParagraphRight ? Word.WdShapePosition.wdShapeRight : Word.WdShapePosition.wdShapeLeft);
+                shape.Top = 0;
+                shape.WrapFormat.Type = wrap;
+                string alt = OptStr(input, "altText");
+                if (alt != null) shape.AlternativeText = alt;
+            }
+            catch
+            {
+                // Never leave a half-set picture in the header: the next try would find it and the part would hold two.
+                try { shape.Delete(); } catch (Exception) { }
+                throw;
+            }
             return new ToolResult
             {
                 Output = "Added the image to section " + section + " " + which + " (" + type.Replace('_', ' ') + ") as a floating picture, " + w.ToString("0") + "x" + h.ToString("0") + " pt, at the "
-                    + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + " margin, text wrap " + wrapName + ". It is anchored in the first paragraph, which holds no text. The " + which + " text is unchanged."
+                    + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + " margin, text wrap " + wrapName + ". It is anchored in the first text paragraph, so text there shares its line (tabs still reach the right side). The " + which + " text is unchanged."
                     + (typeCode == 2 ? " A different first page is now switched on for this section." : "")
                     + (typeCode == 3 ? " Even-page headers/footers are now switched on for the whole document." : "")
                     + (unlinked ? " It was linked to the previous section; the link is now broken so the edit stays in this section." : ""),
