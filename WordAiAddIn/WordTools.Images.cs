@@ -13,10 +13,10 @@ namespace WordAiAddIn
     {
         // Same local-file-only rule as every picture tool (PathGuard): a network path would make Windows connect
         // to that server, and a missing file makes AddPicture throw a bare COMException.
-        private static string ValidateLocalImagePath(string path)
+        private static string ValidateLocalImagePath(string path, string tool = "add_image")
         {
             string error = PathGuard.LocalFileError(path);
-            if (error != null) throw new ArgumentException("add_image: " + error);
+            if (error != null) throw new ArgumentException(tool + ": " + error);
             return path.Trim();
         }
 

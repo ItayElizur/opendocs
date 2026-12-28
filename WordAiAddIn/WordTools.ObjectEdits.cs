@@ -249,7 +249,7 @@ namespace WordAiAddIn
                 throw new ArgumentException("edit_header_footer: text is required for set.");
             string imagePath = null;
             if (action == "add_image")
-                imagePath = ValidateLocalImagePath(ToolArgs.RequiredString(input, "imagePath"));
+                imagePath = ValidateLocalImagePath(ToolArgs.RequiredString(input, "imagePath"), "edit_header_footer");
             Word.WdParagraphAlignment imageAlign = ImageAlignment(OptStr(input, "align"), "edit_header_footer");
 
             Word.Document doc = ActiveDoc;
@@ -261,15 +261,19 @@ namespace WordAiAddIn
             dynamic sec = doc.Sections[section];
             // First-page / even-page parts are only shown when the section enables them, so turn that on when
             // writing one. OddAndEvenPagesHeaderFooter is effectively document-wide in Word.
-            if (action == "set" && typeCode == 2) sec.PageSetup.DifferentFirstPageHeaderFooter = -1;
-            if (action == "set" && typeCode == 3) sec.PageSetup.OddAndEvenPagesHeaderFooter = -1;
+            bool writes = action == "set" || action == "add_image"; // an image in a hidden part would never show
+            if (writes && typeCode == 2) sec.PageSetup.DifferentFirstPageHeaderFooter = -1;
+            if (writes && typeCode == 3) sec.PageSetup.OddAndEvenPagesHeaderFooter = -1;
 
             dynamic hf = (which == "header" ? sec.Headers : sec.Footers).Item(typeCode);
             // A part linked to the previous section would write through to the previous section; break the link so
             // the edit stays in the requested section.
+            // Nothing to remove: leave the section's link alone.
+            if (action == "remove_images" && (int)hf.Range.InlineShapes.Count == 0)
+                return new ToolResult { Output = "Removed 0 image(s) from section " + section + " " + which + " (" + type.Replace('_', ' ') + ").", Mutated = false, Summary = "edit_header_footer remove_images" };
             bool unlinked = false;
             if (section > 1 && (bool)hf.LinkToPrevious) { hf.LinkToPrevious = false; unlinked = true; }
-            if (action == "add_image") return AddHeaderFooterImage(hf, imagePath, imageAlign, input, section, which, type, unlinked);
+            if (action == "add_image") return AddHeaderFooterImage(hf, imagePath, imageAlign, input, section, which, type, unlinked, typeCode);
             if (action == "remove_images")
             {
                 int removed = (int)hf.Range.InlineShapes.Count;
@@ -312,7 +316,12 @@ namespace WordAiAddIn
                         insertedFields++;
                     }
                 }
-                ApplyAutoDirection((Word.Range)hf.Range.Paragraphs.Last.Range);
+                // Every new text paragraph gets its own direction; a paragraph holding an image is left as it is.
+                for (int i = 1; i <= (int)hf.Range.Paragraphs.Count; i++)
+                {
+                    Word.Paragraph para = hf.Range.Paragraphs[i];
+                    if ((int)para.Range.InlineShapes.Count == 0) ApplyAutoDirection((Word.Range)para.Range);
+                }
             }
 
             return new ToolResult
@@ -340,7 +349,7 @@ namespace WordAiAddIn
 
         // Puts an inline image in a paragraph of its own at the top of the part, above any text. The Range/paragraph steps were tried by
         // hand in Word 16 on a scratch document through PowerShell COM (text kept, image kept by set/clear, alignment, remove); the add-in path itself was not run.
-        private static ToolResult AddHeaderFooterImage(dynamic hf, string imagePath, Word.WdParagraphAlignment align, JsonElement input, int section, string which, string type, bool unlinked)
+        private static ToolResult AddHeaderFooterImage(dynamic hf, string imagePath, Word.WdParagraphAlignment align, JsonElement input, int section, string which, string type, bool unlinked, int typeCode)
         {
             Word.Range whole = hf.Range;
             bool empty = (int)whole.Paragraphs.Count == 1 && (int)whole.InlineShapes.Count == 0 && string.IsNullOrWhiteSpace(((string)whole.Text).Replace("\r", "").Replace("\a", ""));
@@ -366,7 +375,9 @@ namespace WordAiAddIn
             shape.Range.ParagraphFormat.Alignment = align;
             return new ToolResult
             {
-                Output = "Added the image to section " + section + " " + which + " (" + type.Replace('_', ' ') + "), " + w.ToString("0") + "x" + h.ToString("0") + " pt, " + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + ", above any text. The header text is unchanged."
+                Output = "Added the image to section " + section + " " + which + " (" + type.Replace('_', ' ') + "), " + w.ToString("0") + "x" + h.ToString("0") + " pt, " + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + ", above any text. The " + which + " text is unchanged."
+                    + (typeCode == 2 ? " A different first page is now switched on for this section." : "")
+                    + (typeCode == 3 ? " Even-page headers/footers are now switched on for the whole document." : "")
                     + (unlinked ? " It was linked to the previous section; the link is now broken so the edit stays in this section." : ""),
                 Mutated = true, Summary = "edit_header_footer add_image",
             };
