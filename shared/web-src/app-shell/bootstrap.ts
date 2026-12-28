@@ -591,7 +591,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   const commentOnlySet = new Set([...readOnlyTools, ...(config.commentOnlyExtraTools ?? [])])
   // null (every app but Outlook) = "no opinion" - trackChanges falls through
   // to "everything", unchanged from before this field existed.
-  const trackChangesSet = config.trackChangesExtraTools ? new Set([...commentOnlySet, ...config.trackChangesExtraTools]) : null
+  const trackChangesSet = config.trackChangesExtraTools ? new Set([...commentOnlySet, ...config.trackChangesExtraTools, ...saveSkillTools.map((t) => t.name)]) : null
 
   function availableForMode(): string[] {
     if (modes.length === 0) return []

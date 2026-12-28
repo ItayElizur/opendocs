@@ -390,7 +390,7 @@ export const ALL_WORD_TOOLS = [
       description:
         'Replaces paragraphs [startIndex, endIndex] (0-based, inclusive) with new content. Supply exactly one of text or html (same restricted subset as insert_content, tables included). ' +
         'Empty text deletes the range. preserveFormatting (default true) reapplies the first replaced paragraph\'s style (e.g. Heading 2) to the result - ' +
-        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style). ' +
+        'pass false for the old strip-everything behavior. preserveFormatting has no effect when html is given (the fragment\'s own tags dictate style), except that an html list of the same kind (ordered or bullet) as the list the first replaced paragraph was in continues that list, so its numbering does not restart at 1 (check the list kind and numbering in the result lines). ' +
         'The html is checked before anything is deleted, so a malformed fragment changes nothing. ' +
         'The result ends with one line per new paragraph (index: style, list kind and level, RTL, alignment, formatting that differs from the style): compare it with what you asked for and fix any difference, such as a wrong style or list.',
       inputSchema: {
@@ -427,7 +427,7 @@ export const ALL_WORD_TOOLS = [
     {
       name: 'edit_table',
       description:
-        'Edits an existing table. kind: "set_cell" (row,col,text), "insert_row"/"delete_row"/"insert_col"/"delete_col" (index,before?; index is an existing 0-based row/column and before picks the side, delete needs an existing one, insert also accepts index == count to append after the last), ' +
+        'Edits an existing table. kind: "set_cell" (row,col,text - all three, e.g. {"kind":"set_cell","row":0,"col":2,"text":"Total"}), "insert_row"/"delete_row"/"insert_col"/"delete_col" (index,before?; index is an existing 0-based row/column and before picks the side, delete needs an existing one, insert also accepts index == count to append after the last), ' +
         '"set_style" (styleName?,headerRow?,bandedRows?,borders?,borderColor?), "set_shading" (scope,color,row?,col?) fills cell background color. ' +
         'borders:true draws a single-line border on every table edge (default color black, override with borderColor); borders:false removes all table borders. ' +
         'set_shading scope: "cell" (needs row+col), "row" (needs row, fills the whole row), "col" (needs col, fills the whole column), "table" (fills every cell) - color is a required hex string, e.g. "#FFFF00". ' +

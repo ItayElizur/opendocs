@@ -35,9 +35,9 @@ namespace OutlookAiAddIn
             if (att.Type == Outlook.OlAttachmentType.olOLE)
                 return new ToolResult { Output = "Attachment " + index + " is an OLE object that cannot be saved to a file.", IsError = true, Summary = "get_attachment" };
 
-            string saveDir = Str(input, "save_dir", null);
-            if (string.IsNullOrEmpty(saveDir))
-                saveDir = Path.Combine(DataPaths.For("OutlookAiAddIn"), "Attachments");
+            // Always the add-in's own Attachments folder. A save_dir the model could name once let it write an email's attachment into any
+            // folder, a skill's included, around save_skill; see OutlookTools.Attachments.cs.md.
+            string saveDir = Path.Combine(DataPaths.For("OutlookAiAddIn"), "Attachments");
             Directory.CreateDirectory(saveDir);
 
             string fileName = att.FileName;

@@ -35,15 +35,12 @@ mutation that actually succeeded.
 
 ## `ActiveDoc`
 
-Known limitation (PP-1 Task 5 Step 5): resolves whichever document is
-ACTIVE right now, not necessarily the one whose pane initiated this
-tool call. A tool call is always initiated by a user in the
-currently-focused window, so this is normally correct - but a
-long-running run whose user switches windows mid-run would write
-into the newly-active document instead of the one the run started
-against. Fixing this needs per-document COM target resolution
-across every executor method - out of scope here; left as a known
-issue for a follow-up item.
+The document of the chat pane that made the call: `Execute` takes it from
+`TaskPaneHost` and holds it until the call returns, so switching windows during a
+run does not redirect reads or edits (issue #226). The cursor and selection are
+that document's own window. The built-in Save As dialog saves whatever is in
+front, so the document is activated before it opens. NOT VERIFIED AGAINST LIVE
+WORD.
 
 ## Trailing note (end of file, chart workbook retry rationale)
 

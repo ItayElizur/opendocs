@@ -114,6 +114,7 @@ namespace ExcelAiAddIn
             if (!rule.TryGetProperty("kind", out kindEl) || kindEl.ValueKind != JsonValueKind.String)
                 throw new ArgumentException("add_conditional_format: rule is missing a string \"kind\" field.");
             string kind = kindEl.GetString();
+            EditToolArgs.CheckExcelConditionalRule(kind, rule);
             Excel.FormatCondition fc = null;
             string detail = "";
 
