@@ -2172,6 +2172,23 @@ describe('Shift+Enter list continuation', () => {
 })
 
 describe('renderMarkdown with the tool HTML subset (#232)', () => {
+  it('keeps <u> inside a code span literal', () => {
+    expect(renderMarkdown('Use `<u>hi</u>` now')).toContain('<code>&lt;u&gt;hi&lt;/u&gt;</code>')
+    expect(renderMarkdown('`<u>a` and `b</u>`')).not.toMatch(/<u>/)
+  })
+
+  it('keeps a pipe inside an HTML table cell in its cell', () => {
+    const d = document.createElement('div')
+    d.innerHTML = renderMarkdown('<table><tr><th>A</th></tr><tr><td>x|y</td></tr></table>')
+    expect(d.querySelectorAll('td')).toHaveLength(1)
+    expect(d.querySelector('td')?.textContent).toBe('x|y')
+  })
+
+  it('decodes entities once inside a blockquote', () => {
+    expect(renderMarkdown('> &lt;b&gt;hi&lt;/b&gt;')).toContain('&lt;b&gt;hi&lt;/b&gt;')
+    expect(renderMarkdown('> &lt;b&gt;hi&lt;/b&gt;')).not.toContain('<strong>')
+  })
+
   it('nests lists inside list items and decodes &amp; in them, leaving no tag visible', () => {
     const html = renderMarkdown('<ol><li><b>Produce</b>\n<ul><li><b>Dairy &amp; Eggs</b><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>')
     expect(html).toBe(

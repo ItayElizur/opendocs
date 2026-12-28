@@ -540,18 +540,21 @@ export function allowlistedHtmlToMarkdown(src: string): string {
   return out.join('\n')
 }
 
-export function renderMarkdown(src: string): string {
-  const lines = allowlistedHtmlToMarkdown(src).split('\n')
+// `converted`: src already went through allowlistedHtmlToMarkdown (a blockquote's inner call), so its entities are not decoded twice.
+export function renderMarkdown(src: string, converted = false): string {
+  const lines = (converted ? src : allowlistedHtmlToMarkdown(src)).split('\n')
 
   function inline(text: string): string {
     let s = escapeHtml(text)
-    s = s.replace(/`([^`]+)`/g, (_m, code: string) => `<code>${code}</code>`)
+    // Code spans are set aside first, so nothing below (bold, <u>, links) reaches into them.
+    const codes: string[] = []
+    s = s.replace(/`([^`]+)`/g, (_m, code: string) => '\u0000' + (codes.push(`<code>${code}</code>`) - 1) + '\u0000')
     s = s.replace(/\*\*([^\s*][^*]*?)\*\*/g, '<strong>$1</strong>')
     s = s.replace(/\*([^\s*][^*]*?)\*/g, '<em>$1</em>')
     s = s.replace(/(?<![A-Za-z0-9_])_([^\s_][^_]*?)_(?![A-Za-z0-9_])/g, '<em>$1</em>')
     s = s.replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/gi, '<u>$1</u>')
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-    return s
+    return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => codes[Number(i)]!)
   }
 
   const isTableSepLine = (line: string): boolean =>
@@ -572,7 +575,7 @@ export function renderMarkdown(src: string): string {
     let row = line.trim()
     if (row.startsWith('|')) row = row.slice(1)
     if (row.endsWith('|')) row = row.slice(0, -1)
-    return row.split('|').map((c) => c.trim())
+    return row.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
   }
 
   const out: string[] = []
@@ -632,7 +635,7 @@ export function renderMarkdown(src: string): string {
         quoteLines.push(lines[i]!.replace(/^>\s?/, ''))
         i++
       }
-      out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'))}</blockquote>`)
+      out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'), true)}</blockquote>`)
       continue
     }
 
