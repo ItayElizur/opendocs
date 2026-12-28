@@ -256,6 +256,7 @@ namespace PowerPointAiAddIn
 
         private static ToolResult EditAnimation(JsonElement input)
         {
+            EditToolArgs.CheckPowerPointAnimation(input);
             string kind = input.GetProperty("kind").GetString();
             if (kind == "add") return AddAnimation(input);
             int slideIndex = input.GetProperty("slideIndex").GetInt32();

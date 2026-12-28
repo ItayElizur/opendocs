@@ -142,6 +142,7 @@ namespace PowerPointAiAddIn
 
         private static ToolResult EditSmartArt(JsonElement input)
         {
+            EditToolArgs.CheckPowerPointSmartArt(input);
             string kind = input.GetProperty("kind").GetString();
             if (kind == "create") return AddSmartArt(input);
             dynamic smartArt = ResolveSmartArtOnSlide(input, "edit_smartart");
