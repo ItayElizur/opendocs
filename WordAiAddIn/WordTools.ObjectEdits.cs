@@ -372,6 +372,8 @@ namespace WordAiAddIn
             shape.Height = h;
             string alt = OptStr(input, "altText");
             if (alt != null) shape.AlternativeText = alt;
+            // In a right-to-left paragraph (a Hebrew document's header) left and right swap: "left" drew on the right (seen live). The image paragraph holds only the picture, so make it left-to-right and left means left.
+            shape.Range.ParagraphFormat.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
             shape.Range.ParagraphFormat.Alignment = align;
             return new ToolResult
             {

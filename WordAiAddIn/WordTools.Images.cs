@@ -70,7 +70,12 @@ namespace WordAiAddIn
                 shape.Width = finalWidth;
                 shape.Height = finalHeight;
                 if (altText != null) shape.AlternativeText = altText;
-                if (alignArg != null) shape.Range.ParagraphFormat.Alignment = alignment;
+                if (alignArg != null)
+                {
+                    // In a right-to-left paragraph (a Hebrew document's header) left and right swap: "left" drew on the right (seen live). The image paragraph holds only the picture, so make it left-to-right and left means left.
+                    shape.Range.ParagraphFormat.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
+                    shape.Range.ParagraphFormat.Alignment = alignment;
+                }
                 // InlineShapes is ordered by document position, not insertion time -
                 // find the real index by position instead of assuming Count-1.
                 int newIndex = -1;
