@@ -109,31 +109,61 @@ namespace OutlookAiAddIn
         }
 
         // insert_skill_email: the saved mail's own HTML goes into a draft through Word's file import, so fonts, colors and links
-        // survive (edit_current_body's html is a small tag set with no attributes and cannot). target is the open draft of an
-        // email window, or null in the main window, where a new draft is opened. Checked by hand in Outlook 16 on a throwaway
-        // compose window (colors, links, signature kept, Ctrl+Z undoes it); the add-in path itself was not run.
+        // survive (edit_current_body's html is a small tag set with no attributes and cannot). path is optional: with only attach
+        // or files it just attaches files the skill holds (a skill whose .msg is missing can still send its attachments). target is the
+        // open draft of an email window, or null in the main window, where a new draft is opened. The Word import was checked by hand in
+        // Outlook 16 on a throwaway compose window (colors, links, signature kept, Ctrl+Z undoes it); the add-in path itself was not.
         internal static ToolResult InsertSkillEmail(object target, JsonElement input)
         {
             const string tool = "insert_skill_email";
-            string full;
-            ToolResult bad;
-            if (!SkillCatalog.ResolveFile(SkillCatalog.For("OutlookAiAddIn"), input, tool, null, out full, out bad)) return bad;
-            if (!full.EndsWith(".msg", StringComparison.OrdinalIgnoreCase)) return new ToolResult { Output = "Only a .msg file of a skill can be inserted.", IsError = true, Summary = tool };
+            string skillName = Str(input, "skill", null);
+            string pathArg = Str(input, "path", null);
+            bool hasMsg = !string.IsNullOrWhiteSpace(pathArg);
+            bool attachAll = Bool(input, "attach", false);
+            var wanted = new System.Collections.Generic.List<string>();
+            if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("files", out JsonElement fl) && fl.ValueKind == JsonValueKind.Array)
+                foreach (JsonElement x in fl.EnumerateArray()) if (x.ValueKind == JsonValueKind.String) wanted.Add(x.GetString());
+            if (!hasMsg && !attachAll && wanted.Count == 0)
+                return new ToolResult { Output = "Pass path (the skill's .msg) to insert the saved email, and/or attach true or files (paths of files of the skill) to attach files.", IsError = true, Summary = tool };
 
-            string html, subject;
-            var src = Ns.OpenSharedItem(full) as Outlook.MailItem;
-            if (src == null) return new ToolResult { Output = "That file is not an email Outlook can open.", IsError = true, Summary = tool };
-            try
+            var skills = SkillCatalog.For("OutlookAiAddIn");
+            string full = null, html = null, subject = "";
+            ToolResult bad;
+            if (hasMsg)
             {
-                subject = src.Subject ?? "";
-                html = src.BodyFormat == Outlook.OlBodyFormat.olFormatHTML && !string.IsNullOrEmpty(src.HTMLBody)
-                    ? src.HTMLBody
-                    : "<html><body><p>" + WebUtility.HtmlEncode(src.Body ?? "").Replace("\r\n", "<br>").Replace("\n", "<br>") + "</p></body></html>";
+                if (!SkillCatalog.ResolveFile(skills, input, tool, null, out full, out bad)) return bad;
+                if (!full.EndsWith(".msg", StringComparison.OrdinalIgnoreCase)) return new ToolResult { Output = "Only a .msg file of a skill can be inserted.", IsError = true, Summary = tool };
             }
-            finally
+
+            // The files to attach are resolved before anything is changed: each must be a file of this skill.
+            var toAttach = new System.Collections.Generic.List<string>();
+            Skill sk = skills.FirstOrDefault(s => s.Name == skillName);
+            if (attachAll && sk != null)
+                wanted.AddRange(sk.Files.Where(p => p.StartsWith(SkillEmailTemplate.AttachmentFolder, StringComparison.OrdinalIgnoreCase)));
+            foreach (string rel in wanted.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                src.Close(Outlook.OlInspectorClose.olDiscard);
-                Marshal.ReleaseComObject(src);
+                JsonElement one = JsonDocument.Parse(JsonSerializer.Serialize(new { skill = skillName, path = rel })).RootElement;
+                string afull;
+                if (!SkillCatalog.ResolveFile(skills, one, tool, null, out afull, out bad)) return bad;
+                toAttach.Add(afull);
+            }
+
+            if (hasMsg)
+            {
+                var src = Ns.OpenSharedItem(full) as Outlook.MailItem;
+                if (src == null) return new ToolResult { Output = "That file is not an email Outlook can open.", IsError = true, Summary = tool };
+                try
+                {
+                    subject = src.Subject ?? "";
+                    html = src.BodyFormat == Outlook.OlBodyFormat.olFormatHTML && !string.IsNullOrEmpty(src.HTMLBody)
+                        ? src.HTMLBody
+                        : "<html><body><p>" + WebUtility.HtmlEncode(src.Body ?? "").Replace("\r\n", "<br>").Replace("\n", "<br>") + "</p></body></html>";
+                }
+                finally
+                {
+                    src.Close(Outlook.OlInspectorClose.olDiscard);
+                    Marshal.FinalReleaseComObject(src);
+                }
             }
 
             Outlook.MailItem mail;
@@ -150,47 +180,45 @@ namespace OutlookAiAddIn
                 if (mail.Sent) return new ToolResult { Output = "This is a message that was already sent or received, not a draft; nothing was changed.", IsError = true, Summary = tool };
             }
 
-            string tmp = Path.Combine(Path.GetTempPath(), "opendocs-skill-email-" + Guid.NewGuid().ToString("N") + ".htm");
-            try
+            if (hasMsg)
             {
-                File.WriteAllText(tmp, html, new UTF8Encoding(true)); // with a BOM, so Word reads Hebrew as UTF-8
-                Word.Document doc = BodyDocument(mail);
-                object missing = Type.Missing, no = false;
-                Word.UndoRecord undo = null;
-                try { undo = doc.Application.UndoRecord; undo.StartCustomRecord("OpenDocs"); }
-                catch (Exception ex) { DebugLog.WriteException("insert_skill_email undo record", ex); undo = null; }
-                try { doc.Range(0, 0).InsertFile(tmp, ref missing, ref no, ref no, ref no); }
-                finally { if (undo != null) try { undo.EndCustomRecord(); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email end record", ex); } }
-            }
-            finally { try { File.Delete(tmp); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email temp", ex); } }
-
-            if (string.IsNullOrWhiteSpace(mail.Subject) && subject != "") mail.Subject = subject;
-
-            // attach: true also adds the files the skill saved with that email as real attachments of the draft.
-            var attached = new System.Collections.Generic.List<string>();
-            if (Bool(input, "attach", false))
-            {
-                string skillName = Str(input, "skill", null);
-                var skills = SkillCatalog.For("OutlookAiAddIn");
-                Skill sk = skills.FirstOrDefault(s => s.Name == skillName);
-                foreach (string rel in sk == null ? new System.Collections.Generic.List<string>() : sk.Files.Where(f => f.StartsWith(SkillEmailTemplate.AttachmentFolder, StringComparison.OrdinalIgnoreCase)).ToList())
+                string tmp = Path.Combine(Path.GetTempPath(), "opendocs-skill-email-" + Guid.NewGuid().ToString("N") + ".htm");
+                try
                 {
-                    JsonElement one = JsonDocument.Parse(JsonSerializer.Serialize(new { skill = skillName, path = rel })).RootElement;
-                    string afull;
-                    ToolResult abad;
-                    if (!SkillCatalog.ResolveFile(skills, one, tool, null, out afull, out abad)) continue;
-                    mail.Attachments.Add(afull);
-                    attached.Add(Path.GetFileName(afull));
+                    File.WriteAllText(tmp, html, new UTF8Encoding(true)); // with a BOM, so Word reads Hebrew as UTF-8
+                    Word.Document doc = BodyDocument(mail);
+                    object missing = Type.Missing, no = false;
+                    Word.UndoRecord undo = null;
+                    try { undo = doc.Application.UndoRecord; undo.StartCustomRecord("OpenDocs"); }
+                    catch (Exception ex) { DebugLog.WriteException("insert_skill_email undo record", ex); undo = null; }
+                    try { doc.Range(0, 0).InsertFile(tmp, ref missing, ref no, ref no, ref no); }
+                    finally { if (undo != null) try { undo.EndCustomRecord(); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email end record", ex); } }
                 }
+                finally { try { File.Delete(tmp); } catch (Exception ex) { DebugLog.WriteException("insert_skill_email temp", ex); } }
+                if (string.IsNullOrWhiteSpace(mail.Subject) && subject != "") mail.Subject = subject;
             }
-            return new ToolResult
+
+            // Real attachments of the draft, from the skill's own files; one the draft already has (same name) is not added twice.
+            var have = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Outlook.Attachments existing = mail.Attachments;
+            for (int i = 1; i <= existing.Count; i++) { Outlook.Attachment a = existing[i]; have.Add(a.FileName ?? ""); Marshal.ReleaseComObject(a); }
+            var attached = new System.Collections.Generic.List<string>();
+            foreach (string afull in toAttach)
             {
-                Output = (created ? "Opened a new draft with the saved email in it, as it was formatted." : "Inserted the saved email at the top of this draft, as it was formatted; the signature and anything quoted stay below. The user can undo it with Ctrl+Z in the body.")
-                    + " Its subject was \"" + subject + "\"" + (created || string.IsNullOrWhiteSpace(mail.Subject) ? "" : " (the draft's own subject is kept)") + "."
-                    + (attached.Count > 0 ? " Attached: " + string.Join(", ", attached) + "." : Bool(input, "attach", false) ? " The skill has no saved attachments to attach." : ""),
-                Mutated = true,
-                Summary = tool,
-            };
+                string name = Path.GetFileName(afull);
+                if (!have.Add(name)) continue;
+                mail.Attachments.Add(afull);
+                attached.Add(name);
+            }
+
+            string said = hasMsg
+                ? (created ? "Opened a new draft with the saved email in it, as it was formatted." : "Inserted the saved email at the top of this draft, as it was formatted; the signature and anything quoted stay below. The user can undo it with Ctrl+Z in the body.")
+                  + " Its subject was \"" + subject + "\"" + (created || string.IsNullOrWhiteSpace(mail.Subject) ? "" : " (the draft's own subject is kept)") + "."
+                : (created ? "Opened a new draft." : "Changed this draft.");
+            if (attached.Count > 0) said += " Attached: " + string.Join(", ", attached) + ".";
+            else if (toAttach.Count > 0) said += " Those files were already attached.";
+            else if (attachAll) said += " The skill has no saved attachments to attach.";
+            return new ToolResult { Output = said, Mutated = true, Summary = tool };
         }
     }
 }
