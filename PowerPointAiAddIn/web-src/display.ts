@@ -112,6 +112,7 @@ export const POWERPOINT_TOOL_DISPLAY = {
 } satisfies Record<string, ToolDisplayInfo>
 
 export const STARTERS = [
+  { en: 'Create a designed 5-slide presentation about our product', he: 'צור מצגת מעוצבת בת 5 שקופיות על המוצר שלנו' },
   { en: "Improve this slide's title and copy", he: 'שפר את הכותרת והטקסט של השקופית' },
   { en: "Make this slide's bullets more concise", he: 'קצר את התבליטים בשקופית' },
   { en: 'Check the whole deck for typos and fix them', he: 'בדוק שגיאות כתיב בכל המצגת ותקן אותן' },

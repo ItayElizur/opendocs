@@ -546,7 +546,7 @@ const MUTATION_TOOLS = [
   {
     name: 'add_html_slide',
     description:
-      'Adds ONE new slide that you design in HTML and CSS; use it to make a deck or a designed slide from scratch (for changes to an existing slide use the other tools). ' +
+      'Adds ONE new slide that you design in HTML and CSS. Use it whenever the user wants a new presentation or deck, or any designed, fancy or visual slide (cover, KPIs, cards, timeline, comparison), and prefer it to manage_slide plus text boxes; use the other tools for small edits to existing slides or when matching the deck\'s existing template. A new blank deck\'s empty starter slide is removed automatically. ' +
       'Plan the whole deck first (an outline and one shared stylesheet), then call once per slide, in order, passing the SAME css every time so the slides match; position puts each one after the previous. ' +
       'html: one <div class="slide"> (the page sets it to 1920x1080 px; do not size it yourself) holding the slide. Use plain HTML and CSS only: div, flex/grid, h1-h3, p, ul/ol/li, table, span, img with a data: URL, inline svg. No script, no remote images, fonts or links. ' +
       "Give every text element an explicit font-family, font-size in px and colour; use fonts the user's PC has (Calibri, Arial, Segoe UI). Solid fills, borders and rounded boxes become real editable shapes, text becomes editable text and tables become real tables; a gradient, an image background or an svg arrives as one picture. " +
