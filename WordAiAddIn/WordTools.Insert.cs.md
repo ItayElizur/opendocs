@@ -31,8 +31,7 @@ keeps them list items.
 letter (items 2-3 of a 5-item numbered list replaced) `ApplyListTemplate(continue)` gave the new items a list of their own at every
 combination of apply-to and behavior (they restarted at 1; removing the numbering of all new items first did not help either).
 Assigning the replaced item's `ParagraphFormat` (copied with `Duplicate` before it is deleted) to the new paragraphs put them in the old
-list, numbered 1 to 5, with the old items' indent, in the same Word instance. The level is not set again afterwards: setting `ListLevelNumber` reset the indent to the template's (36 pt against 21.45 pt on the old items). Checked on a scratch copy of the paragraphs, not through the add-in; still not checked:
-an earlier list with the same template above, Track Changes, nested items.
+list, numbered 1 to 5, with the old items' indent, in the same Word instance. The level is not set again afterwards: setting `ListLevelNumber` reset the indent to the template's (36 pt against 21.45 pt on the old items). Checked live through the add-in on a real letter: middle items, the first item with an earlier list of the same template above (it did not join that list), and Track Changes on (the struck-through old items stay, the visible ones number on). Nested items were not tried.
 
 ## Tables
 
