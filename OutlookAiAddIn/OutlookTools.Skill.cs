@@ -61,7 +61,10 @@ namespace OutlookAiAddIn
             File.Move(stripped, msgPath);
         }
 
-        // read_skill_file on a skill's .msg: subject, people, dates, attachment names and the plain-text body.
+        private const int MsgPartMax = 20000;
+
+        // read_skill_file on a skill's .msg: subject, people, dates, attachment names, the plain-text body and, for an HTML mail, its HTML
+        // (from <body>), so the model can rebuild the draft with the same look: plain text loses links, fonts and layout.
         internal static string DescribeMessageFile(string fullPath)
         {
             var m = Ns.OpenSharedItem(fullPath) as Outlook.MailItem;
@@ -76,7 +79,15 @@ namespace OutlookAiAddIn
                 sb.AppendLine("Date: " + m.SentOn.ToString("yyyy-MM-dd HH:mm"));
                 sb.AppendLine();
                 string body = m.Body ?? "";
-                sb.Append(body.Length > 40000 ? body.Substring(0, 40000) + "\n[cut at 40000 characters]" : body);
+                sb.Append(body.Length > MsgPartMax ? body.Substring(0, MsgPartMax) + "\n[cut at " + MsgPartMax + " characters]" : body);
+                if (m.BodyFormat == Outlook.OlBodyFormat.olFormatHTML && !string.IsNullOrEmpty(m.HTMLBody))
+                {
+                    string html = m.HTMLBody;
+                    int at = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+                    if (at > 0) html = html.Substring(at);
+                    sb.AppendLine().AppendLine().AppendLine("HTML of the same email (pass it as the html argument of edit_current_body or draft_email to keep its links, fonts and layout; the text above is only for reading):");
+                    sb.Append(html.Length > MsgPartMax ? html.Substring(0, MsgPartMax) + "\n[cut at " + MsgPartMax + " characters]" : html);
+                }
                 return sb.ToString();
             }
             finally
