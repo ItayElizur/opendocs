@@ -27,6 +27,26 @@ namespace OfficeAi.Shared.Tests
             Assert.Contains("\"" + missing + "\"", ex.Message);
         }
 
+        [Theory]
+        [InlineData("{\"kind\":\"list\"}", "values")]
+        [InlineData("{\"kind\":\"numberBetween\",\"min\":1}", "max")]
+        [InlineData("{\"kind\":\"dateBetween\",\"start\":\"a\"}", "end")]
+        [InlineData("{}", "kind")]
+        public void ExcelValidationNamesTheMissingField(string json, string missing)
+        {
+            var ex = Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelValidation(Json(json)));
+            Assert.Contains("\"" + missing + "\"", ex.Message);
+        }
+
+        [Fact]
+        public void ExcelRuleAndPivotValueNameTheMissingField()
+        {
+            Assert.Contains("\"operator\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelConditionalRule("number", Json("{\"value\":1}"))).Message);
+            Assert.Contains("\"text\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelConditionalRule("text", Json("{}"))).Message);
+            Assert.Contains("\"field\"", Assert.Throws<ArgumentException>(() => EditToolArgs.CheckExcelPivotValue(Json("{\"agg\":\"sum\"}"))).Message);
+            EditToolArgs.CheckExcelConditionalRule("blank", Json("{}"));
+        }
+
         [Fact]
         public void AMissingKindIsNamed()
         {

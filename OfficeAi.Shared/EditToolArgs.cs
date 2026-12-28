@@ -62,6 +62,31 @@ namespace OfficeAi.Shared
             { "icon", new[] { "localPath" } },
         };
 
+        // Excel's nested objects: set_data_validation's validation, add_conditional_format's rule, add_pivot's values entries.
+        private static readonly Dictionary<string, string[]> XlValidation = new Dictionary<string, string[]>
+        {
+            { "list", new[] { "values" } },
+            { "listRef", new[] { "range" } },
+            { "numberBetween", new[] { "min", "max" } },
+            { "dateBetween", new[] { "start", "end" } },
+            { "formula", new[] { "formula" } },
+        };
+
+        private static readonly Dictionary<string, string[]> XlRule = new Dictionary<string, string[]>
+        {
+            { "number", new[] { "operator" } },
+            { "text", new[] { "text" } },
+        };
+
+        public static void CheckExcelValidation(JsonElement validation) =>
+            ToolArgs.ValidateRequired(ToolArgs.RequiredString(validation, "kind"), validation, XlValidation, "set_data_validation validation");
+
+        public static void CheckExcelConditionalRule(string kind, JsonElement rule) =>
+            ToolArgs.ValidateRequired(kind, rule, XlRule, "add_conditional_format rule");
+
+        public static void CheckExcelPivotValue(JsonElement value) =>
+            ToolArgs.ValidateRequired("value", value, new Dictionary<string, string[]> { { "value", new[] { "field" } } }, "add_pivot values entry");
+
         public static void CheckPowerPointChart(JsonElement input) => Check("edit_chart", PptChart, input);
         public static void CheckPowerPointSmartArt(JsonElement input) => Check("edit_smartart", PptSmartArt, input);
         public static void CheckWordSmartArt(JsonElement input) => Check("edit_smartart", WordSmartArt, input);
