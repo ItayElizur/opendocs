@@ -471,8 +471,46 @@ function escapeHtml(s: string): string {
 // only real tags in the result are ones this function builds around markdown
 // syntax it recognizes, so a literal "<script>" (or any other HTML) in the
 // model's response renders as visible text instead of being parsed/executed.
+// The model sometimes answers with the small HTML subset the editing tools take (p h1-h3 ul ol li b i u br table tr th td,
+// no attributes). Those exact tags, and only those, are turned into the markdown the renderer below already draws, so the
+// DOM still gets nothing but tags this file builds. A tag with an attribute, or any other tag, stays visible text. Fenced
+// blocks and `code spans` are left alone. (#232)
+export function allowlistedHtmlToMarkdown(src: string): string {
+  const kept: string[] = []
+  const hold = (s: string): string => '\u0000' + (kept.push(s) - 1) + '\u0000'
+  const convert = (chunk: string): string => {
+    let s = chunk.replace(/`[^`\n]*`/g, hold)
+    s = s.replace(/<table>([\s\S]*?)<\/table>/gi, (_m, body: string) => {
+      const rows = [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/gi)].map((r) =>
+        [...r[1]!.matchAll(/<t[hd]>([\s\S]*?)<\/t[hd]>/gi)].map((c) => c[1]!.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()))
+      if (rows.length === 0 || rows[0]!.length === 0) return _m
+      const line = (cells: string[]): string => '| ' + cells.join(' | ') + ' |'
+      return '\n\n' + [line(rows[0]!), line(rows[0]!.map(() => '---')), ...rows.slice(1).map(line)].join('\n') + '\n\n'
+    })
+    s = s.replace(/<ul>([\s\S]*?)<\/ul>/gi, (_m, body: string) => '\n\n' + body.replace(/<li>([\s\S]*?)<\/li>/gi, '- $1\n') + '\n')
+    s = s.replace(/<ol>([\s\S]*?)<\/ol>/gi, (_m, body: string) => { let n = 0; return '\n\n' + body.replace(/<li>([\s\S]*?)<\/li>/gi, (_x, li: string) => ++n + '. ' + li + '\n') + '\n' })
+    s = s.replace(/<h([1-3])>([\s\S]*?)<\/h\1>/gi, (_m, n: string, h: string) => '\n\n' + '#'.repeat(Number(n)) + ' ' + h.trim() + '\n\n')
+    s = s.replace(/<p>([\s\S]*?)<\/p>/gi, '\n\n$1\n\n')
+    s = s.replace(/<br\s*\/?>/gi, '\n')
+    s = s.replace(/<(b|strong)>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(i|em)>([\s\S]*?)<\/\1>/gi, '*$2*')
+    return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)]!)
+  }
+  const out: string[] = []
+  let chunk: string[] = []
+  let fence: string | null = null
+  const flush = (): void => { if (chunk.length) out.push(convert(chunk.join('\n'))); chunk = [] }
+  for (const line of src.replace(/\r\n?/g, '\n').split('\n')) {
+    const m = line.match(/^\s*(`{3,}|~{3,})/)
+    if (fence === null && m) { flush(); fence = m[1]![0]!; out.push(line) }
+    else if (fence !== null) { out.push(line); if (m && m[1]![0] === fence) fence = null }
+    else chunk.push(line)
+  }
+  flush()
+  return out.join('\n')
+}
+
 export function renderMarkdown(src: string): string {
-  const lines = src.replace(/\r\n?/g, '\n').split('\n')
+  const lines = allowlistedHtmlToMarkdown(src).split('\n')
 
   function inline(text: string): string {
     let s = escapeHtml(text)
@@ -480,6 +518,7 @@ export function renderMarkdown(src: string): string {
     s = s.replace(/\*\*([^\s*][^*]*?)\*\*/g, '<strong>$1</strong>')
     s = s.replace(/\*([^\s*][^*]*?)\*/g, '<em>$1</em>')
     s = s.replace(/(?<![A-Za-z0-9_])_([^\s_][^_]*?)_(?![A-Za-z0-9_])/g, '<em>$1</em>')
+    s = s.replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/gi, '<u>$1</u>')
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     return s
   }

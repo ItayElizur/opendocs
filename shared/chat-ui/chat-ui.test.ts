@@ -2170,3 +2170,34 @@ describe('Shift+Enter list continuation', () => {
     expect(onInput).not.toHaveBeenCalled()
   })
 })
+
+describe('renderMarkdown with the tool HTML subset (#232)', () => {
+  const render = (s: string): HTMLDivElement => { const d = document.createElement('div'); d.innerHTML = renderMarkdown(s); return d }
+
+  it('draws the allowlisted tags as the markdown elements, with no raw tags left', () => {
+    const d = render('<h2>Plan</h2><p>Hello <b>bold</b> and <i>it</i> and <u>under</u></p><ul><li>one</li><li>two</li></ul><ol><li>a</li><li>b</li></ol><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>')
+    expect(d.querySelector('h2')?.textContent).toBe('Plan')
+    expect(d.querySelector('strong')?.textContent).toBe('bold')
+    expect(d.querySelector('em')?.textContent).toBe('it')
+    expect(d.querySelector('u')?.textContent).toBe('under')
+    expect(d.querySelectorAll('ul li')).toHaveLength(2)
+    expect(d.querySelectorAll('ol li')).toHaveLength(2)
+    expect(d.querySelectorAll('td')).toHaveLength(2)
+    expect(d.textContent).not.toContain('<')
+  })
+
+  it('lets nothing else reach the DOM: other tags, attributes and scripts stay text', () => {
+    const d = render('<script>alert(1)</script><p onclick="x()">hi</p><img src=x onerror=alert(1)><b style="color:red">b</b><a href="javascript:alert(1)">l</a>')
+    expect(d.querySelector('script, img, a, [onclick], [style], [onerror]')).toBeNull()
+    expect(d.textContent).toContain('<script>')
+    expect(d.textContent).toContain('<p onclick="x()">')
+  })
+
+  it('leaves tags inside code alone', () => {
+    const d = render('Use `<b>` like this:\n```html\n<p>hi</p>\n```')
+    expect(d.querySelectorAll('code')).toHaveLength(2)
+    expect(d.querySelector('strong')).toBeNull()
+    expect(d.querySelector('code')?.textContent).toBe('<b>')
+    expect(d.querySelector('pre')?.textContent).toContain('<p>hi</p>')
+  })
+})
