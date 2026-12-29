@@ -61,6 +61,47 @@ export const ALL_OUTLOOK_TOOLS = [
     },
   },
   {
+    name: 'insert_image',
+    description:
+      'Puts an image (png, jpg, jpeg, gif) from a full local path into an email body, inline. A file of a skill works: pass the full path read_skill_file gives. ' +
+      'position: "start", "end" (default) or "after_text" with afterText (works in an open draft). widthPoints/heightPoints are optional (a wide image is shrunk to 400 pt), align left|center|right, altText. ' +
+      'In the main window it opens a new draft with the image; in a draft window it adds to that draft.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Full local path of the image: a file of a skill (the path read_skill_file gives) or one saved by get_attachment; no other folder.' },
+        position: { type: 'string', enum: ['start', 'end', 'after_text'] },
+        afterText: { type: 'string' },
+        widthPoints: { type: 'number' },
+        heightPoints: { type: 'number' },
+        align: { type: 'string', enum: ['left', 'center', 'right'] },
+        altText: { type: 'string' },
+      },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'add_attachment',
+    description:
+      'Attaches a file of any type to a draft. Only a file a skill holds (pass the full path read_skill_file gives) or one get_attachment saved can be attached. ' +
+      'In the main window it opens a new draft with the file attached; in a draft window it adds to that draft. A file already attached by that name is not added again.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'Full local path of the file.' } },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'remove_attachment',
+    description:
+      'Removes one file attachment from the draft in this window, by its file name (get_current_item lists the attachments). Only in a draft window. A picture shown in the body is not a file attachment and is refused: remove it from the body instead.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'The attachment file name, e.g. report.pdf.' } },
+      required: ['name'],
+    },
+  },
+  {
     name: 'search_emails',
     description:
       'Lists or searches a folder, newest first. With no query/date/sender/recipient filter it simply lists the most recent messages using Outlook\'s fast table API (unread_only limits to unread). With filters it searches server-side (Outlook Restrict/DASL) by text (subject+body), date range, and/or sender, falling back to a capped scan only if the filter cannot be pushed down; recipient is matched client-side. Returns message_id (EntryID), subject, sender, received time, unread flag, and has_attachments.',

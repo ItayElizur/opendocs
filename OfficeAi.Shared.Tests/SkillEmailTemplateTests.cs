@@ -28,7 +28,7 @@ public class SkillEmailTemplateTests : IDisposable
     public void RecognizedTypesAreKeptAndOthersGiveAReason()
     {
         foreach (string ok in new[] { "a.msg", "a.DOCX", "a.xlsx", "a.pptx", "a.pdf" }) Assert.Null(SkillEmailTemplate.Classify(ok, 1000));
-        Assert.Contains("not a type", SkillEmailTemplate.Classify("photo.png", 10));
+        Assert.Contains("not a type", SkillEmailTemplate.Classify("photo.bmp", 10));
         Assert.Contains("not a type", SkillEmailTemplate.Classify("macro.docm", 10));
         Assert.Contains("not a type", SkillEmailTemplate.Classify("old.doc", 10));
         Assert.Contains("larger than 256 KB", SkillEmailTemplate.Classify("big.pdf", SkillCatalog.MaxFileBytes + 1));

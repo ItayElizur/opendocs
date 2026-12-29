@@ -89,6 +89,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'List themes', he: 'רשימת ערכות נושא' },
     description: { en: "Lists the presentation's designs and PowerPoint's own installed themes.", he: 'מציג את העיצובים שבמצגת ואת ערכות הנושא המותקנות של PowerPoint.' },
   },
+  read_formats: {
+    label: { en: 'Read formatting', he: 'קריאת עיצוב' },
+    description: { en: "Reads a slide's shapes: position, size, fill, outline, fonts, spacing, and whether text overflows its box.", he: 'קורא את האובייקטים בשקופית: מיקום, גודל, מילוי, מסגרת, גופנים, מרווחים והאם הטקסט חורג מהתיבה.' },
+  },
   read_master: {
     label: { en: 'Read slide master', he: 'קריאת אב השקופיות' },
     description: { en: 'Lists the slide master\'s or a layout\'s shapes, or the deck\'s layout names.', he: 'מציג את האובייקטים באב השקופיות או בפריסה, או את שמות הפריסות במצגת.' },
@@ -96,6 +100,14 @@ export const POWERPOINT_TOOL_DISPLAY = {
   apply_theme: {
     label: { en: 'Apply theme', he: 'החלת ערכת נושא' },
     description: { en: "Restyles all or chosen slides with a theme from the presentation, PowerPoint's own themes, or a skill.", he: 'מעצב מחדש את כל השקופיות או שקופיות נבחרות בערכת נושא מהמצגת, מערכות הנושא של PowerPoint או של מיומנות.' },
+  },
+  add_html_slide: {
+    label: { en: 'Add designed slide', he: 'הוספת שקופית מעוצבת' },
+    description: { en: 'Adds a new slide the assistant designs in HTML; text and tables stay editable.', he: 'מוסיף שקופית חדשה שהעוזר מעצב ב-HTML; הטקסט והטבלאות נשארים ניתנים לעריכה.' },
+  },
+  export_image: {
+    label: { en: 'Save picture to a file', he: 'שמירת תמונה לקובץ' },
+    description: { en: 'Saves a picture from a slide as an image file, for example to keep it in a skill.', he: 'שומר תמונה משקופית כקובץ תמונה, למשל כדי לשמור אותה במיומנות.' },
   },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },
@@ -108,6 +120,7 @@ export const POWERPOINT_TOOL_DISPLAY = {
 } satisfies Record<string, ToolDisplayInfo>
 
 export const STARTERS = [
+  { en: 'Create a designed 5-slide presentation about our product', he: 'צור מצגת מעוצבת בת 5 שקופיות על המוצר שלנו' },
   { en: "Improve this slide's title and copy", he: 'שפר את הכותרת והטקסט של השקופית' },
   { en: "Make this slide's bullets more concise", he: 'קצר את התבליטים בשקופית' },
   { en: 'Check the whole deck for typos and fix them', he: 'בדוק שגיאות כתיב בכל המצגת ותקן אותן' },

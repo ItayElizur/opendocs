@@ -409,7 +409,7 @@ export const ALL_WORD_TOOLS = [
       name: 'add_image',
       description:
         'Inserts an image from a LOCAL FILE PATH into the document (no URLs - this deployment is air-gapped). ' +
-        'Inserts inline in the text flow by default, after the paragraph given by afterBlockIndex (0-based; -1 = start; omit = end of document). ' +
+        'Inserts inline in the text flow by default (align left|center|right sets where), after the paragraph given by afterBlockIndex (0-based; -1 = start; omit = end of document). ' +
         'Inline images are addressable afterwards by apply_commands/updateImageProperties via their 0-based index, which this tool returns; floating images (floating:true) are not.',
       inputSchema: {
         type: 'object',
@@ -417,11 +417,25 @@ export const ALL_WORD_TOOLS = [
           path: { type: 'string' },
           afterBlockIndex: { type: 'number' },
           floating: { type: 'boolean' },
+          align: { type: 'string', enum: ['left', 'center', 'right'], description: 'Aligns the paragraph that holds an inline image. Not for floating images.' },
           widthPoints: { type: 'number' },
           heightPoints: { type: 'number' },
           altText: { type: 'string' },
         },
         required: ['path'],
+      },
+    },
+    {
+      name: 'export_image',
+      description:
+        'Saves one inline picture of the document to a file and returns its path, for example to keep a logo in a skill: pass the path in save_skill images. imageIndex is the 0-based inline picture index in document order, the same one add_image returns and apply_commands updateImageProperties uses. The original format is kept (png, jpg or gif, at most 5 MB); a floating picture, a linked picture, a chart or an object cannot be exported. The document is not changed.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          imageIndex: { type: 'number' },
+          name: { type: 'string', description: 'File name to save as, e.g. logo.png. Default: word-image-N.' },
+        },
+        required: ['imageIndex'],
       },
     },
     {
@@ -548,12 +562,20 @@ export const ALL_WORD_TOOLS = [
       description:
         'Sets or clears a section\'s header or footer. which: "header"|"footer"; type: "primary" (default) | "first_page" | "even_pages" (writing one of the last two switches that option on for the section); ' +
         'section is 1-based (default 1). action "set" needs text (newlines make paragraphs); "clear" empties it. For section 2+, the part is unlinked from the previous section first so the edit stays in that section. ' +
-        'Writes the whole part: anything already in it, page-number fields included, is replaced. To put a field in the text write {PAGE}, {NUMPAGES}, {DATE}, {TIME}, {FILENAME}, {AUTHOR} or {TITLE} (e.g. "Page {PAGE} of {NUMPAGES}"); read_object shows fields the same way (format switches such as a date format are not kept when you rewrite a field). ' +
+        'Images: action "add_image" (imagePath, align left|center|right, optional widthPoints/heightPoints, altText) puts an inline image in a paragraph of its own above the text and keeps the text (with floating:true a floating picture on the margin at align left|center|right instead, anchored in the first text paragraph, so it shares a line with the text (e.g. logo left, text or name right after tabs); wrap square (default, text runs beside it) | behind | front | top_bottom); "remove_images" removes only the images. "set" and "clear" never remove an image, they replace the text paragraphs only. ' +
+        'Writes all the TEXT of the part: the text already in it, page-number fields included, is replaced. To put a field in the text write {PAGE}, {NUMPAGES}, {DATE}, {TIME}, {FILENAME}, {AUTHOR} or {TITLE} (e.g. "Page {PAGE} of {NUMPAGES}"); read_object shows fields the same way (format switches such as a date format are not kept when you rewrite a field). ' +
         'Use read_object kind "header_footer" to see what the document has now.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['set', 'clear'] },
+          action: { type: 'string', enum: ['set', 'clear', 'add_image', 'remove_images'] },
+          imagePath: { type: 'string', description: 'add_image: full local path of the image (a skill file\'s path from read_skill_file works).' },
+          align: { type: 'string', enum: ['left', 'center', 'right'], description: 'add_image: where the image sits. Default left.' },
+          widthPoints: { type: 'number' },
+          heightPoints: { type: 'number' },
+          altText: { type: 'string' },
+          floating: { type: 'boolean', description: 'add_image: a floating picture on the margin instead of an inline one.' },
+          wrap: { type: 'string', enum: ['square', 'behind', 'front', 'top_bottom'], description: 'add_image with floating: how text wraps. Default square.' },
           which: { type: 'string', enum: ['header', 'footer'] },
           type: { type: 'string', enum: ['primary', 'first_page', 'even_pages'] },
           section: { type: 'number' },

@@ -39,6 +39,20 @@ export const READER_TOOLS = [
     },
   },
   {
+    name: 'read_formats',
+    description:
+      'Reads how a slide\'s shapes look and where they are (0-based slideIndex; optional shapeIndex, a number or a dotted path like "3.1", for one shape, otherwise every shape): position, size and rotation in points, fill colour, outline (colour, weight, dash), and for text: whether it OVERFLOWS its box (and by how much), wrap, auto-size, margins, and per paragraph the alignment, direction, line spacing and spacing before/after, and the font name, size, bold/italic/underline and colour (run by run when they differ). ' +
+      'Use it before changing a look, to match another shape, and after building or editing a slide to check for text that overflows. read_slide gives the text, this gives the formatting. Table cells are not covered.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: { type: ['number', 'string'], description: 'One shape: a 0-based number or a dotted path like "3.1" for a shape in a group. Omit for every shape on the slide.' },
+      },
+      required: ['slideIndex'],
+    },
+  },
+  {
     name: 'find_text',
     description:
       'Searches every slide\'s shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes for a substring, or with regex:true a .NET regular expression - read-only, never modifies the deck. ' +
@@ -541,6 +555,38 @@ const MUTATION_TOOLS = [
         path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
         followMasterBackground: { type: 'boolean', description: "Default true: restyled slides that have their own background (read_slide says so) go back to the theme's, so the theme shows. false keeps their own backgrounds, and the theme's background will not be visible on them." },
       },
+    },
+  },
+  {
+    name: 'add_html_slide',
+    description:
+      'Adds ONE new slide that you design in HTML and CSS. Use it whenever the user wants a new presentation or deck, or any designed, fancy or visual slide (cover, KPIs, cards, timeline, comparison), and prefer it to manage_slide plus text boxes; use the other tools for small edits to existing slides or when matching the deck\'s existing template. A new blank deck\'s empty starter slide is removed automatically. ' +
+      'Plan the whole deck first (an outline and one shared stylesheet), then call once per slide, in order, passing the SAME css every time so the slides match; position puts each one after the previous. ' +
+      'html: one <div class="slide"> (the page sets it to 1920x1080 px; do not size it yourself) holding the slide. Use plain HTML and CSS only: div, flex/grid, h1-h3, p, ul/ol/li, table, span, img with a data: URL, inline svg. No script, no remote images, fonts or links. ' +
+      "Give every text element an explicit font-family, font-size in px and colour; use fonts the user's PC has (Calibri, Arial, Segoe UI). Solid fills, borders and rounded boxes become real editable shapes, text becomes editable text and tables become real tables; a gradient, an image background or an svg arrives as one picture. " +
+      'For Hebrew or Arabic put dir="rtl" on the slide; the host then sets those paragraphs right-to-left. Keep a slide to about 60 words and one idea. Returns the new slide number; if a slide fails to convert it is skipped and the error says so, so tell the user which one.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        html: { type: 'string', description: 'The slide: one <div class="slide">...</div>.' },
+        css: { type: 'string', description: 'The shared stylesheet, the same text on every call of a deck.' },
+        position: { type: 'number', description: 'Insert after this slide number (0 = first). Default: the end.' },
+      },
+      required: ['html'],
+    },
+  },
+  {
+    name: 'export_image',
+    description:
+      'Saves one shape of a slide (normally a picture, such as a logo) as a PNG file as it looks on the slide, crop and effects included, and returns its path, for example to keep it in a skill: pass the path in save_skill images. Find slideIndex and shapeIndex with read_slide. The deck is not changed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: SHAPE_PATH,
+        name: { type: 'string', description: 'File name to save as, e.g. logo.png. Default: from the slide and shape.' },
+      },
+      required: ['slideIndex', 'shapeIndex'],
     },
   },
   {
