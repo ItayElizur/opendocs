@@ -89,6 +89,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'List themes', he: 'רשימת ערכות נושא' },
     description: { en: "Lists the presentation's designs and PowerPoint's own installed themes.", he: 'מציג את העיצובים שבמצגת ואת ערכות הנושא המותקנות של PowerPoint.' },
   },
+  read_formats: {
+    label: { en: 'Read formatting', he: 'קריאת עיצוב' },
+    description: { en: "Reads a slide's shapes: position, size, fill, outline, fonts, spacing, and whether text overflows its box.", he: 'קורא את האובייקטים בשקופית: מיקום, גודל, מילוי, מסגרת, גופנים, מרווחים והאם הטקסט חורג מהתיבה.' },
+  },
   read_master: {
     label: { en: 'Read slide master', he: 'קריאת אב השקופיות' },
     description: { en: 'Lists the slide master\'s or a layout\'s shapes, or the deck\'s layout names.', he: 'מציג את האובייקטים באב השקופיות או בפריסה, או את שמות הפריסות במצגת.' },
