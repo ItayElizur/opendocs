@@ -34,6 +34,9 @@ argument-hint: [optional hint for what to type after the name]
    kept and left out): show that list, ask whether to keep it, and only after a yes repeat the call with `confirmedEmailContents` true. Never offer
    to copy a document into the skill. In the SKILL.md, tell the future run to read `templates/email.msg` and the files in
    `templates/email-attachments/` with `read_skill_file`, and, to put the email into a draft with its original look (fonts, colors, links), call `insert_skill_email` with the skill and `templates/email.msg` (add `attach: true` when the user wants the saved attachments sent with it), then change the passages that must differ with `edit_current_body`. Do not retype it with `html`: that cannot carry links or colors. Without `attach: true` the saved attachments are only for reading. A skill's files are written only by `save_skill`: never save an attachment into a skill folder with `get_attachment` or any other tool, and when a skill holds attachments, send those saved files (`attach: true` or `files`), never a fresh copy from the mailbox.
+   Images (a logo, a photo): pass `images` with the full local path of each png, jpg, jpeg or gif (5 MB at most). They are stored under
+   `templates/images/`. In the SKILL.md say what each image is and where it goes, and tell the future run to put it in with
+   `insert_image` (inline in the body) or `add_attachment` (as an attachment), using the full path `read_skill_file` gives for it. Never copy an image into the skill folder by any other tool.
 5. Only after the user agrees, call `save_skill`. Do not call it before. If they ask for changes, change the draft and show it again.
 6. Tell them it is saved and available from the next New chat (the + button), and that they can publish it from the Skills
    screen if their organization has a skill server.

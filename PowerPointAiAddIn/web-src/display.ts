@@ -101,6 +101,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Add designed slide', he: 'הוספת שקופית מעוצבת' },
     description: { en: 'Adds a new slide the assistant designs in HTML; text and tables stay editable.', he: 'מוסיף שקופית חדשה שהעוזר מעצב ב-HTML; הטקסט והטבלאות נשארים ניתנים לעריכה.' },
   },
+  export_image: {
+    label: { en: 'Save picture to a file', he: 'שמירת תמונה לקובץ' },
+    description: { en: 'Saves a picture from a slide as an image file, for example to keep it in a skill.', he: 'שומר תמונה משקופית כקובץ תמונה, למשל כדי לשמור אותה במיומנות.' },
+  },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },
     description: { en: "Reverses the presentation's last action, like Ctrl+Z.", he: 'מבטל את הפעולה האחרונה במצגת, כמו Ctrl+Z.' },

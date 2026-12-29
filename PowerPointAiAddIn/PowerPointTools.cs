@@ -111,6 +111,7 @@ namespace PowerPointAiAddIn
                     case "save": return SavePresentation(input);
                     case "insert_skill_template": return InsertSkillTemplate(input);
                     case "add_html_slide": return AddHtmlSlide(input);
+                    case "export_image": return ExportImagePpt(input);
                     case "apply_theme": return ApplyTheme(input);
                     case "list_themes": return ListThemes();
                     case "undo_last_action": return UndoLastAction();

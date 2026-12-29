@@ -33,6 +33,9 @@ argument-hint: [optional hint for what to type after the name]
    tracked changes, hidden content or speaker notes it saves nothing and returns the list.
    Show that list to the user and ask whether to keep the copy as it is; only if they agree, call `save_skill` again
    with the same arguments and `confirmedDocumentContents` true. If they do not, leave `includeOpenDocument` out.
+   Images (a logo, a photo): pass `images` with the full local path of each png, jpg, jpeg or gif (5 MB at most). They are stored under
+   `templates/images/`. In the SKILL.md say what each image is and where it goes, and tell the future run to put it in with
+   `add_image`, using the full path `read_skill_file` gives for it. Never copy an image into the skill folder by any other tool.
 5. Only after the user agrees, call `save_skill`. Do not call it before. If they ask for changes, change the draft and show it again.
 6. Tell them it is saved and available from the next New chat (the + button), and that they can publish it from the Skills
    screen if their organization has a skill server.
