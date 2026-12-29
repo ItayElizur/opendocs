@@ -13,10 +13,10 @@ namespace WordAiAddIn
     {
         // Same local-file-only rule as every picture tool (PathGuard): a network path would make Windows connect
         // to that server, and a missing file makes AddPicture throw a bare COMException.
-        private static string ValidateLocalImagePath(string path)
+        private static string ValidateLocalImagePath(string path, string tool = "add_image")
         {
             string error = PathGuard.LocalFileError(path);
-            if (error != null) throw new ArgumentException("add_image: " + error);
+            if (error != null) throw new ArgumentException(tool + ": " + error);
             return path.Trim();
         }
 
@@ -49,6 +49,9 @@ namespace WordAiAddIn
         {
             string path = ValidateLocalImagePath(input.GetProperty("path").GetString());
             bool floating = input.TryGetProperty("floating", out var flEl) && flEl.ValueKind == JsonValueKind.True;
+            string alignArg = input.TryGetProperty("align", out var alEl) && alEl.ValueKind == JsonValueKind.String ? alEl.GetString() : null;
+            Word.WdParagraphAlignment alignment = ImageAlignment(alignArg, "add_image");
+            if (floating && alignArg != null) throw new ArgumentException("add_image: align applies to inline images only.");
             int afterBlockIndex = input.TryGetProperty("afterBlockIndex", out var abEl) && abEl.ValueKind == JsonValueKind.Number
                 ? abEl.GetInt32() : int.MinValue; // sentinel: append at end (-1 already means "start of document" in this file's convention)
 
@@ -92,6 +95,12 @@ namespace WordAiAddIn
                 shape.Width = finalWidth;
                 shape.Height = finalHeight;
                 if (altText != null) shape.AlternativeText = altText;
+                if (alignArg != null)
+                {
+                    // In a right-to-left paragraph (a Hebrew document's header) left and right swap: "left" drew on the right (seen live). The image paragraph holds only the picture, so make it left-to-right and left means left.
+                    shape.Range.ParagraphFormat.ReadingOrder = Word.WdReadingOrder.wdReadingOrderLtr;
+                    shape.Range.ParagraphFormat.Alignment = alignment;
+                }
                 // InlineShapes is ordered by document position, not insertion time -
                 // find the real index by position instead of assuming Count-1.
                 int newIndex = -1;
