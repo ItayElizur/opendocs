@@ -2,6 +2,7 @@ import { startAddIn, SHARED_TOOLS, SHARED_TOOL_DISPLAY } from '@officeai/app-she
 import { READER_TOOLS, ALL_TOOLS } from './tools'
 import { POWERPOINT_TOOL_DISPLAY, STARTERS } from './display'
 import { SYSTEM_PROMPT } from './prompt'
+import { prepareHtmlSlide } from './htmlSlides'
 
 // PowerPoint add-in entry point: wires this app's tools (tools.ts), UI text (display.ts) and system prompt
 // (prompt.ts) into the shared app shell (@officeai/app-shell), which holds everything else - the WebView2 bridge,
@@ -18,6 +19,7 @@ startAddIn({
   // per-turn context as slideIndex/shapeIndex (see PowerPointAiAddIn/
   // TaskPaneHost.cs's OnSelectionChanged) and the scope-hint pill reads
   // "Whole deck" rather than Word's "Whole document" when nothing is selected.
+  prepareCalls: { add_html_slide: prepareHtmlSlide },
   useSelectionContext: true,
   scopeUnit: 'deck',
   // PowerPoint has no tracked changes, so the trackChanges slot is "Edits with approval": every tool, asking before each
