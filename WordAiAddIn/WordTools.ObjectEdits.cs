@@ -443,8 +443,12 @@ namespace WordAiAddIn
             }
             // Added at 50x50 pt on purpose: asking for the natural size (-1) made a 0x0 shape in Word, and setting a size on that left a broken
             // shape every later call refused ("drawing operation cannot be applied to the current selection"). The scale calls below give the natural size.
+            // Left 0 in the Add call is the left margin edge (a new header picture is positioned relative to the column), so "left" needs no property
+            // setter at all: in the user's live Word RelativeHorizontalPosition threw "cannot be applied to the current selection". The -999998
+            // constants are not honoured by the Add call (read back as -1638 pt), so centre and right are computed from the text width instead.
             Word.Shape shape = hf.Shapes.AddPicture(imagePath, false, true, 0, 0, 50, 50, at);
             float w = 0, h = 0;
+            string warning = "";
             try
             {
                 shape.LockAspectRatio = Microsoft.Office.Core.MsoTriState.msoFalse;
@@ -457,12 +461,19 @@ namespace WordAiAddIn
                 if (w < 1f || h < 1f) throw new InvalidOperationException("edit_header_footer: could not read the picture's size.");
                 shape.Width = w;
                 shape.Height = h;
-                shape.RelativeHorizontalPosition = Word.WdRelativeHorizontalPosition.wdRelativeHorizontalPositionMargin;
-                shape.RelativeVerticalPosition = Word.WdRelativeVerticalPosition.wdRelativeVerticalPositionParagraph;
-                shape.Left = (float)(align == Word.WdParagraphAlignment.wdAlignParagraphCenter ? Word.WdShapePosition.wdShapeCenter
-                    : align == Word.WdParagraphAlignment.wdAlignParagraphRight ? Word.WdShapePosition.wdShapeRight : Word.WdShapePosition.wdShapeLeft);
-                shape.Top = 0;
-                shape.WrapFormat.Type = wrap;
+                // Best effort: a refusal here must not lose the picture, which is already where "left" wants it.
+                if (align != Word.WdParagraphAlignment.wdAlignParagraphLeft)
+                {
+                    try
+                    {
+                        Word.PageSetup ps = ActiveDoc.Sections[section].PageSetup;
+                        float room = ps.PageWidth - ps.LeftMargin - ps.RightMargin - w;
+                        shape.Left = align == Word.WdParagraphAlignment.wdAlignParagraphRight ? room : room / 2f;
+                    }
+                    catch (Exception ex) { DebugLog.WriteException("floating header image position", ex); warning += " WARNING: the picture could not be moved to the " + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + " (" + ex.Message + "); it is at the left."; }
+                }
+                try { shape.WrapFormat.Type = wrap; }
+                catch (Exception ex) { DebugLog.WriteException("floating header image wrap", ex); warning += " WARNING: the text wrap could not be set (" + ex.Message + "); the picture may sit in front of the text."; }
                 string alt = OptStr(input, "altText");
                 if (alt != null) shape.AlternativeText = alt;
             }
@@ -478,7 +489,7 @@ namespace WordAiAddIn
                     + align.ToString().Replace("wdAlignParagraph", "").ToLowerInvariant() + " margin, text wrap " + wrapName + ". It is anchored in the first text paragraph, so text there shares its line (tabs still reach the right side). The " + which + " text is unchanged."
                     + (typeCode == 2 ? " A different first page is now switched on for this section." : "")
                     + (typeCode == 3 ? " Even-page headers/footers are now switched on for the whole document." : "")
-                    + (unlinked ? " It was linked to the previous section; the link is now broken so the edit stays in this section." : ""),
+                    + (unlinked ? " It was linked to the previous section; the link is now broken so the edit stays in this section." : "") + warning,
                 Mutated = true, Summary = "edit_header_footer add_image",
             };
         }
