@@ -174,7 +174,7 @@ namespace PowerPointAiAddIn
                 {
                     // A table is shown as indexed rows/cells (TableText); ShapeText's flat form stays for find_text and previews.
                     bool isTable = shape.HasTable == Microsoft.Office.Core.MsoTriState.msoTrue;
-                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: " + (isTable ? TableShapeText(shape.Table) : ShapeText(shape) + TextStructure(shape)));
+                    sb.AppendLine($"[{shapeIndex}] {shape.Name}: " + (isTable ? TableShapeText(shape.Table) : ShapeText(shape) + TextStructure(shape) + ShapeBox(shape)));
                 }
                 shapeIndex++;
             }
@@ -183,6 +183,26 @@ namespace PowerPointAiAddIn
             if (!string.IsNullOrWhiteSpace(notesText)) sb.AppendLine("Notes: " + notesText.Replace("\r", " ").Trim());
 
             return new ToolResult { Output = sb.ToString() };
+        }
+
+        // Box, font size and whether the text fits, so the model can fix a spill by looking at the numbers instead of guessing sizes.
+        private static string ShapeBox(PowerPoint.Shape shape)
+        {
+            try
+            {
+                string s = " {box " + Math.Round(shape.Left) + "," + Math.Round(shape.Top) + " " + Math.Round(shape.Width) + "x" + Math.Round(shape.Height) + " pt";
+                if (shape.HasTextFrame == Microsoft.Office.Core.MsoTriState.msoTrue && shape.TextFrame.HasText == Microsoft.Office.Core.MsoTriState.msoTrue)
+                {
+                    PowerPoint.TextRange tr = shape.TextFrame.TextRange;
+                    float size = tr.Font.Size;
+                    s += "; font " + (size > 0 ? Math.Round(size, 1).ToString() + " pt" : "mixed sizes");
+                    bool wraps = shape.TextFrame.WordWrap == Microsoft.Office.Core.MsoTriState.msoTrue;
+                    double over = Math.Max(wraps ? 0 : tr.BoundWidth - shape.Width, tr.BoundHeight - shape.Height);
+                    if (over > 2) s += "; TEXT OVERFLOWS the box (text " + Math.Round(tr.BoundWidth) + "x" + Math.Round(tr.BoundHeight) + " pt) - make the text smaller or the box bigger";
+                }
+                return s + "}";
+            }
+            catch (Exception) { return ""; }
         }
 
         // Recursive listing of a group's contents, nested groups indented in place.
