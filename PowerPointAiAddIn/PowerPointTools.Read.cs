@@ -197,7 +197,7 @@ namespace PowerPointAiAddIn
             if (input.TryGetProperty("shapeIndex", out var si) && si.ValueKind != JsonValueKind.Null)
             {
                 ShapeRef r = ResolveShapeRef(input);
-                DescribeFormats(sb, r.Shape, r.Path, 0, true);
+                DescribeFormats(sb, r.Shape, r.Path, 0);
             }
             else
             {
@@ -206,14 +206,14 @@ namespace PowerPointAiAddIn
                 foreach (PowerPoint.Shape shape in slide.Shapes)
                 {
                     if (shown++ >= MaxFormatShapes) { sb.AppendLine("... " + (slide.Shapes.Count - MaxFormatShapes) + " more shape(s); pass shapeIndex to read one."); break; }
-                    DescribeFormats(sb, shape, i.ToString(), 0, false);
+                    DescribeFormats(sb, shape, i.ToString(), 0);
                     i++;
                 }
             }
             return new ToolResult { Output = sb.ToString() };
         }
 
-        private static void DescribeFormats(StringBuilder sb, PowerPoint.Shape shape, string path, int depth, bool detailed)
+        private static void DescribeFormats(StringBuilder sb, PowerPoint.Shape shape, string path, int depth)
         {
             string indent = new string(' ', depth * 2);
             sb.AppendLine(indent + "[" + path + "] " + shape.Name + " (" + ShapeKindLabel(shape) + ") at " + Math.Round(shape.Left, 1) + "," + Math.Round(shape.Top, 1) + " size " + Math.Round(shape.Width, 1) + "x" + Math.Round(shape.Height, 1)
@@ -221,7 +221,7 @@ namespace PowerPointAiAddIn
             if (shape.Type == Microsoft.Office.Core.MsoShapeType.msoGroup)
             {
                 int i = 0;
-                foreach (PowerPoint.Shape child in shape.GroupItems) { DescribeFormats(sb, child, path + "." + i, depth + 1, detailed); i++; }
+                foreach (PowerPoint.Shape child in shape.GroupItems) { DescribeFormats(sb, child, path + "." + i, depth + 1); i++; }
                 return;
             }
             try

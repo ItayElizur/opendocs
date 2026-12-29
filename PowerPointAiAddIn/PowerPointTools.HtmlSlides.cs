@@ -86,7 +86,9 @@ namespace PowerPointAiAddIn
             foreach (PowerPoint.Shape shape in slide.Shapes)
             {
                 if (shape.Type != Office.MsoShapeType.msoPlaceholder) return false;
-                if (shape.HasTextFrame == Office.MsoTriState.msoTrue && shape.TextFrame.HasText == Office.MsoTriState.msoTrue) return false;
+                // A picture, chart, table or SmartArt in a content placeholder is still a placeholder: only a placeholder that holds text (empty) counts as blank.
+                if (shape.HasTable == Office.MsoTriState.msoTrue || shape.HasChart == Office.MsoTriState.msoTrue || shape.HasSmartArt == Office.MsoTriState.msoTrue) return false;
+                if (shape.HasTextFrame != Office.MsoTriState.msoTrue || shape.TextFrame.HasText == Office.MsoTriState.msoTrue) return false;
             }
             return true;
         }
@@ -126,12 +128,6 @@ namespace PowerPointAiAddIn
             return digit;
         }
 
-        private static bool ContainsHebrew(string text)
-        {
-            foreach (char c in text) if (c >= '\u0590' && c <= '\u05FF') return true;
-            return false;
-        }
-
         private static int MarkRtlInText(PowerPoint.TextRange range, bool neutralsOnly)
         {
             int changed = 0;
@@ -151,7 +147,8 @@ namespace PowerPointAiAddIn
                 ApplyParagraphDirection(paragraph, TextDirection.Rtl);
                 // The converter writes lang="en-US" on every run; PowerPoint then places commas, hyphens and brackets inside Hebrew text as for English
                 // ("word ,word"). Checked in a scratch deck: with the Hebrew language set they land correctly.
-                paragraph.LanguageID = ContainsHebrew(text) ? Office.MsoLanguageID.msoLanguageIDHebrew : Office.MsoLanguageID.msoLanguageIDArabic;
+                int lang = Bidi.RtlLanguageId(text);
+                if (lang > 0) paragraph.LanguageID = (Office.MsoLanguageID)lang;
                 changed++;
             }
             return changed;
