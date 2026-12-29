@@ -28,7 +28,7 @@ namespace PowerPointAiAddIn
 
         // Tools always allowed regardless of editing mode (read-only, no document mutation).
         private static readonly System.Collections.Generic.HashSet<string> AlwaysAllowedTools =
-            new System.Collections.Generic.HashSet<string> { "get_deck_context", "read_slide", "find_text", "read_master", "list_themes",
+            new System.Collections.Generic.HashSet<string> { "get_deck_context", "read_slide", "read_formats", "find_text", "read_master", "list_themes",
                 // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
                 "search_contacts" };
 
@@ -88,6 +88,7 @@ namespace PowerPointAiAddIn
                 {
                     case "get_deck_context": return GetDeckContext();
                     case "read_slide": return ReadSlideView(input);
+                    case "read_formats": return ReadFormats(input);
                     case "find_text": return FindTextPpt(input);
                     case "replace_text": return ReplaceTextPpt(input);
                     case "set_element_text": return SetElementText(input);

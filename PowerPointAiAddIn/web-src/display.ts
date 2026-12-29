@@ -89,6 +89,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'List themes', he: 'רשימת ערכות נושא' },
     description: { en: "Lists the presentation's designs and PowerPoint's own installed themes.", he: 'מציג את העיצובים שבמצגת ואת ערכות הנושא המותקנות של PowerPoint.' },
   },
+  read_formats: {
+    label: { en: 'Read formatting', he: 'קריאת עיצוב' },
+    description: { en: "Reads a slide's shapes: position, size, fill, outline, fonts, spacing, and whether text overflows its box.", he: 'קורא את האובייקטים בשקופית: מיקום, גודל, מילוי, מסגרת, גופנים, מרווחים והאם הטקסט חורג מהתיבה.' },
+  },
   read_master: {
     label: { en: 'Read slide master', he: 'קריאת אב השקופיות' },
     description: { en: 'Lists the slide master\'s or a layout\'s shapes, or the deck\'s layout names.', he: 'מציג את האובייקטים באב השקופיות או בפריסה, או את שמות הפריסות במצגת.' },
@@ -116,6 +120,7 @@ export const POWERPOINT_TOOL_DISPLAY = {
 } satisfies Record<string, ToolDisplayInfo>
 
 export const STARTERS = [
+  { en: 'Create a designed 5-slide presentation about our product', he: 'צור מצגת מעוצבת בת 5 שקופיות על המוצר שלנו' },
   { en: "Improve this slide's title and copy", he: 'שפר את הכותרת והטקסט של השקופית' },
   { en: "Make this slide's bullets more concise", he: 'קצר את התבליטים בשקופית' },
   { en: 'Check the whole deck for typos and fix them', he: 'בדוק שגיאות כתיב בכל המצגת ותקן אותן' },

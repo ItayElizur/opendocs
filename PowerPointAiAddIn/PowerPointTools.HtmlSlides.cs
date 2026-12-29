@@ -30,6 +30,10 @@ namespace PowerPointAiAddIn
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, "html-slide-" + Guid.NewGuid().ToString("N") + ".pptx");
             int inserted;
+            // A new blank deck holds an empty title slide; the designed slides replace it, so the model need not delete it and ask the user to continue.
+            var blank = new System.Collections.Generic.List<int>();
+            for (int i = 1; i <= slides.Count; i++) if (IsBlankSlide(slides[i])) blank.Add(i);
+            if (blank.Count != slides.Count) blank.Clear(); // only when every slide is empty: never delete a slide with anything on it
             try
             {
                 File.WriteAllBytes(file, bytes);
@@ -44,15 +48,26 @@ namespace PowerPointAiAddIn
             // The slide is already in the deck: a failure here must not fail the call, or the model would insert it a second time.
             int rtl = 0;
             string warning = "";
-            try { for (int i = 1; i <= inserted; i++) rtl += MarkRtlInShapes(slides[after + i].Shapes); }
+            try
+            {
+                for (int i = 1; i <= inserted; i++) rtl += MarkRtlInShapes(slides[after + i].Shapes, false);
+                // On a Hebrew/Arabic slide a number or symbol that stands alone (24/7, 1948) was left-aligned by the converter and ends up on the wrong side of its card.
+                if (rtl > 0) for (int i = 1; i <= inserted; i++) MarkRtlInShapes(slides[after + i].Shapes, true);
+            }
             catch (Exception ex)
             {
                 DebugLog.WriteException("add_html_slide right-to-left pass", ex);
                 warning = " WARNING: setting right-to-left failed after " + rtl + " paragraph(s) (" + ex.Message + "); check the slide's Hebrew or Arabic text. Do not insert the slide again.";
             }
+            int first = after + 1;
+            for (int k = blank.Count - 1; k >= 0; k--)
+            {
+                slides[blank[k] <= after ? blank[k] : blank[k] + inserted].Delete();
+                if (blank[k] <= after) first--;
+            }
             return new ToolResult
             {
-                Output = "Inserted " + inserted + " slide(s) after slide " + after + ", now slide " + (after + 1) + (inserted > 1 ? " to " + (after + inserted) : "")
+                Output = "Inserted " + inserted + " slide(s) " + (blank.Count > 0 ? "and removed the " + blank.Count + " empty slide(s) the deck started with" : "after slide " + after) + ", now slide " + first + (inserted > 1 ? " to " + (first + inserted - 1) : "")
                     + " of " + slides.Count + ". Text and tables are editable; fonts are not embedded. " + rtl + " right-to-left paragraph(s) fixed (unsaved until the user saves)." + warning,
                 Mutated = true,
                 Summary = "add_html_slide",
@@ -66,39 +81,74 @@ namespace PowerPointAiAddIn
 
         // Every paragraph holding a Hebrew or Arabic letter becomes right-to-left (and, if it was left-aligned, right-aligned),
         // in text shapes, table cells and groups. Returns how many paragraphs changed.
-        private static int MarkRtlInShapes(System.Collections.IEnumerable shapes)
+        private static bool IsBlankSlide(PowerPoint.Slide slide)
+        {
+            foreach (PowerPoint.Shape shape in slide.Shapes)
+            {
+                if (shape.Type != Office.MsoShapeType.msoPlaceholder) return false;
+                // A picture, chart, table or SmartArt in a content placeholder is still a placeholder: only a placeholder that holds text (empty) counts as blank.
+                if (shape.HasTable == Office.MsoTriState.msoTrue || shape.HasChart == Office.MsoTriState.msoTrue || shape.HasSmartArt == Office.MsoTriState.msoTrue) return false;
+                if (shape.HasTextFrame != Office.MsoTriState.msoTrue || shape.TextFrame.HasText == Office.MsoTriState.msoTrue) return false;
+            }
+            return true;
+        }
+
+        private static int MarkRtlInShapes(System.Collections.IEnumerable shapes, bool neutralsOnly)
         {
             int changed = 0;
             foreach (PowerPoint.Shape shape in shapes)
             {
                 if (shape.Type == Office.MsoShapeType.msoGroup)
                 {
-                    changed += MarkRtlInShapes(shape.GroupItems);
+                    changed += MarkRtlInShapes(shape.GroupItems, neutralsOnly);
                 }
                 else if (shape.HasTable == Office.MsoTriState.msoTrue)
                 {
                     PowerPoint.Table table = shape.Table;
                     for (int r = 1; r <= table.Rows.Count; r++)
                         for (int c = 1; c <= table.Columns.Count; c++)
-                            changed += MarkRtlInText(table.Cell(r, c).Shape.TextFrame.TextRange);
+                            changed += MarkRtlInText(table.Cell(r, c).Shape.TextFrame.TextRange, neutralsOnly);
                 }
                 else if (shape.HasTextFrame == Office.MsoTriState.msoTrue && shape.TextFrame.HasText == Office.MsoTriState.msoTrue)
                 {
-                    changed += MarkRtlInText(shape.TextFrame.TextRange);
+                    changed += MarkRtlInText(shape.TextFrame.TextRange, neutralsOnly);
                 }
             }
             return changed;
         }
 
-        private static int MarkRtlInText(PowerPoint.TextRange range)
+        private static bool HasDigitButNoLetter(string text)
+        {
+            bool digit = false;
+            foreach (char c in text)
+            {
+                if (char.IsLetter(c)) return false;
+                if (char.IsDigit(c)) digit = true;
+            }
+            return digit;
+        }
+
+        private static int MarkRtlInText(PowerPoint.TextRange range, bool neutralsOnly)
         {
             int changed = 0;
             int count = range.Paragraphs().Count;
             for (int i = 1; i <= count; i++)
             {
                 PowerPoint.TextRange paragraph = range.Paragraphs(i, 1);
-                if (!Bidi.ContainsRtl(paragraph.Text)) continue;
+                string text = paragraph.Text;
+                if (neutralsOnly)
+                {
+                    // No letter at all, but a digit: a figure or a code. Words in Latin letters stay as the converter left them.
+                    if (!HasDigitButNoLetter(text)) continue;
+                    ApplyParagraphDirection(paragraph, TextDirection.Rtl);
+                    continue;
+                }
+                if (!Bidi.ContainsRtl(text)) continue;
                 ApplyParagraphDirection(paragraph, TextDirection.Rtl);
+                // The converter writes lang="en-US" on every run; PowerPoint then places commas, hyphens and brackets inside Hebrew text as for English
+                // ("word ,word"). Checked in a scratch deck: with the Hebrew language set they land correctly.
+                int lang = Bidi.RtlLanguageId(text);
+                if (lang > 0) paragraph.LanguageID = (Office.MsoLanguageID)lang;
                 changed++;
             }
             return changed;

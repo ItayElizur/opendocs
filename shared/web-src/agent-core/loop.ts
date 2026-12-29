@@ -56,7 +56,7 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
   transport: AgentTransport
   toolset: Toolset
   events?: AgentLoopEvents<TSnapshot>
-  /** hard cap on model round-trips per run (default 8) */
+  /** hard cap on model round-trips per run (default 30) */
   maxTurns?: number
   /** history cap in messages, trimmed at user-turn boundaries (default 40) */
   maxHistory?: number
@@ -83,6 +83,11 @@ const STALE_TOOL_OUTPUT_MAX = 1_000
 
 /** Cap on consecutive tool-input parse failures (a successful parse resets it); abort beyond it (keeps the model from burning turns on bad JSON) */
 const MAX_INPUT_PARSE_RETRIES = 3
+
+// A designed deck is one tool call per slide plus setup and a check; 8 stopped it halfway and made the model ask the user to type "continue".
+const DEFAULT_MAX_TURNS = 30
+
+const STOPPED_NOTE = '[The user stopped this request before it finished.]'
 
 const TURN_LIMIT_NOTE =
   '[System] The tool-call turn limit for this request has been reached; no more tools may be called this turn. ' +
@@ -511,7 +516,12 @@ export class AgentLoop<TSnapshot = unknown> {
           if (generation !== this.generation || settled) return
           settled = true
           this.running = false
-          this.rollbackFailedRun()
+          // The user pressed stop (or sent a new message over this run): the instruction was heard, so it stays in the history
+          // with a closing assistant turn. Rolling it back made the model forget the topic ("Big Lebowski" became "Interstellar").
+          if (this.cancelled && this.runUserMsg) {
+            this.runUserMsg = null
+            this.history.push({ role: 'assistant', text: STOPPED_NOTE })
+          } else this.rollbackFailedRun()
           this.options.events?.onError?.(error)
         },
       },
@@ -632,7 +642,7 @@ export class AgentLoop<TSnapshot = unknown> {
     }
 
     this.turns++
-    if (this.turns >= (this.options.maxTurns ?? 8)) {
+    if (this.turns >= (this.options.maxTurns ?? DEFAULT_MAX_TURNS)) {
       // Don't throw away the context already gathered: append one no-tools turn for a partial answer
       this.finalizing = true
       this.history.push({ role: 'user', text: TURN_LIMIT_NOTE })

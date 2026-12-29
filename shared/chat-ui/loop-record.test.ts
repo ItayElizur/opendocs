@@ -32,3 +32,20 @@ describe('AgentLoop.recordToolExchange', () => {
     expect(loop.messages.length).toBe(before)
   })
 })
+
+describe('AgentLoop stop', () => {
+  it('keeps the instruction of a run the user stopped, so the next run still knows the topic', () => {
+    let fail: (e: string) => void = () => {}
+    const transport = { stream: (_r: unknown, cb: { onError: (e: string) => void }) => { fail = cb.onError; return { cancel() {} } } } as unknown as AgentTransport
+    const seen: string[] = []
+    const loop = new AgentLoop({ transport, toolset, events: { onError: (e) => seen.push(e) } })
+    loop.run('make a deck about The Big Lebowski')
+    return Promise.resolve().then(() => Promise.resolve()).then(() => {
+      loop.cancel()
+      fail('This operation was aborted')
+      expect(seen).toHaveLength(1)
+      expect(loop.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+      expect(JSON.stringify(loop.messages[0])).toContain('Big Lebowski')
+    })
+  })
+})
