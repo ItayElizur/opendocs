@@ -309,6 +309,9 @@ namespace OfficeAi.Shared
             }
 
             var file = new FileInfo(full);
+            // A stored image (up to SkillSave.MaxImageBytes) is passed on by path like any binary file, not refused for its size.
+            if (file.Length > MaxFileBytes && file.Length <= SkillSave.MaxImageBytes && SkillSave.ImageExtensions.Contains(Path.GetExtension(full).ToLowerInvariant()))
+                return new ToolResult { Output = "'" + path + "' is an image (" + file.Length / 1024 + " KB), too big to show. To use it with a tool that takes a file path (such as inserting an image), pass " + full, Summary = ReadToolName };
             if (file.Length > MaxFileBytes) return Error("'" + path + "' is larger than " + (MaxFileBytes / 1024) + " KB. Its full path is " + full + ".");
             byte[] bytes = File.ReadAllBytes(full);
             Encoding utf16 = bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE ? Encoding.Unicode

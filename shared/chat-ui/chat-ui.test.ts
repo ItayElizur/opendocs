@@ -2170,3 +2170,68 @@ describe('Shift+Enter list continuation', () => {
     expect(onInput).not.toHaveBeenCalled()
   })
 })
+
+describe('renderMarkdown with the tool HTML subset (#232)', () => {
+  it('keeps <u> inside a code span literal', () => {
+    expect(renderMarkdown('Use `<u>hi</u>` now')).toContain('<code>&lt;u&gt;hi&lt;/u&gt;</code>')
+    expect(renderMarkdown('`<u>a` and `b</u>`')).not.toMatch(/<u>/)
+  })
+
+  it('keeps a pipe inside an HTML table cell in its cell', () => {
+    const d = document.createElement('div')
+    d.innerHTML = renderMarkdown('<table><tr><th>A</th></tr><tr><td>x|y</td></tr></table>')
+    expect(d.querySelectorAll('td')).toHaveLength(1)
+    expect(d.querySelector('td')?.textContent).toBe('x|y')
+  })
+
+  it('decodes entities once inside a blockquote', () => {
+    expect(renderMarkdown('> &lt;b&gt;hi&lt;/b&gt;')).toContain('&lt;b&gt;hi&lt;/b&gt;')
+    expect(renderMarkdown('> &lt;b&gt;hi&lt;/b&gt;')).not.toContain('<strong>')
+  })
+
+  it('nests lists inside list items and decodes &amp; in them, leaving no tag visible', () => {
+    const html = renderMarkdown('<ol><li><b>Produce</b>\n<ul><li><b>Dairy &amp; Eggs</b><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>')
+    expect(html).toBe(
+      '<ol><li><strong>Produce</strong><ul><li><strong>Dairy &amp; Eggs</strong><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>',
+    )
+    expect(html).not.toContain('&lt;')
+  })
+
+  it('leaves unbalanced list tags as visible text instead of half-converting them', () => {
+    expect(renderMarkdown('<ul><li>a</li>')).toContain('&lt;ul&gt;')
+  })
+
+  it('markdown with indented items nests and keeps a numbered list start', () => {
+    expect(renderMarkdown('- a\n  - b\n- c')).toBe('<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>')
+    expect(renderMarkdown('3. x\n4. y')).toBe('<ol start="3"><li>x</li><li>y</li></ol>')
+  })
+
+  const render = (s: string): HTMLDivElement => { const d = document.createElement('div'); d.innerHTML = renderMarkdown(s); return d }
+
+  it('draws the allowlisted tags as the markdown elements, with no raw tags left', () => {
+    const d = render('<h2>Plan</h2><p>Hello <b>bold</b> and <i>it</i> and <u>under</u></p><ul><li>one</li><li>two</li></ul><ol><li>a</li><li>b</li></ol><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>')
+    expect(d.querySelector('h2')?.textContent).toBe('Plan')
+    expect(d.querySelector('strong')?.textContent).toBe('bold')
+    expect(d.querySelector('em')?.textContent).toBe('it')
+    expect(d.querySelector('u')?.textContent).toBe('under')
+    expect(d.querySelectorAll('ul li')).toHaveLength(2)
+    expect(d.querySelectorAll('ol li')).toHaveLength(2)
+    expect(d.querySelectorAll('td')).toHaveLength(2)
+    expect(d.textContent).not.toContain('<')
+  })
+
+  it('lets nothing else reach the DOM: other tags, attributes and scripts stay text', () => {
+    const d = render('<script>alert(1)</script><p onclick="x()">hi</p><img src=x onerror=alert(1)><b style="color:red">b</b><a href="javascript:alert(1)">l</a>')
+    expect(d.querySelector('script, img, a, [onclick], [style], [onerror]')).toBeNull()
+    expect(d.textContent).toContain('<script>')
+    expect(d.textContent).toContain('<p onclick="x()">')
+  })
+
+  it('leaves tags inside code alone', () => {
+    const d = render('Use `<b>` like this:\n```html\n<p>hi</p>\n```')
+    expect(d.querySelectorAll('code')).toHaveLength(2)
+    expect(d.querySelector('strong')).toBeNull()
+    expect(d.querySelector('code')?.textContent).toBe('<b>')
+    expect(d.querySelector('pre')?.textContent).toContain('<p>hi</p>')
+  })
+})

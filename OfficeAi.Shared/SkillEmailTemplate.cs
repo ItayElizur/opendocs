@@ -35,14 +35,15 @@ namespace OfficeAi.Shared
         public const string MsgFile = "templates/email.msg";
         public const string AttachmentFolder = "templates/email-attachments/";
         public const int MaxAttachments = 10;
-        private static readonly string[] AttachmentExtensions = { ".msg", ".docx", ".xlsx", ".pptx", ".pdf" };
+        private static readonly string[] AttachmentExtensions = { ".msg", ".docx", ".xlsx", ".pptx", ".pdf", ".png", ".jpg", ".jpeg", ".gif" };
 
         /// <summary>Null when an attachment of this name and size is kept, else why it is not.</summary>
         public static string Classify(string fileName, long size)
         {
             string ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
             if (!AttachmentExtensions.Contains(ext)) return "not a type a skill can read (" + string.Join(", ", AttachmentExtensions) + ")";
-            if (size > SkillCatalog.MaxFileBytes) return "larger than " + SkillCatalog.MaxFileBytes / 1024 + " KB";
+            long limit = SkillSave.LimitFor(fileName);
+            if (size > limit) return "larger than " + limit / 1024 + " KB";
             return null;
         }
 
