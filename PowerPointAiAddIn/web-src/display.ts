@@ -29,6 +29,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Move/resize/reorder shape', he: 'הזזה/שינוי גודל/סדר של אובייקט' },
     description: { en: 'Moves, resizes, or rotates a shape, or changes its stacking order.', he: 'מזיז, משנה גודל או מסובב אובייקט, או משנה את סדר הערימה שלו.' },
   },
+  set_element_link: {
+    label: { en: 'Link shape to a slide', he: 'קישור אובייקט לשקופית' },
+    description: { en: 'Makes a shape jump to another slide when clicked in a slideshow, or removes the link.', he: 'גורם לאובייקט לקפוץ לשקופית אחרת בלחיצה במצגת, או מסיר את הקישור.' },
+  },
   add_shape: {
     label: { en: 'Add shape or text box', he: 'הוספת צורה או תיבת טקסט' },
     description: { en: 'Creates a new shape (such as a rectangle, ellipse, or arrow) or a text box.', he: 'יוצר צורה חדשה (כגון מלבן, אליפסה או חץ) או תיבת טקסט.' },
