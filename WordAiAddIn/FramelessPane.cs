@@ -123,6 +123,8 @@ namespace WordAiAddIn
             grip.MouseEnter += (s, e) => grip.Hot = true;
             grip.MouseLeave += (s, e) => { if (!dragging) grip.Hot = false; };
             grip.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { dragging = true; grip.Capture = true; } };
+            // Capture lost without a MouseUp (Alt-Tab, a dialog): end the drag, or the next pass over the strip would resize the pane.
+            grip.MouseCaptureChanged += (s, e) => { if (!grip.Capture) { dragging = false; grip.Hot = false; } };
             grip.MouseUp += (s, e) => { dragging = false; grip.Capture = false; grip.Hot = grip.ClientRectangle.Contains(e.Location); };
             grip.MouseMove += (s, e) =>
             {
