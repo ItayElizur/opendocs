@@ -12,6 +12,7 @@ namespace OfficeAi.Shared
     public static class SmartArtText
     {
         private const int LeftToRight = 1, RightToLeft = 2; // MsoTextDirection
+        private const int EnglishUs = 1033;           // MsoLanguageID
 
         public static void Set(dynamic node, string text)
         {
@@ -34,6 +35,9 @@ namespace OfficeAi.Shared
                         if (language != 0)
                             foreach (TextSpan span in Bidi.RtlSpans(own))
                                 paragraph.Characters(span.Start + 1, span.Length).LanguageID = language;
+                        if (language != 0)
+                            foreach (TextSpan span in Bidi.LatinSpans(own))
+                                paragraph.Characters(span.Start + 1, span.Length).LanguageID = EnglishUs;
                         break;
                     case TextDirection.Ltr:
                         if ((int)format.TextDirection == RightToLeft) format.TextDirection = LeftToRight;

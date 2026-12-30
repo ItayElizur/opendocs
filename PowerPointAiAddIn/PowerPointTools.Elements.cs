@@ -199,6 +199,9 @@ namespace PowerPointAiAddIn
             if (language == 0) return;
             foreach (TextSpan span in Bidi.RtlSpans(text))
                 paragraph.Characters(span.Start + 1, span.Length).LanguageID = (Microsoft.Office.Core.MsoLanguageID)language;
+            // The Latin runs are English: a Hebrew-default Office leaves the Hebrew language on all new text, which draws "F-16" as "-16F".
+            foreach (TextSpan span in Bidi.LatinSpans(text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDEnglishUS;
         }
 
         private static void ApplyParagraphDirection(PowerPoint.TextRange range, TextDirection direction)
