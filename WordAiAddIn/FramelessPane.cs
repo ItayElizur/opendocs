@@ -13,7 +13,11 @@ namespace WordAiAddIn
     {
         public static readonly bool Enabled = Environment.GetEnvironmentVariable("OPENDOCS_FRAMELESS_PANE") == "1";
 
-        private const int PaneWidthAt96Dpi = 420;
+        private const int PaneWidthAt96Dpi = 420, MinPaneWidthAt96Dpi = 280, GripWidthAt96Dpi = 6;
+
+        // The width the user dragged the pane to, in device pixels; 0 = the default. Static so every window starts there.
+        // shortcut: kept only while Word runs, not saved across restarts; persist it if the prototype ships.
+        private static int _userWidth;
 
         private readonly IntPtr _word;
         private readonly IntPtr _documentArea;
@@ -38,6 +42,7 @@ namespace WordAiAddIn
             _form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual };
             content.Dock = DockStyle.Fill;
             _form.Controls.Add(content);
+            AddGrip();
 
             // A child window, not a popup: it then moves, minimizes and closes with the Word window.
             long style = GetWindowLong(_form.Handle, GWL_STYLE);
@@ -89,12 +94,52 @@ namespace WordAiAddIn
 
                 _full = current;
                 uint dpi = GetDpiForWindow(_word);
-                int width = Math.Min((int)(PaneWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), current.Width / 2);
+                int width = ClampWidth(_userWidth > 0 ? _userWidth : (int)(PaneWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), current.Width);
                 _narrowed = new Rectangle(current.X, current.Y, current.Width - width, current.Height);
                 MoveWindow(_documentArea, _narrowed.X, _narrowed.Y, _narrowed.Width, _narrowed.Height, true);
                 SetWindowPos(_form.Handle, HWND_TOP, _narrowed.Right, current.Y, width, current.Height, SWP_NOACTIVATE);
             }
             catch (Exception ex) { DebugLog.WriteException("FramelessPane.Layout", ex); }
+        }
+
+        private int ClampWidth(int width, int areaWidth)
+        {
+            uint dpi = GetDpiForWindow(_word);
+            int min = (int)(MinPaneWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96);
+            return Math.Max(Math.Min(width, areaWidth * 7 / 10), Math.Min(min, areaWidth / 2));
+        }
+
+        // A strip on the pane's left edge to drag. The pane has no border of its own, so this is its resize handle.
+        private void AddGrip()
+        {
+            uint dpi = GetDpiForWindow(_word);
+            var grip = new Panel { Dock = DockStyle.Left, Width = (int)(GripWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), Cursor = Cursors.SizeWE, BackColor = Color.Transparent };
+            bool dragging = false;
+            grip.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { dragging = true; grip.Capture = true; } };
+            grip.MouseUp += (s, e) => { dragging = false; grip.Capture = false; };
+            grip.MouseMove += (s, e) =>
+            {
+                if (!dragging || _narrowed.IsEmpty) return;
+                try
+                {
+                    // The pane's right edge is fixed; its width is the distance from the pointer to that edge.
+                    // In the Word window's client coordinates, like _full (the form's own Left is not reliable once re-parented).
+                    var pointer = new RECT { Left = Cursor.Position.X, Top = Cursor.Position.Y, Right = Cursor.Position.X, Bottom = Cursor.Position.Y };
+                    MapWindowPoints(IntPtr.Zero, _word, ref pointer, 2);
+                    SetWidth(_full.Right - pointer.Left);
+                }
+                catch (Exception ex) { DebugLog.WriteException("FramelessPane.Drag", ex); }
+            };
+            _form.Controls.Add(grip);
+        }
+
+        private void SetWidth(int width)
+        {
+            width = ClampWidth(width, _full.Width);
+            _userWidth = width;
+            _narrowed = new Rectangle(_narrowed.X, _narrowed.Y, _full.Right - width - _narrowed.X, _narrowed.Height);
+            MoveWindow(_documentArea, _narrowed.X, _narrowed.Y, _narrowed.Width, _narrowed.Height, true);
+            SetWindowPos(_form.Handle, HWND_TOP, _narrowed.Right, _narrowed.Y, width, _narrowed.Height, SWP_NOACTIVATE);
         }
 
         // Gives Word its width back, unless it has already re-laid out by itself.

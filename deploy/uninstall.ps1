@@ -83,6 +83,11 @@ foreach ($appName in $Apps) {
     }
 }
 
+if (($App -eq 'All' -or $App -eq 'Word') -and [Environment]::GetEnvironmentVariable('OPENDOCS_FRAMELESS_PANE', 'User') -and $PSCmdlet.ShouldProcess('OPENDOCS_FRAMELESS_PANE', 'remove user environment variable')) {
+    [Environment]::SetEnvironmentVariable('OPENDOCS_FRAMELESS_PANE', $null, 'User')
+    Write-Host "$removed the user environment variable OPENDOCS_FRAMELESS_PANE."
+}
+
 foreach ($root in $installRoots) {
     $policyPath = Join-Path $root 'policy.json'
     if ($App -eq 'All' -and (Test-Path $policyPath)) {

@@ -5,7 +5,7 @@ the same `TaskPaneHost` in a borderless form instead.
 
 ## Turning it on
 
-Set the user environment variable `OPENDOCS_FRAMELESS_PANE=1`, then restart Word. The ribbon button still shows and hides it.
+Install with `deploy\install.ps1 -App Word -CurrentUser -FramelessPane` (it sets the user environment variable `OPENDOCS_FRAMELESS_PANE=1`; `uninstall.ps1` removes it), or set the variable yourself. Then restart Word. The ribbon button still shows and hides it.
 
 ## Unsupported parts
 
@@ -16,7 +16,7 @@ Set the user environment variable `OPENDOCS_FRAMELESS_PANE=1`, then restart Word
 
 ## Known gaps
 
-No splitter (fixed width), no undocking.
+No undocking. The width is dragged by a 6 px strip on the pane's left edge (minimum 280 px at 96 dpi, at most 70% of the document area) and is remembered only until Word closes.
 
 ## To check in live Word (none of this has been run)
 
