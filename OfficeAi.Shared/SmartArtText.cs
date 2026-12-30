@@ -42,6 +42,14 @@ namespace OfficeAi.Shared
                         break;
                     case TextDirection.Ltr:
                         if ((int)format.TextDirection == RightToLeft) format.TextDirection = LeftToRight;
+                        // A line with a Hebrew word in it: English, the Hebrew runs Hebrew (as MarkLtrHebrew does for ordinary shapes).
+                        int ltrLanguage = Bidi.RtlLanguageId(own);
+                        if (ltrLanguage != 0)
+                        {
+                            paragraph.LanguageID = EnglishUs;
+                            foreach (TextSpan span in Bidi.RtlLetterRuns(own))
+                                paragraph.Characters(span.Start + 1, span.Length).LanguageID = ltrLanguage;
+                        }
                         break;
                 }
             }
