@@ -42,7 +42,7 @@ namespace ExcelAiAddIn
 
             try
             {
-                Excel.Window window = Globals.ThisAddIn.Application.ActiveWindow;
+                Excel.Window window = Book.Windows[1];
                 if (window.FreezePanes)
                 {
                     sb.AppendLine($"Freeze panes: rows={window.SplitRow}, columns={window.SplitColumn}");
@@ -59,7 +59,7 @@ namespace ExcelAiAddIn
             {
                 sb.AppendLine("Defined name (sheet-scoped): " + n.Name + " = " + n.RefersTo);
             }
-            foreach (Excel.Name n in Globals.ThisAddIn.Application.ActiveWorkbook.Names)
+            foreach (Excel.Name n in Book.Names)
             {
                 sb.AppendLine("Defined name (workbook-scoped): " + n.Name + " = " + n.RefersTo);
             }

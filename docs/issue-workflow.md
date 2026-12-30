@@ -20,6 +20,20 @@ Status labels (optional, add only when they apply):
 - `needs-reporter` — waiting on the person who reported the issue, not on the owner.
 - `blocked` — cannot proceed; the ticket says what it is waiting on.
 
+## Severity
+
+Severity says how much harm the problem does. It is separate from size: a small fix can be critical, and a large feature can be low.
+Every bug carries one severity label; other tickets do not need one.
+
+| Label          | Meaning                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `sev:critical` | Can change or expose the wrong content, or lose data.            |
+| `sev:high`     | A feature fails and the user cannot get the task done.           |
+| `sev:low`      | An annoyance, or there is an easy workaround.                    |
+
+Severity sets the order of work, not what the issue agent may take. The owner reviews every `sev:critical` fix and tests it
+in real Office before merging.
+
 ## Triage (once a day, 5-10 minutes)
 
 For each new issue, decide in about a minute:
@@ -87,7 +101,9 @@ then recommend"), so it ends in a recommendation instead of an open-ended search
 
 A GitHub Actions agent (`.github/workflows/issue-agent.yml`, Gemini) triages every new issue and may work on some.
 
-Size and type are separate labels. Size is the agent's call: `bugfix`, `minor` or `major`. Type is the table above.
+Size, severity and type are separate labels. Size is the agent's call: `bugfix`, `minor` or `major`. The agent also sets the severity of bugs (see Severity). Type is the table above.
+
+`major` means the work needs design decisions or is a new feature. The same fix repeated across apps is not `major` by itself.
 
 The agent takes only `bugfix` or `minor` tickets filed or answered by a maintainer, with no `needs-info`, `needs-reporter`, `blocked` or `agent-started` label:
 

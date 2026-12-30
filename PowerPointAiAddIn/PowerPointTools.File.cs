@@ -20,6 +20,7 @@ namespace PowerPointAiAddIn
         // Execute() performs the actual SaveAs with the chosen name and format.
         private static bool ShowSaveAsDialog()
         {
+            ActivePresentation.Windows[1].Activate(); // the dialog saves whichever presentation is in front
             Office.FileDialog dlg = Globals.ThisAddIn.Application.FileDialog[Office.MsoFileDialogType.msoFileDialogSaveAs];
             if (dlg.Show() == 0) return false;
             dlg.Execute();

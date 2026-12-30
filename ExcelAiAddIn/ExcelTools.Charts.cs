@@ -74,7 +74,7 @@ namespace ExcelAiAddIn
             if (op.TryGetProperty("dataRange", out var dr) && dr.ValueKind == JsonValueKind.String)
             {
                 Excel.Worksheet dataSheet = op.TryGetProperty("dataSheet", out var dsEl) && dsEl.ValueKind == JsonValueKind.String
-                    ? (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveWorkbook.Sheets[dsEl.GetString()]
+                    ? (Excel.Worksheet)Book.Sheets[dsEl.GetString()]
                     : Sheet(op);
                 Excel.Range source = dataSheet.Range[dr.GetString()];
                 if (op.TryGetProperty("plotBy", out var pb) && pb.ValueKind == JsonValueKind.String)
@@ -106,7 +106,7 @@ namespace ExcelAiAddIn
             if (op.TryGetProperty("categoryRange", out var catEl) && catEl.ValueKind == JsonValueKind.String)
             {
                 Excel.Worksheet categorySheet = op.TryGetProperty("dataSheet", out var catDsEl) && catDsEl.ValueKind == JsonValueKind.String
-                    ? (Excel.Worksheet)Globals.ThisAddIn.Application.ActiveWorkbook.Sheets[catDsEl.GetString()]
+                    ? (Excel.Worksheet)Book.Sheets[catDsEl.GetString()]
                     : Sheet(op);
                 ApplyChartCategoryRange(chart, categorySheet.Range[catEl.GetString()]);
             }

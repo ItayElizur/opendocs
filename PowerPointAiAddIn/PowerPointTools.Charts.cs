@@ -13,6 +13,7 @@ namespace PowerPointAiAddIn
         // update changes one property per call, so a call is one edit and one undo step.
         private static ToolResult EditChart(JsonElement input)
         {
+            EditToolArgs.CheckPowerPointChart(input);
             string kind = input.GetProperty("kind").GetString();
             switch (kind)
             {

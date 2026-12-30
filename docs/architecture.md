@@ -13,7 +13,7 @@ document window (keyed by `Hwnd`); Outlook attaches one pane per `Explorer` wind
 
 `shared/web-src/{agent-core,ai-provider}` provide the agent loop and multi-provider
 transport (`anthropic`/`gemini`/`deepseek`/`openai`/`custom`), `maxTurns`
-default of 8. Provider/model/key selection, the settings screen, and the transport live
+default of 30. Provider/model/key selection, the settings screen, and the transport live
 once in `shared/web-src/app-shell/` (`getSettings` / `makeTransport` / `onSettingsSave`,
 persisted in WebView `localStorage`, except the API keys, which the host keeps DPAPI-encrypted: see `settings.ts.md`), shared by all four add-ins including Outlook —
 `makeTransport` routes via `streamForProvider` to whichever provider the user picks in
@@ -117,16 +117,16 @@ plus any references, templates or images next to it. Each app has its own skills
   configured AI provider like any other document context; the file itself is never uploaded. The shared tool
   `insert_skill_template` (Word, Excel, PowerPoint; Track Changes and up, like any edit) adds the matching template to the
   OPEN document, with the same path checks as `read_skill_file` (`SkillCatalog.ResolveFile`). It does not create a new
-  document because tools act on the active document and a new one gets its own pane and chat. A `.thmx` can be read but not
+  document because tools act on the pane's own document and a new one gets its own pane and chat. A `.thmx` can be read but not
   applied; the read runs off Office's UI thread (`ReadSkillFileAsync`). A `.pdf` is read in the pane instead (`pdfText.ts`, pdf.js in a web worker, loaded on the first PDF read): the host sends the checked bytes (`skill-file-pdf`) and the page returns the text of the first 40 pages, no layout, images or scanned text; macro-enabled formats are not supported. Insertion into the live app is NOT VERIFIED AGAINST LIVE OFFICE.
 - **Creating and improving skills (issue #185).** `deploy/skills/<App>/create-skill/` (all four apps) ships in the package as an IT
   skill, so users cannot remove it and IT drops it by building the MSI without it. Only when an app has a skill named `create-skill` does
   the page offer `save_skill` (`sharedTools.ts`). It is answered by `PaneHostBase.SaveSkill` ahead of the app's gate, which
   repeats the tier check (Track Changes and up): `SkillSave.Save` writes into the user's own folder only, refuses IT and marketplace skills, checks
   every path and size before writing, and on an update writes only the files listed, first copying the current skill to `.history\<time>\` (the last 5
-  stay). Outlook saves text skills only (no email is copied into a skill, `SaveCopyOfOpenDocument` refuses). `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
-  `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB, as it is: comments and tracked
-  changes go with it. The skill tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
+  stay). Outlook copies no document (`SaveCopyOfOpenDocument` refuses); with `emailId` it stores one email as a `.msg` plus its readable attachments, images included (`SkillEmailTemplate.cs`); in every app `images` (full local paths of png, jpg, jpeg, gif, at most 5 MB each, more than the 256 KB of other files) are stored under `templates/images/` (`SkillImages.cs`) and a tool that takes a file path (`add_image`, `edit_picture`, `insert_image`) uses the path `read_skill_file` returns for them, after the user has seen who is in it. `includeOpenDocument` stores a copy of the open document under `templates/` (Word: `Range.ExportFragment`, because
+  `Document.SaveCopyAs` never returned in a test; Excel and PowerPoint: `SaveCopyAs`), at most 256 KB. The copy is scanned first (`SkillDocumentScan`, Open XML SDK, read-only): comments, tracked changes, hidden text/sheets/slides, and speaker notes
+  properties. If it finds any and `confirmedDocumentContents` is not true, `save_skill` saves nothing and returns the list once; the skill tells the model to show it, ask, and repeat the call with the flag. The flag is the model's word that the user agreed, not a host-side check. The skill also tells the model to show the draft in chat and get a yes first; that is a prompt rule, not a check in the host.
   The Installed tab's cards for the user's own skills have **Restore** (`skill-restore`, `SkillPackage.RestorePrevious`: the newest kept version
   comes back and the current files become a kept version, so a second click undoes the first; a `.opendocs-restore` file in the kept version made by a restore turns the button into **Undo restore**; the markers and `.history` stay). `.opendocs-published.json` stores
   a hash of the files at publish time (`SkillPackage.ContentHash`); a published skill whose files differ shows **Changed since published**. A published skill is

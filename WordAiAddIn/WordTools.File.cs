@@ -17,11 +17,12 @@ namespace WordAiAddIn
         // Dialog.Show() returns -1 when the user confirmed (Word has already saved) and 0 on cancel.
         private static bool ShowSaveAsDialog()
         {
+            ActiveDoc.Activate(); // the built-in dialog saves whichever document is in front
             return Globals.ThisAddIn.Application.Dialogs[Word.WdWordDialog.wdDialogFileSaveAs].Show() != 0;
         }
 
         // insert_skill_template: a skill's .docx inserted into THIS document (Range.InsertFile). Not a new document: tools
-        // act on the active document, and a new one would get its own pane and chat. See WordTools.File.cs.md.
+        // act on the pane's own document, and a new one would get its own pane and chat. See WordTools.File.cs.md.
         private static ToolResult InsertSkillTemplate(JsonElement input)
         {
             string full;
