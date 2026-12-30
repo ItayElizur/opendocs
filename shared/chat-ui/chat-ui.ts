@@ -75,6 +75,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   noticeTruncated:      { en: 'The reply was cut off by the length limit.', he: 'התשובה נקטעה עקב מגבלת האורך.' },
   noticeTurnLimit:      { en: 'The tool-step limit for this request was reached.', he: 'הגעת למגבלת שלבי הכלים לבקשה זו.' },
   noticeContinue:       { en: 'Continue', he: 'המשך' },
+  retry:                { en: 'Retry', he: 'נסה שוב' },
   emptyReply:           { en: '(no reply)', he: '(אין תשובה)' },
   thinking:             { en: 'Thinking', he: 'חושב' },
   settingsProvider:     { en: 'Provider', he: 'ספק' },
@@ -370,8 +371,8 @@ export interface ChatUIHandle {
   confirmAction(spec: ConfirmSpec, signal?: AbortSignal): Promise<boolean>
   /** stoppable=false (a direct tool call) keeps the stop button visible but inert, with a hover note saying why */
   setBusy(busy: boolean, stoppable?: boolean): void
-  /** `detail` (the raw error) rides along as the hover title. */
-  showError(message: string, detail?: string): void
+  /** `detail` (the raw error) rides along as the hover title. `onRetry`, when passed, adds a Retry button that fires once and then removes itself. */
+  showError(message: string, detail?: string, onRetry?: () => void): void
   resetToEmpty(): void
   showHistoric(messages: Array<{ role: 'user' | 'assistant'; text: string }>): void
   /** `preview` is Word's quoted-text-excerpt form; `extent` is Excel/PowerPoint's
@@ -1790,6 +1791,14 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   stopBtn.addEventListener('click', () => {
     if (!stopBtn.classList.contains('unavailable')) options.onStop?.()
   })
+  // Escape stops the run, like the stop button. Not while the key already did something else (closing the "/" list),
+  // while an Approve/Deny card has it (Escape denies there), or while an input method is composing.
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+    if (stopBtn.hidden || stopBtn.classList.contains('unavailable')) return
+    e.preventDefault()
+    options.onStop?.()
+  })
   // Send stays clickable (and the textarea stays enabled, see setBusy below)
   // even while busy, so the user can queue their next message; queueing
   // itself is bootstrap.ts's job - this layer just relays the send (see
@@ -2511,7 +2520,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         }
         const onAbort = (): void => settle(false)
         const onKey = (e: KeyboardEvent): void => {
-          if (e.key === 'Escape') settle(false)
+          if (e.key === 'Escape') { e.preventDefault(); settle(false) } // preventDefault: the panel-wide Escape-to-stop leaves it alone
         }
         approve.addEventListener('click', () => settle(true))
         deny.addEventListener('click', () => settle(false))
@@ -2538,11 +2547,24 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       // or cursor position on an already-focused element.
       if (!busy) textarea.focus()
     },
-    showError(message, detail) {
+    showError(message, detail, onRetry) {
       const div = document.createElement('div')
       div.className = 'ai-msg-error'
       div.textContent = message
       if (detail) div.title = detail
+      if (onRetry) {
+        const btn = document.createElement('button')
+        btn.className = 'ai-notice-action'
+        btn.type = 'button'
+        btn.dataset.t = 'retry'
+        btn.textContent = t('retry')
+        // Removes itself on click so it cannot be double-fired.
+        btn.addEventListener('click', () => {
+          btn.remove()
+          onRetry()
+        })
+        div.appendChild(btn)
+      }
       appendToChat(div)
       scrollToBottom()
     },

@@ -383,3 +383,54 @@ describe('an Excel chart or shape selected instead of cells (#126)', () => {
     expect(root.querySelector('#scopeHintLabel')!.textContent).toContain('2 shapes')
   })
 })
+
+describe('Retry after a failed run', () => {
+  beforeEach(() => { vi.restoreAllMocks(); h.disabledModes = [] })
+  const retryButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.ai-msg-error .ai-notice-action')
+
+  it('replays the failed request, and the model sees it once', async () => {
+    const { root, send } = boot()
+    send('summarize section 1')
+    await flush()
+    h.streams[0]!.cb.onError('The model did not respond in time')
+    await flush()
+    retryButton(root)!.click()
+    await flush()
+    expect(h.streams).toHaveLength(2)
+    expect(h.streams[1]!.req.messages).toHaveLength(1)
+    expect(JSON.stringify(h.streams[1]!.req.messages)).toContain('summarize section 1')
+  })
+
+  it('does not offer Retry once a tool changed the document in the failed run', async () => {
+    const { root, send } = boot()
+    send('fix the title')
+    await flush()
+    h.streams[0]!.cb.onToolCall({ id: 't1', name: 'read_doc', input: {} })
+    h.streams[0]!.cb.onStopReason?.('tool_use')
+    h.streams[0]!.cb.onDone()
+    await flush()
+    h.toolCalls.at(-1)!.resolve({ output: 'ok', isError: false, summary: 'read_doc', mutated: true })
+    await flush()
+    h.streams[1]!.cb.onError('boom')
+    await flush()
+    expect(root.querySelector('.ai-msg-error')).not.toBeNull()
+    expect(retryButton(root)).toBeNull()
+  })
+
+  it('retries the request that failed, not a later one', async () => {
+    const { root, send } = boot()
+    send('first request')
+    await flush()
+    send('second request') // queued behind the running one
+    h.streams[0]!.cb.onError('boom')
+    await flush()
+    expect(h.streams).toHaveLength(2) // the queued message started its own run
+    h.streams[1]!.cb.onDelta('done')
+    h.streams[1]!.cb.onDone()
+    await flush()
+    retryButton(root)!.click()
+    await flush()
+    const sent = JSON.stringify(h.streams.at(-1)!.req.messages)
+    expect(sent.lastIndexOf('first request')).toBeGreaterThan(sent.lastIndexOf('second request'))
+  })
+})

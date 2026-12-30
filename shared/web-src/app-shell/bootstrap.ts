@@ -895,7 +895,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
       ui.setBusy(true)
       persistMessage('user', text)
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
-      loop.run(toModelText(text, skills, loop.messages))
+      startRun(toModelText(text, skills, loop.messages))
     },
     // Only refreshes the saved text and the box; the running conversation keeps the guidelines it started with.
     onReloadDocMessage: () => {
@@ -1077,6 +1077,23 @@ export function startAddIn(config: AddInConfig): AddInShell {
     'Your previous reply was cut off by the length limit. Continue exactly where it stopped. ' +
     'Do not repeat what you already wrote and do not re-apply any edits you already made.'
 
+  // What the last model run was started with, so a failed run can be retried. A run that already changed the document is
+  // not offered a retry: replaying it could apply the same edits twice (the loop drops a failed run from its history).
+  let lastRunText = ''
+  let runMutated = false
+  function startRun(text: string): void {
+    lastRunText = text
+    runMutated = false
+    loop.run(text)
+  }
+  // Takes the text of the run that failed, not lastRunText: a later run may have replaced that by the time Retry is clicked.
+  function retryRun(text: string): void {
+    if (loop.busy || directCallRunning) return
+    ui.beginAssistantMessage()
+    ui.setBusy(true)
+    startRun(text)
+  }
+
   function continueRun(): void {
     if (loop.busy) return
     if (directCallRunning) {
@@ -1088,7 +1105,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // Not persisted to ChatStore as a user message - it is machine-generated
     // plumbing, not something the user typed, and would be confusing in
     // restored history.
-    loop.run(CONTINUE_INSTRUCTION)
+    startRun(CONTINUE_INSTRUCTION)
   }
 
   // Only the user's own model API keys are redacted from what they type; tool inputs and results never are.
@@ -1138,7 +1155,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     pendingQueuedText = null
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    loop.run(toModelText(queued, skills, loop.messages))
+    startRun(toModelText(queued, skills, loop.messages))
   }
 
   const loop = new AgentLoop({
@@ -1168,6 +1185,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
         activeSteps.set(call.id, currentToolGroup.addStep(call.name, call.input))
       },
       onToolExecuted: (event) => {
+        if (event.execution.mutated) runMutated = true
         activeSteps.get(event.call.id)?.complete({
           output: event.execution.output,
           isError: event.execution.isError,
@@ -1212,7 +1230,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
         const placeholder = `[Error: ${shown}]`
         ui.endAssistantMessage('') // the red error line below is the only live display; the placeholder is for saved history
         persistMessage('assistant', placeholder)
-        ui.showError(shown, category ? error : undefined)
+        const retryText = runMutated ? '' : lastRunText
+        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText) : undefined)
         ui.setBusy(false)
         dispatchQueuedIfAny()
       },
