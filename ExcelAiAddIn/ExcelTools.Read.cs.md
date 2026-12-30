@@ -6,7 +6,7 @@
 
 When `get_Value()` returns a `DateTime` whose date part is `1899-12-30` (the OLE Automation day-0 epoch for serials in `[0, 1)`), `ExcelCellValue` emits only `HH:mm:ss` so time-only cells do not show an `1899` date.
 
-Checked in real Excel (16.0): a time-of-day or duration cell (`hh:mm`, `h:mm AM/PM`, `[h]:mm:ss`) does **not** come back from `get_Value()` as a `DateTime`; it is a plain double, so the branch above never fires for it. `ExcelCellValue.IsTimeFormat` therefore reads the cell's `NumberFormat` (a COM call, made only for doubles: once for the whole range when the format is uniform, otherwise per cell up to 500 cells) and prints such a double as `HH:mm:ss` (`36:00:00` for a 1.5-day duration). A `DateTime` is rounded to the second before the midnight test, so a value a millisecond short of midnight reads as the next day. Errors (`#N/A`) still come back as their number (`-2146826246`).
+Checked in real Excel (16.0): a time-of-day or duration cell (`hh:mm`, `h:mm AM/PM`, `[h]:mm:ss`) does **not** come back from `get_Value()` as a `DateTime`; it is a plain double, so the branch above never fires for it. `ExcelCellValue.IsTimeFormat` therefore reads the cell's `NumberFormat` (a COM call, made only for doubles: once for the whole range when the format is uniform, otherwise once per column, and per cell only inside a column that is itself mixed, up to 500 cells) and prints such a double as `HH:mm:ss` (`36:00:00` for a 1.5-day duration). A `DateTime` is rounded to the second before the midnight test, so a value a millisecond short of midnight reads as the next day. Errors (`#N/A`) still come back as their number (`-2146826246`).
 
 ## `ReadFormats` - 200-cell cap
 

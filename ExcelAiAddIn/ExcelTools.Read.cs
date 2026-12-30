@@ -51,9 +51,18 @@ namespace ExcelAiAddIn
             object typed = range.get_Value(Type.Missing);
             // One number format for the whole range when it is uniform (a string; DBNull when mixed); then a few cell lookups at most, and only
             // for doubles (a time cell is a plain double).
+            // Then each column's format once (a table's columns are usually uniform), and per cell only inside a mixed column.
             string uniform = range.NumberFormat as string;
+            var columnFormat = new string[range.Columns.Count + 1];
+            var columnRead = new bool[columnFormat.Length];
             int lookups = 0;
-            Func<int, int, string> formatAt = (r, c) => uniform ?? (++lookups <= 500 ? ((Excel.Range)range.Cells[r, c]).NumberFormat as string : null);
+            Func<int, int, string> formatAt = (r, c) =>
+            {
+                if (uniform != null) return uniform;
+                if (!columnRead[c]) { columnRead[c] = true; columnFormat[c] = ((Excel.Range)range.Columns[c, Type.Missing]).NumberFormat as string; }
+                if (columnFormat[c] != null) return columnFormat[c];
+                return ++lookups <= 500 ? ((Excel.Range)range.Cells[r, c]).NumberFormat as string : null;
+            };
             return new ToolResult { Output = ExcelCellValue.FormatRange(raw, typed, formatAt), Summary = "read_range" };
         }
 
