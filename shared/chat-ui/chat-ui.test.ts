@@ -2235,3 +2235,51 @@ describe('renderMarkdown with the tool HTML subset (#232)', () => {
     expect(d.querySelector('pre')?.textContent).toContain('<p>hi</p>')
   })
 })
+
+describe('Retry after an error', () => {
+  it('shows a Retry button only when a handler is given, and it fires once and goes away', () => {
+    const { root, handle } = setup()
+    handle.showError('plain')
+    expect(root.querySelector('.ai-msg-error button')).toBeNull()
+    const onRetry = vi.fn()
+    handle.showError('timed out', undefined, onRetry)
+    const btn = root.querySelectorAll<HTMLButtonElement>('.ai-msg-error button')
+    expect(btn).toHaveLength(1)
+    expect(btn[0]!.textContent).toBe('Retry')
+    btn[0]!.click()
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    expect(root.querySelector('.ai-msg-error button')).toBeNull()
+  })
+})
+
+describe('Escape stops the run', () => {
+  const press = (el: Element) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+
+  it('acts as the stop button while busy, and does nothing while idle', () => {
+    const onStop = vi.fn()
+    const { root, handle } = setup({ onStop })
+    const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    press(textarea)
+    expect(onStop).not.toHaveBeenCalled()
+    handle.setBusy(true)
+    press(textarea)
+    expect(onStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing for a direct tool call, which cannot be stopped', () => {
+    const onStop = vi.fn()
+    const { root, handle } = setup({ onStop })
+    handle.setBusy(true, false)
+    press(root.querySelector('.ai-textarea')!)
+    expect(onStop).not.toHaveBeenCalled()
+  })
+
+  it('leaves Escape to an Approve/Deny card', () => {
+    const onStop = vi.fn()
+    const { root, handle } = setup({ onStop })
+    handle.setBusy(true)
+    void handle.confirmAction({ title: 'a', rows: [] })
+    press(root.querySelector('.ai-confirm-approve')!)
+    expect(onStop).not.toHaveBeenCalled()
+  })
+})
