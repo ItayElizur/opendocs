@@ -13,6 +13,7 @@ flat table.
 or a Latin first letter with at least as many Hebrew letters as Latin ones, is right-to-left and right-aligned if it was
 left-aligned). Spaces and punctuation of a right-to-left paragraph that need it (`Bidi.RtlSpans`) get the Hebrew
 language ID, because left Latin, PowerPoint draws "iPhone הוא" with no space and moves brackets and the final period.
+The Latin runs (`Bidi.LatinSpans`) get English (1033), so a Hebrew-default Office does not draw `F-16` as `-16F`. A left-to-right paragraph that holds some Hebrew (`Forward (הבא)`) is English with its Hebrew runs (`Bidi.RtlLetterRuns`) marked Hebrew, so its brackets stay put; `add_html_slide` sets the paragraph language first and marks the runs after, for the same reason.
 Verified in real PowerPoint (exported slide images) through the add-in's own `SetText`, loaded by reflection, not through the chat panel.
 
 **Reading (4, always allowed, never gated — `READER_TOOLS` in `tools.ts`)**
