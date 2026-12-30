@@ -114,8 +114,12 @@ namespace OfficeAi.Shared
         private void OnSelectionTimerTick(object sender, EventArgs e)
         {
             _selectionTimer.Stop();
-            _lastSelectionSignature = _pendingSelectionSignature;
-            PostMessage(_pendingSelection);
+            try
+            {
+                _lastSelectionSignature = _pendingSelectionSignature;
+                PostMessage(_pendingSelection);
+            }
+            catch (Exception ex) { DebugLog.WriteException("PaneHostBase.OnSelectionTimerTick", ex); } // a timer tick must not throw into the host's UI thread (#255)
         }
 
         /// <summary>The user pressed the mouse inside the pane's page. Apps override this when a click needs more than the page's own handling.</summary>
@@ -132,6 +136,12 @@ namespace OfficeAi.Shared
         }
 
         private void OnFocusReturnTick(object sender, EventArgs e)
+        {
+            try { FocusReturnTick(); }
+            catch (Exception ex) { _focusReturnTimer.Stop(); DebugLog.WriteException("PaneHostBase.OnFocusReturnTick", ex); }
+        }
+
+        private void FocusReturnTick()
         {
             if (IsDisposed || !IsHandleCreated) { _focusReturnTimer.Stop(); return; }
             IntPtr root = GetAncestor(Handle, GA_ROOT);
