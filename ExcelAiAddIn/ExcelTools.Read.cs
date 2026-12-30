@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using Excel = Microsoft.Office.Interop.Excel;
 using OfficeAi.Shared;
@@ -47,21 +46,10 @@ namespace ExcelAiAddIn
             {
                 return new ToolResult { Output = "Range exceeds 2000-cell cap.", IsError = true, Summary = "read_range" };
             }
-            object[,] values = range.Value2 as object[,];
-            var sb = new System.Text.StringBuilder();
-            if (values == null)
-            {
-                sb.Append(range.Value2 ?? "");
-            }
-            else
-            {
-                for (int r = 1; r <= values.GetLength(0); r++)
-                {
-                    var cells = Enumerable.Range(1, values.GetLength(1)).Select(c => values[r, c]?.ToString() ?? "");
-                    sb.AppendLine(string.Join("\t", cells));
-                }
-            }
-            return new ToolResult { Output = sb.ToString(), Summary = "read_range" };
+            // Also read get_Value() so date cells come back as ISO strings instead of raw serials - see ExcelTools.Read.cs.md.
+            object raw = range.Value2;
+            object typed = range.get_Value(Type.Missing);
+            return new ToolResult { Output = ExcelCellValue.FormatRange(raw, typed), Summary = "read_range" };
         }
 
         private static ToolResult ReadCells(JsonElement input)
@@ -71,8 +59,10 @@ namespace ExcelAiAddIn
             foreach (JsonElement addr in input.GetProperty("addresses").EnumerateArray())
             {
                 string a = addr.GetString();
-                object value = ((Excel.Range)sheet.Range[a]).Value2;
-                sb.AppendLine($"{a}: {value}");
+                Excel.Range cell = sheet.Range[a];
+                object raw = cell.Value2;
+                object typed = cell.get_Value(Type.Missing);
+                sb.AppendLine($"{a}: {ExcelCellValue.Format(raw, typed)}");
             }
             return new ToolResult { Output = sb.ToString(), Summary = "read_cells" };
         }
