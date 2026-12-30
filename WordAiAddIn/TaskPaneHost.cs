@@ -12,6 +12,12 @@ namespace WordAiAddIn
         private readonly int _hwnd;
         private string _chatId;
 
+        // Set by ThisAddIn when the prototype's frameless pane hosts this control (FramelessPane.cs.md).
+        public bool Frameless;
+        public System.Action ClosePaneRequested;
+        protected override bool FramelessChrome { get { return Frameless; } }
+        protected override void OnClosePane() { var close = ClosePaneRequested; if (close != null) close(); }
+
         // Deliberately does not dereference _document here - doing so at this exact
         // COM timing silently kills the add-in connection. See TaskPaneHost.cs.md.
         public TaskPaneHost(Word.Document document, int hwnd) : base("WordAiAddIn")
