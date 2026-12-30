@@ -447,6 +447,46 @@ namespace PowerPointAiAddIn
             return new ToolResult { Output = "Shape order changed (" + order + ") - now at shapeIndex " + newShapeIndex + ". Other shapes on this slide may have shifted index - re-read the slide (read_slide) before addressing another shape by index in the same run.", Mutated = true };
         }
 
+        private static readonly Dictionary<string, PowerPoint.PpActionType> LinkActions = new Dictionary<string, PowerPoint.PpActionType>
+        {
+            ["next"] = PowerPoint.PpActionType.ppActionNextSlide,
+            ["previous"] = PowerPoint.PpActionType.ppActionPreviousSlide,
+            ["first"] = PowerPoint.PpActionType.ppActionFirstSlide,
+            ["last"] = PowerPoint.PpActionType.ppActionLastSlide,
+        };
+
+        // A click-to-jump button for slideshows. The target slide is stored by its SlideID, so the link survives reordering.
+        // Everything is validated before the shape is touched, so a bad index changes nothing.
+        private static ToolResult SetElementLink(JsonElement input)
+        {
+            PowerPoint.Shape shape = ResolveTopLevelShape(input, "set_element_link");
+            string target = input.GetProperty("target").GetString();
+            PowerPoint.Slide slide = null;
+            if (target == "slide")
+            {
+                if (!input.TryGetProperty("targetSlideIndex", out _)) throw new ArgumentException("set_element_link: target \"slide\" needs targetSlideIndex.");
+                slide = ResolveSlide(input, "targetSlideIndex");
+            }
+            else if (target != "none" && !LinkActions.ContainsKey(target))
+                throw new ArgumentException("set_element_link: target must be slide, next, previous, first, last or none.");
+
+            PowerPoint.ActionSetting click = shape.ActionSettings[PowerPoint.PpMouseActivation.ppMouseClick];
+            if (click.Action == PowerPoint.PpActionType.ppActionHyperlink) click.Hyperlink.Delete();
+            if (target == "none")
+            {
+                click.Action = PowerPoint.PpActionType.ppActionNone;
+                return new ToolResult { Output = "Link removed.", Mutated = true };
+            }
+            if (slide != null)
+            {
+                click.Action = PowerPoint.PpActionType.ppActionHyperlink;
+                click.Hyperlink.SubAddress = slide.SlideID + "," + slide.SlideIndex + ",Slide " + slide.SlideIndex;
+                return new ToolResult { Output = "Clicking the shape now jumps to slide " + (slide.SlideIndex - 1) + " (slideshow only).", Mutated = true };
+            }
+            click.Action = LinkActions[target];
+            return new ToolResult { Output = "Clicking the shape now jumps to the " + target + " slide (slideshow only).", Mutated = true };
+        }
+
         private static ToolResult AddTextBox(JsonElement input)
         {
             if (!input.TryGetProperty("text", out _))
