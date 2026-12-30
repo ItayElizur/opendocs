@@ -460,7 +460,7 @@ namespace PowerPointAiAddIn
         private static ToolResult SetElementLink(JsonElement input)
         {
             PowerPoint.Shape shape = ResolveTopLevelShape(input, "set_element_link");
-            string target = input.GetProperty("target").GetString();
+            string target = input.GetProperty("target").GetString() ?? "";
             PowerPoint.Slide slide = null;
             if (target == "slide")
             {
@@ -470,6 +470,9 @@ namespace PowerPointAiAddIn
             else if (target != "none" && !LinkActions.ContainsKey(target))
                 throw new ArgumentException("set_element_link: target must be slide, next, previous, first, last or none.");
 
+            // A group refuses click actions outright (checked in real PowerPoint: "Cannot apply action settings to this shape").
+            if (shape.Type == Microsoft.Office.Core.MsoShapeType.msoGroup)
+                throw new ArgumentException("set_element_link: a group cannot take a link. Call group_element with action:\"ungroup\" first, then link the shape you want.");
             PowerPoint.ActionSetting click = shape.ActionSettings[PowerPoint.PpMouseActivation.ppMouseClick];
             if (click.Action == PowerPoint.PpActionType.ppActionHyperlink) click.Hyperlink.Delete();
             if (target == "none")
