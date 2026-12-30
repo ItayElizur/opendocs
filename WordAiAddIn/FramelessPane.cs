@@ -13,7 +13,7 @@ namespace WordAiAddIn
     {
         public static readonly bool Enabled = Environment.GetEnvironmentVariable("OPENDOCS_FRAMELESS_PANE") == "1";
 
-        private const int PaneWidthAt96Dpi = 420, MinPaneWidthAt96Dpi = 280, GripWidthAt96Dpi = 7;
+        private const int PaneWidthAt96Dpi = 420, MinPaneWidthAt96Dpi = 280, GripWidthAt96Dpi = 5;
 
         // The width the user dragged the pane to, in device pixels; 0 = the default. Static so every window starts there.
         // shortcut: kept only while Word runs, not saved across restarts; persist it if the prototype ships.
@@ -118,10 +118,12 @@ namespace WordAiAddIn
         private void AddGrip()
         {
             uint dpi = GetDpiForWindow(_word);
-            var grip = new Grip { Dock = DockStyle.Left, Width = (int)(GripWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), Cursor = Cursors.SizeWE };
+            var grip = new Grip(OfficeTheme.ReadEffectiveTheme() == "dark") { Dock = DockStyle.Left, Width = (int)(GripWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), Cursor = Cursors.SizeWE };
             bool dragging = false;
+            grip.MouseEnter += (s, e) => grip.Hot = true;
+            grip.MouseLeave += (s, e) => { if (!dragging) grip.Hot = false; };
             grip.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { dragging = true; grip.Capture = true; } };
-            grip.MouseUp += (s, e) => { dragging = false; grip.Capture = false; };
+            grip.MouseUp += (s, e) => { dragging = false; grip.Capture = false; grip.Hot = grip.ClientRectangle.Contains(e.Location); };
             grip.MouseMove += (s, e) =>
             {
                 if (!dragging || _narrowed.IsEmpty) return;
@@ -138,24 +140,34 @@ namespace WordAiAddIn
             _form.Controls.Add(grip);
         }
 
-        // The pane's left edge and drag handle: a mid-grey strip that darkens toward the document (a stand-in for a shadow,
-        // which a child window cannot cast outside its own bounds) with a small grab pill in the middle. Mid-grey reads on
-        // both light and dark Word; the page cannot draw here because this strip sits beside the web view, not over it.
+        // The pane's left edge and drag handle: the pane's own background with a thin hairline, so it reads as the pane's edge
+        // rather than a bar. Pointing at it (or dragging) lights it in the accent colour with a small grab pill. It sits beside
+        // the web view, not over it, so the page cannot draw it; the colours follow Office's theme, which is the page's default.
         private sealed class Grip : Panel
         {
-            public Grip()
+            private readonly Color _back, _line, _accent;
+            private bool _hot;
+
+            public Grip(bool dark)
             {
+                _back = dark ? Color.FromArgb(0x1e, 0x1e, 0x1e) : Color.White;
+                _line = dark ? Color.FromArgb(0x66, 0x66, 0x66) : Color.FromArgb(0xa0, 0xa5, 0xad);
+                _accent = dark ? Color.FromArgb(0x4a, 0x9e, 0xff) : Color.FromArgb(0x18, 0x5a, 0xbd);
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             }
+
+            public bool Hot { get { return _hot; } set { if (_hot != value) { _hot = value; Invalidate(); } } }
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 if (Width <= 0 || Height <= 0) return;
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, Color.FromArgb(0x5f, 0x65, 0x6d), Color.FromArgb(0x9a, 0xa0, 0xa8), 0f))
-                    e.Graphics.FillRectangle(fill, ClientRectangle);
+                var g = e.Graphics;
+                using (var back = new SolidBrush(_back)) g.FillRectangle(back, ClientRectangle);
+                int line = _hot ? Math.Max(2, Width / 2) : 1;
+                using (var edge = new SolidBrush(_hot ? _accent : _line)) g.FillRectangle(edge, 0, 0, line, Height);
+                if (!_hot) return;
                 int pillW = Math.Max(2, Width / 3), pillH = Math.Min(Height, Math.Max(24, Width * 6));
-                using (var pill = new SolidBrush(Color.FromArgb(0xe0, 0xe3, 0xe8)))
-                    e.Graphics.FillRectangle(pill, (Width - pillW) / 2, (Height - pillH) / 2, pillW, pillH);
+                using (var pill = new SolidBrush(_accent)) g.FillRectangle(pill, Width - pillW - 1, (Height - pillH) / 2, pillW, pillH);
             }
         }
 

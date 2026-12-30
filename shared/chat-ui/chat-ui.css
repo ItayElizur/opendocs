@@ -121,6 +121,7 @@
   /* Word's frameless pane (set by setFrameless): Office draws no border or title bar, so the panel draws its own frame. */
   [data-frameless] .ai-dock { border: none; }
   [data-frameless] .ai-panel { box-sizing: border-box; border-top: 3px solid var(--accent); }
+  [data-frameless] .ai-panel-header { border-bottom-color: transparent; }  /* the accent bar marks the top; a second line would not meet Word's ruler line */
 
   /* ---- "earlier conversation" divider. There is no multi-session browser:
      "New chat" just resets the AgentLoop's in-memory context (loop.reset())

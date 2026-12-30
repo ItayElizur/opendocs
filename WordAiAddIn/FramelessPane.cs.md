@@ -9,9 +9,9 @@ Install with `deploy\install.ps1 -App Word -CurrentUser -FramelessPane` (it sets
 
 ## The pane's own edge and Close button
 
-Without Office's title bar the pane draws its own edge: a 3 px accent bar across the top (the page, chat-ui.css), a grey strip on the left that darkens toward the document and carries a small drag handle (`Grip` in `FramelessPane.cs`), and a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again.
+Without Office's title bar the pane draws its own edge: a 3 px accent bar across the top (the page, chat-ui.css), a hairline on the left that lights up in the accent colour with a small grab pill when pointed at, which is the drag handle (`Grip` in `FramelessPane.cs`), no line under the header (it would not meet Word's ruler line), and a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again.
 
-Tried and dropped: an inset, rounded, "floating" pane (a window region plus a gap). Word's own window background shows through the gap and is white even in dark Word, so a bright strip frames the pane. A child window also cannot cast a real shadow outside its bounds, hence the darkened strip.
+Tried and dropped: an inset, rounded, "floating" pane (a window region plus a gap). Word's own window background shows through the gap and is white even in dark Word, so a bright strip frames the pane. A child window also cannot cast a real shadow outside its bounds, so there is no shadow.
 
 ## Unsupported parts
 
