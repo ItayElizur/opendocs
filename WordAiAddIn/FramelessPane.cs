@@ -13,8 +13,7 @@ namespace WordAiAddIn
     {
         public static readonly bool Enabled = Environment.GetEnvironmentVariable("OPENDOCS_FRAMELESS_PANE") == "1";
 
-        private const int PaneWidthAt96Dpi = 420, MinPaneWidthAt96Dpi = 280, GripWidthAt96Dpi = 6;
-        private const int GapAt96Dpi = 6, CornerRadiusAt96Dpi = 8;  // the floating look: a gap above, below and to the right, rounded corners
+        private const int PaneWidthAt96Dpi = 420, MinPaneWidthAt96Dpi = 280, GripWidthAt96Dpi = 7;
 
         // The width the user dragged the pane to, in device pixels; 0 = the default. Static so every window starts there.
         // shortcut: kept only while Word runs, not saved across restarts; persist it if the prototype ships.
@@ -103,17 +102,9 @@ namespace WordAiAddIn
             catch (Exception ex) { DebugLog.WriteException("FramelessPane.Layout", ex); }
         }
 
-        // Puts the form in the slot it owns, inset so Word's own background shows around it, and rounds its corners.
-        // A window region is not anti-aliased and casts no shadow; the page draws the border (chat-ui.css). Not verified in live Word.
         private void PlaceForm(int x, int y, int width, int height)
         {
-            uint dpi = GetDpiForWindow(_word);
-            int scale = dpi == 0 ? 96 : (int)dpi;
-            int gap = GapAt96Dpi * scale / 96, diameter = 2 * CornerRadiusAt96Dpi * scale / 96;
-            int w = Math.Max(1, width - gap), h = Math.Max(1, height - 2 * gap);
-            SetWindowPos(_form.Handle, HWND_TOP, x, y + gap, w, h, SWP_NOACTIVATE);
-            IntPtr region = CreateRoundRectRgn(0, 0, w + 1, h + 1, diameter, diameter);
-            if (region != IntPtr.Zero && SetWindowRgn(_form.Handle, region, true) == 0) DeleteObject(region); // on success the window owns the region
+            SetWindowPos(_form.Handle, HWND_TOP, x, y, width, height, SWP_NOACTIVATE);
         }
 
         private int ClampWidth(int width, int areaWidth)
@@ -127,7 +118,7 @@ namespace WordAiAddIn
         private void AddGrip()
         {
             uint dpi = GetDpiForWindow(_word);
-            var grip = new Panel { Dock = DockStyle.Left, Width = (int)(GripWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), Cursor = Cursors.SizeWE, BackColor = Color.Transparent };
+            var grip = new Grip { Dock = DockStyle.Left, Width = (int)(GripWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), Cursor = Cursors.SizeWE };
             bool dragging = false;
             grip.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) { dragging = true; grip.Capture = true; } };
             grip.MouseUp += (s, e) => { dragging = false; grip.Capture = false; };
@@ -145,6 +136,27 @@ namespace WordAiAddIn
                 catch (Exception ex) { DebugLog.WriteException("FramelessPane.Drag", ex); }
             };
             _form.Controls.Add(grip);
+        }
+
+        // The pane's left edge and drag handle: a mid-grey strip that darkens toward the document (a stand-in for a shadow,
+        // which a child window cannot cast outside its own bounds) with a small grab pill in the middle. Mid-grey reads on
+        // both light and dark Word; the page cannot draw here because this strip sits beside the web view, not over it.
+        private sealed class Grip : Panel
+        {
+            public Grip()
+            {
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                if (Width <= 0 || Height <= 0) return;
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle, Color.FromArgb(0x5f, 0x65, 0x6d), Color.FromArgb(0x9a, 0xa0, 0xa8), 0f))
+                    e.Graphics.FillRectangle(fill, ClientRectangle);
+                int pillW = Math.Max(2, Width / 3), pillH = Math.Min(Height, Math.Max(24, Width * 6));
+                using (var pill = new SolidBrush(Color.FromArgb(0xe0, 0xe3, 0xe8)))
+                    e.Graphics.FillRectangle(pill, (Width - pillW) / 2, (Height - pillH) / 2, pillW, pillH);
+            }
         }
 
         private void SetWidth(int width)
@@ -200,8 +212,5 @@ namespace WordAiAddIn
         [DllImport("user32.dll")] private static extern bool MoveWindow(IntPtr hwnd, int x, int y, int width, int height, bool repaint);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
         [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
-        [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
-        [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int ellipseWidth, int ellipseHeight);
-        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
     }
 }

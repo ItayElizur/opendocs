@@ -7,9 +7,11 @@ the same `TaskPaneHost` in a borderless form instead.
 
 Install with `deploy\install.ps1 -App Word -CurrentUser -FramelessPane` (it sets the user environment variable `OPENDOCS_FRAMELESS_PANE=1`; `uninstall.ps1` removes it), or set the variable yourself. Then restart Word. The ribbon button still shows and hides it.
 
-## The pane's own frame and Close button
+## The pane's own edge and Close button
 
-Without Office's title bar the page draws the pane's edge itself: a 2 px accent-coloured border and a tinted header (chosen from the mockups, option D), plus a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again. The floating look: the form is inset 6 px above, below and to the right so Word's own background shows around it, and its corners are cut with a window region (8 px). A region is not anti-aliased and has no shadow, so the corners are slightly rough; if they look bad in live Word, the fallback is no region and a neutral border.
+Without Office's title bar the pane draws its own edge: a 3 px accent bar across the top (the page, chat-ui.css), a grey strip on the left that darkens toward the document and carries a small drag handle (`Grip` in `FramelessPane.cs`), and a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again.
+
+Tried and dropped: an inset, rounded, "floating" pane (a window region plus a gap). Word's own window background shows through the gap and is white even in dark Word, so a bright strip frames the pane. A child window also cannot cast a real shadow outside its bounds, hence the darkened strip.
 
 ## Unsupported parts
 
