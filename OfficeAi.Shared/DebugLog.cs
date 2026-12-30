@@ -32,6 +32,18 @@ namespace OfficeAi.Shared
             catch { /* logging must never break the tool it's diagnosing */ }
         }
 
+        // Logs an exception that nothing caught, then lets it carry on (this does not swallow it). One line pair per
+        // crash, so it costs nothing until something goes wrong.
+        public static void HookUnhandled() { AppDomain.CurrentDomain.UnhandledException += OnUnhandled; }
+        public static void UnhookUnhandled() { AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; }
+
+        private static void OnUnhandled(object sender, UnhandledExceptionEventArgs e)
+        {
+            var ex = e.ExceptionObject as Exception;
+            if (ex != null) WriteException("UnhandledException (terminating=" + e.IsTerminating + ")", ex);
+            else Write("UnhandledException (terminating=" + e.IsTerminating + ") " + e.ExceptionObject);
+        }
+
         public static void WriteException(string context, Exception ex)
         {
             Write(context + " FAILED: " + ex.GetType().FullName + " HResult=0x" + ex.HResult.ToString("X8") + " Message=" + ex.Message);

@@ -69,6 +69,7 @@ namespace OutlookAiAddIn
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+            DebugLog.HookUnhandled(); // #255: a crash leaves a line in OpenDocsDebug.log
             // Deliberately NO pane creation here. Outlook disables add-ins whose
             // median startup exceeds ~1s over 5 launches, and building a
             // WebView2 CustomTaskPane is well over that budget. Panes are
@@ -85,6 +86,7 @@ namespace OutlookAiAddIn
 
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
+            DebugLog.UnhookUnhandled();
             try { if (_explorers != null) _explorers.NewExplorer -= Explorers_NewExplorer; }
             catch { }
 
