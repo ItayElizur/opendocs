@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using Excel = Microsoft.Office.Interop.Excel;
 using OfficeAi.Shared;
@@ -47,21 +46,24 @@ namespace ExcelAiAddIn
             {
                 return new ToolResult { Output = "Range exceeds 2000-cell cap.", IsError = true, Summary = "read_range" };
             }
-            object[,] values = range.Value2 as object[,];
-            var sb = new System.Text.StringBuilder();
-            if (values == null)
+            // Also read get_Value() so date cells come back as ISO strings instead of raw serials - see ExcelTools.Read.cs.md.
+            object raw = range.Value2;
+            object typed = range.get_Value(Type.Missing);
+            // One number format for the whole range when it is uniform (a string; DBNull when mixed); then a few cell lookups at most, and only
+            // for doubles (a time cell is a plain double).
+            // Then each column's format once (a table's columns are usually uniform), and per cell only inside a mixed column.
+            string uniform = range.NumberFormat as string;
+            var columnFormat = new string[range.Columns.Count + 1];
+            var columnRead = new bool[columnFormat.Length];
+            int lookups = 0;
+            Func<int, int, string> formatAt = (r, c) =>
             {
-                sb.Append(range.Value2 ?? "");
-            }
-            else
-            {
-                for (int r = 1; r <= values.GetLength(0); r++)
-                {
-                    var cells = Enumerable.Range(1, values.GetLength(1)).Select(c => values[r, c]?.ToString() ?? "");
-                    sb.AppendLine(string.Join("\t", cells));
-                }
-            }
-            return new ToolResult { Output = sb.ToString(), Summary = "read_range" };
+                if (uniform != null) return uniform;
+                if (!columnRead[c]) { columnRead[c] = true; columnFormat[c] = ((Excel.Range)range.Columns[c, Type.Missing]).NumberFormat as string; }
+                if (columnFormat[c] != null) return columnFormat[c];
+                return ++lookups <= 500 ? ((Excel.Range)range.Cells[r, c]).NumberFormat as string : null;
+            };
+            return new ToolResult { Output = ExcelCellValue.FormatRange(raw, typed, formatAt), Summary = "read_range" };
         }
 
         private static ToolResult ReadCells(JsonElement input)
@@ -71,8 +73,10 @@ namespace ExcelAiAddIn
             foreach (JsonElement addr in input.GetProperty("addresses").EnumerateArray())
             {
                 string a = addr.GetString();
-                object value = ((Excel.Range)sheet.Range[a]).Value2;
-                sb.AppendLine($"{a}: {value}");
+                Excel.Range cell = sheet.Range[a];
+                object raw = cell.Value2;
+                object typed = cell.get_Value(Type.Missing);
+                sb.AppendLine($"{a}: {ExcelCellValue.Format(raw, typed, () => cell.NumberFormat as string)}");
             }
             return new ToolResult { Output = sb.ToString(), Summary = "read_cells" };
         }
