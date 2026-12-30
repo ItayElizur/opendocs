@@ -1084,11 +1084,12 @@ export function startAddIn(config: AddInConfig): AddInShell {
     runMutated = false
     loop.run(text)
   }
-  function retryRun(): void {
+  // Takes the text of the run that failed, not lastRunText: a later run may have replaced that by the time Retry is clicked.
+  function retryRun(text: string): void {
     if (loop.busy || directCallRunning) return
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    startRun(lastRunText)
+    startRun(text)
   }
 
   function continueRun(): void {
@@ -1227,7 +1228,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
         const placeholder = `[Error: ${shown}]`
         ui.endAssistantMessage('') // the red error line below is the only live display; the placeholder is for saved history
         persistMessage('assistant', placeholder)
-        ui.showError(shown, category ? error : undefined, runMutated || !lastRunText ? undefined : () => retryRun())
+        const retryText = runMutated ? '' : lastRunText
+        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText) : undefined)
         ui.setBusy(false)
         dispatchQueuedIfAny()
       },
