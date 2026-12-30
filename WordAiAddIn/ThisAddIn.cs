@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.Office.Tools;
 using OfficeAi.Shared;
@@ -117,6 +117,11 @@ namespace WordAiAddIn
                 TaskPaneHost control = new TaskPaneHost(doc, hwnd);
                 PaneEntry entry = new PaneEntry { Control = control, Doc = doc };
                 if (FramelessPane.Enabled) entry.Frameless = FramelessPane.TryCreate(hwnd, control);
+                if (entry.Frameless != null)
+                {
+                    control.Frameless = true;
+                    control.ClosePaneRequested = () => { entry.Visible = false; };
+                }
                 if (entry.Frameless == null)
                 {
                     entry.Pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);

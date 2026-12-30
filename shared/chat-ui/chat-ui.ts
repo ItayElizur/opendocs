@@ -28,6 +28,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   stopDirect:           { en: "A direct tool call can't be stopped", he: 'לא ניתן לעצור הרצה ישירה של כלי' },
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
+  closePane:            { en: 'Close pane', he: 'סגור חלונית' },
   conversation:         { en: 'Conversation', he: 'שיחה' },
   marketplace:          { en: 'Skills', he: 'כישורים' },
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
@@ -403,6 +404,8 @@ export interface ChatUIHandle {
    * using Office's theme before calling this; chat-ui.ts never resolves
    * 'default' itself, since it has no access to Office's registry state.
    */
+  /** Word's frameless prototype: the pane has no title bar of its own, so show a frame and a Close button. `onClose` hides the pane. */
+  setFrameless(on: boolean, onClose?: () => void): void
   setTheme(theme: 'light' | 'dark'): void
   /**
    * Paints the already-resolved binary language - the host (bootstrap.ts)
@@ -794,6 +797,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <button class="ai-header-btn" data-t-title="conversation" aria-current="page">${CHAT_ICON}</button>
           ${options.marketplace ? `<button class="ai-header-btn" data-t-title="marketplace">${MARKET_ICON}</button>` : ''}
           <button class="ai-header-btn" data-t-title="settings">&#9881;</button>
+          <span class="ai-header-sep" hidden></span>
+          <button class="ai-header-btn ai-close-pane" data-t-title="closePane" hidden>&#10005;</button>
         </div>
         <div class="ai-settings-panel" id="settingsPanel">
           <h4 data-t="settingsTitle">OpenDocs Settings</h4>
@@ -2639,6 +2644,13 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     },
     openSettings() {
       openSettingsView()
+    },
+    setFrameless(on, onClose) {
+      root.toggleAttribute('data-frameless', on)
+      root.querySelector<HTMLElement>('.ai-header-sep')!.hidden = !on
+      const closeBtn = root.querySelector<HTMLButtonElement>('.ai-close-pane')!
+      closeBtn.hidden = !on
+      closeBtn.onclick = on && onClose ? () => onClose() : null
     },
     setTheme(theme) {
       applyTheme(theme)

@@ -41,6 +41,8 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   requestHistory: () => {},
   requestOfficeLanguage: () => {},
   requestOfficeTheme: () => {},
+  requestPaneChrome: () => {},
+  requestClosePane: () => {},
   requestPromptContext: () => {},
   saveDocSettings: () => {},
 }))

@@ -120,6 +120,12 @@ namespace OfficeAi.Shared
         /// <summary>The user pressed the mouse inside the pane's page. Apps override this when a click needs more than the page's own handling.</summary>
         protected virtual void OnPaneClick() { }
 
+        /// <summary>True when the host shows the pane without Office's own title bar and border, so the page draws a frame and a Close button.</summary>
+        protected virtual bool FramelessChrome { get { return false; } }
+
+        /// <summary>The page's Close button (frameless mode only).</summary>
+        protected virtual void OnClosePane() { }
+
         /// <summary>Gives the pane's page keyboard focus.</summary>
         protected void FocusPage() { _bridge.WebView.Focus(); }
 
@@ -391,6 +397,13 @@ namespace OfficeAi.Shared
                     break;
                 case "pane-click":
                     OnPaneClick();
+                    break;
+                // Word's frameless prototype only: whether Office draws the pane's frame, and the page's own Close button.
+                case "load-pane-chrome":
+                    PostMessage(new { kind = "pane-chrome", frameless = FramelessChrome });
+                    break;
+                case "close-pane":
+                    OnClosePane();
                     break;
                 // The app's system message, shared by every document (one file per app; see DocSettingsStore).
                 case "load-doc-settings":

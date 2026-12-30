@@ -2235,3 +2235,28 @@ describe('renderMarkdown with the tool HTML subset (#232)', () => {
     expect(d.querySelector('pre')?.textContent).toContain('<p>hi</p>')
   })
 })
+
+describe('frameless pane chrome', () => {
+  it('shows the frame and a Close button only when the host asks, and Close calls back once per click', () => {
+    const { root, handle } = setup()
+    const close = root.querySelector<HTMLButtonElement>('.ai-close-pane')!
+    expect(close.hidden).toBe(true)
+    expect(root.hasAttribute('data-frameless')).toBe(false)
+    const onClose = vi.fn()
+    handle.setFrameless(true, onClose)
+    expect(close.hidden).toBe(false)
+    expect(root.hasAttribute('data-frameless')).toBe(true)
+    close.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    handle.setFrameless(false)
+    expect(close.hidden).toBe(true)
+    close.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the Close button in the panel language', () => {
+    const { root, handle } = setup()
+    handle.setLang('he')
+    expect(root.querySelector<HTMLButtonElement>('.ai-close-pane')!.title).toBe('סגור חלונית')
+  })
+})

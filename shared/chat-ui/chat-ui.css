@@ -115,6 +115,13 @@
   /* The screen on show (chat or settings): the header keeps the same buttons everywhere and marks this one. */
   .ai-header-btn[aria-current='page'] { background: var(--docs-brand-ghost); color: var(--color-brand-secondary); }
   .ai-header-btn[hidden] { display: none; }
+  .ai-header-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--color-border-strong); align-self: center; }
+  .ai-header-sep[hidden] { display: none; }
+
+  /* Word's frameless pane (set by setFrameless): Office draws no border or title bar, so the panel draws its own frame. */
+  [data-frameless] .ai-dock { border: none; }
+  [data-frameless] .ai-panel { box-sizing: border-box; border: 2px solid var(--accent); }
+  [data-frameless] .ai-panel-header { background: color-mix(in srgb, var(--accent) 10%, var(--color-bg-page)); border-bottom-color: color-mix(in srgb, var(--accent) 22%, var(--color-bg-page)); }
 
   /* ---- "earlier conversation" divider. There is no multi-session browser:
      "New chat" just resets the AgentLoop's in-memory context (loop.reset())

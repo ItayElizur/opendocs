@@ -149,6 +149,8 @@ export interface BridgeHandlers {
    * per pane lifetime.
    */
   onOfficeThemeLoaded(theme: 'light' | 'dark'): void
+  /** Sent once in answer to requestPaneChrome(): true when the host shows the pane without Office's own frame (Word prototype). */
+  onPaneChrome?(frameless: boolean): void
   /** Office's own UI display language, read once when the pane boots and sent once
    * in response to requestOfficeLanguage() (see `bridge.ts.md`); only "he"/"en" are
    * supported, any other Office UI language resolves to "en" server-side. */
@@ -320,6 +322,10 @@ export function initBridge(handlers: BridgeHandlers): void {
       const theme = (data as unknown as { theme: string }).theme
       handlers.onOfficeThemeLoaded(theme === 'dark' ? 'dark' : 'light')
     }
+    if (data.kind === 'pane-chrome') {
+      handlers.onPaneChrome?.((data as unknown as { frameless: boolean }).frameless === true)
+      return
+    }
     if (data.kind === 'office-language') {
       const language = (data as unknown as { language: string }).language
       handlers.onOfficeLanguageLoaded(language === 'he' ? 'he' : 'en')
@@ -344,6 +350,14 @@ export function requestDocSettings(): void {
 
 export function requestOfficeTheme(): void {
   chrome.webview.postMessage({ kind: 'load-theme' })
+}
+
+export function requestPaneChrome(): void {
+  chrome.webview.postMessage({ kind: 'load-pane-chrome' })
+}
+
+export function requestClosePane(): void {
+  chrome.webview.postMessage({ kind: 'close-pane' })
 }
 
 export function requestOfficeLanguage(): void {

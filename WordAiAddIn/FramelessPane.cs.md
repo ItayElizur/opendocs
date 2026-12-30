@@ -7,6 +7,10 @@ the same `TaskPaneHost` in a borderless form instead.
 
 Install with `deploy\install.ps1 -App Word -CurrentUser -FramelessPane` (it sets the user environment variable `OPENDOCS_FRAMELESS_PANE=1`; `uninstall.ps1` removes it), or set the variable yourself. Then restart Word. The ribbon button still shows and hides it.
 
+## The pane's own frame and Close button
+
+Without Office's title bar the page draws the pane's edge itself: a 2 px accent-coloured border and a tinted header (chosen from the mockups, option D), plus a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again. Not done: the mockup's outer margin and rounded corners (the border sits on the window edge).
+
 ## Unsupported parts
 
 - `_WwF` is the class of Word's document-area window. It is not a public contract and can change between Word versions.

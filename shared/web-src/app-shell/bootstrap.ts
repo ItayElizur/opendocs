@@ -31,6 +31,8 @@ import {
   requestHistory,
   requestOfficeLanguage,
   requestOfficeTheme,
+  requestPaneChrome,
+  requestClosePane,
   readSkillPdf,
   requestPromptContext,
   saveDocSettings,
@@ -1242,6 +1244,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // Fires exactly once per pane lifetime - the one-shot reply to
     // requestOfficeTheme() below (see OfficeAi.Shared/OfficeTheme.cs; there
     // is no later push to handle, by design).
+    onPaneChrome: (frameless) => ui.setFrameless(frameless, requestClosePane),
     onOfficeThemeLoaded: (officeTheme) => {
       lastKnownOfficeTheme = officeTheme
       if (currentThemePref === 'default') ui.setTheme(officeTheme)
@@ -1269,6 +1272,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   requestHistory()
   requestDocSettings()
   requestOfficeTheme()
+  requestPaneChrome()
   requestOfficeLanguage()
   requestPromptContext()
 
