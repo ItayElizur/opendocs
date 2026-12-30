@@ -14,6 +14,7 @@ namespace WordAiAddIn
         public static readonly bool Enabled = Environment.GetEnvironmentVariable("OPENDOCS_FRAMELESS_PANE") == "1";
 
         private const int PaneWidthAt96Dpi = 420, MinPaneWidthAt96Dpi = 280, GripWidthAt96Dpi = 6;
+        private const int GapAt96Dpi = 6, CornerRadiusAt96Dpi = 8;  // the floating look: a gap above, below and to the right, rounded corners
 
         // The width the user dragged the pane to, in device pixels; 0 = the default. Static so every window starts there.
         // shortcut: kept only while Word runs, not saved across restarts; persist it if the prototype ships.
@@ -88,7 +89,7 @@ namespace WordAiAddIn
                     if (current == _narrowed) return;
                     _full = Rectangle.FromLTRB(current.Left, current.Top, _full.Right, current.Bottom);
                     _narrowed = current;
-                    SetWindowPos(_form.Handle, HWND_TOP, current.Right, current.Top, _full.Right - current.Right, current.Height, SWP_NOACTIVATE);
+                    PlaceForm(current.Right, current.Top, _full.Right - current.Right, current.Height);
                     return;
                 }
 
@@ -97,9 +98,22 @@ namespace WordAiAddIn
                 int width = ClampWidth(_userWidth > 0 ? _userWidth : (int)(PaneWidthAt96Dpi * (dpi == 0 ? 96 : dpi) / 96), current.Width);
                 _narrowed = new Rectangle(current.X, current.Y, current.Width - width, current.Height);
                 MoveWindow(_documentArea, _narrowed.X, _narrowed.Y, _narrowed.Width, _narrowed.Height, true);
-                SetWindowPos(_form.Handle, HWND_TOP, _narrowed.Right, current.Y, width, current.Height, SWP_NOACTIVATE);
+                PlaceForm(_narrowed.Right, current.Y, width, current.Height);
             }
             catch (Exception ex) { DebugLog.WriteException("FramelessPane.Layout", ex); }
+        }
+
+        // Puts the form in the slot it owns, inset so Word's own background shows around it, and rounds its corners.
+        // A window region is not anti-aliased and casts no shadow; the page draws the border (chat-ui.css). Not verified in live Word.
+        private void PlaceForm(int x, int y, int width, int height)
+        {
+            uint dpi = GetDpiForWindow(_word);
+            int scale = dpi == 0 ? 96 : (int)dpi;
+            int gap = GapAt96Dpi * scale / 96, diameter = 2 * CornerRadiusAt96Dpi * scale / 96;
+            int w = Math.Max(1, width - gap), h = Math.Max(1, height - 2 * gap);
+            SetWindowPos(_form.Handle, HWND_TOP, x, y + gap, w, h, SWP_NOACTIVATE);
+            IntPtr region = CreateRoundRectRgn(0, 0, w + 1, h + 1, diameter, diameter);
+            if (region != IntPtr.Zero && SetWindowRgn(_form.Handle, region, true) == 0) DeleteObject(region); // on success the window owns the region
         }
 
         private int ClampWidth(int width, int areaWidth)
@@ -139,7 +153,7 @@ namespace WordAiAddIn
             _userWidth = width;
             _narrowed = new Rectangle(_narrowed.X, _narrowed.Y, _full.Right - width - _narrowed.X, _narrowed.Height);
             MoveWindow(_documentArea, _narrowed.X, _narrowed.Y, _narrowed.Width, _narrowed.Height, true);
-            SetWindowPos(_form.Handle, HWND_TOP, _narrowed.Right, _narrowed.Y, width, _narrowed.Height, SWP_NOACTIVATE);
+            PlaceForm(_narrowed.Right, _narrowed.Y, width, _narrowed.Height);
         }
 
         // Gives Word its width back, unless it has already re-laid out by itself.
@@ -186,5 +200,8 @@ namespace WordAiAddIn
         [DllImport("user32.dll")] private static extern bool MoveWindow(IntPtr hwnd, int x, int y, int width, int height, bool repaint);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
         [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int ellipseWidth, int ellipseHeight);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
     }
 }

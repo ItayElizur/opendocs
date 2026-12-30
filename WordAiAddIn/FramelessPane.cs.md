@@ -9,7 +9,7 @@ Install with `deploy\install.ps1 -App Word -CurrentUser -FramelessPane` (it sets
 
 ## The pane's own frame and Close button
 
-Without Office's title bar the page draws the pane's edge itself: a 2 px accent-coloured border and a tinted header (chosen from the mockups, option D), plus a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again. Not done: the mockup's outer margin and rounded corners (the border sits on the window edge).
+Without Office's title bar the page draws the pane's edge itself: a 2 px accent-coloured border and a tinted header (chosen from the mockups, option D), plus a Close button in the header. The page learns it is frameless from the host (`load-pane-chrome` / `pane-chrome`, `TaskPaneHost.Frameless`), and the button sends `close-pane`, which hides the pane. The ribbon button shows it again. The floating look: the form is inset 6 px above, below and to the right so Word's own background shows around it, and its corners are cut with a window region (8 px). A region is not anti-aliased and has no shadow, so the corners are slightly rough; if they look bad in live Word, the fallback is no region and a neutral border.
 
 ## Unsupported parts
 
