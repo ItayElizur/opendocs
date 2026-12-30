@@ -48,6 +48,61 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal("", ExcelCellValue.Format(null, null));
         }
 
+        [Theory]
+        [InlineData("hh:mm", true)]
+        [InlineData("h:mm AM/PM", true)]
+        [InlineData("[$-F400]h:mm:ss AM/PM", true)]   // Hebrew-locale time format from a real workbook
+        [InlineData("[h]:mm:ss", true)]
+        [InlineData("mm:ss", true)]
+        [InlineData("yyyy-mm-dd hh:mm", false)]       // has a date part
+        [InlineData("dd/mm/yyyy", false)]
+        [InlineData("mm", false)]                      // month, not minutes
+        [InlineData("0%", false)]
+        [InlineData("General", false)]
+        [InlineData("0.00 \"sec\"", false)]            // quoted text
+        [InlineData("[Red]#,##0", false)]
+        [InlineData(null, false)]
+        public void RecognisesTimeFormats(string format, bool expected)
+        {
+            Assert.Equal(expected, ExcelCellValue.IsTimeFormat(format));
+        }
+
+        [Fact]
+        public void FormatsTimeAndDurationCellsFromTheirNumberFormat()
+        {
+            // Excel returns these as plain doubles (checked in real Excel), so the number format decides.
+            Assert.Equal("10:05:00", ExcelCellValue.Format(0.420138888888889, 0.420138888888889, () => "[$-F400]h:mm:ss AM/PM"));
+            Assert.Equal("18:00:00", ExcelCellValue.Format(0.75, 0.75, () => "h:mm AM/PM"));
+            Assert.Equal("36:00:00", ExcelCellValue.Format(1.5, 1.5, () => "[h]:mm:ss"));
+            Assert.Equal("0.05", ExcelCellValue.Format(0.05, 0.05, () => "0%"));
+            Assert.Equal("-0.5", ExcelCellValue.Format(-0.5, -0.5, () => "hh:mm"));
+            Assert.Equal("0.5", ExcelCellValue.Format(0.5, 0.5));          // no format given: unchanged
+            Assert.Equal("hello", ExcelCellValue.Format("hello", "hello", () => "hh:mm"));   // text is never a time
+        }
+
+        [Fact]
+        public void LooksUpTheNumberFormatOnlyForDoubles()
+        {
+            int calls = 0;
+            Assert.Equal("text", ExcelCellValue.Format("text", "text", () => { calls++; return "hh:mm"; }));
+            Assert.Equal(0, calls);
+        }
+
+        [Fact]
+        public void RoundsToTheSecondBeforeLookingAtMidnight()
+        {
+            Assert.Equal("2027-03-01", ExcelCellValue.Format(46446.99999999, new DateTime(2027, 2, 28, 23, 59, 59, 999)));
+        }
+
+        [Fact]
+        public void FormatRangeAsksForTheFormatOfTheCellItReads()
+        {
+            var raw = (object[,])Array.CreateInstance(typeof(object), new[] { 1, 3 }, new[] { 1, 1 });
+            raw[1, 1] = 0.5; raw[1, 2] = 0.05; raw[1, 3] = 7.0;
+            string text = ExcelCellValue.FormatRange(raw, raw, (r, c) => c == 1 ? "hh:mm" : "General");
+            Assert.Equal("12:00:00\t0.05\t7" + Environment.NewLine, text);
+        }
+
         [Fact]
         public void FormatsSingleCellRange()
         {

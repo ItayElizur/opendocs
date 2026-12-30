@@ -49,7 +49,12 @@ namespace ExcelAiAddIn
             // Also read get_Value() so date cells come back as ISO strings instead of raw serials - see ExcelTools.Read.cs.md.
             object raw = range.Value2;
             object typed = range.get_Value(Type.Missing);
-            return new ToolResult { Output = ExcelCellValue.FormatRange(raw, typed), Summary = "read_range" };
+            // One number format for the whole range when it is uniform (a string; DBNull when mixed); then a few cell lookups at most, and only
+            // for doubles (a time cell is a plain double).
+            string uniform = range.NumberFormat as string;
+            int lookups = 0;
+            Func<int, int, string> formatAt = (r, c) => uniform ?? (++lookups <= 500 ? ((Excel.Range)range.Cells[r, c]).NumberFormat as string : null);
+            return new ToolResult { Output = ExcelCellValue.FormatRange(raw, typed, formatAt), Summary = "read_range" };
         }
 
         private static ToolResult ReadCells(JsonElement input)
@@ -62,7 +67,7 @@ namespace ExcelAiAddIn
                 Excel.Range cell = sheet.Range[a];
                 object raw = cell.Value2;
                 object typed = cell.get_Value(Type.Missing);
-                sb.AppendLine($"{a}: {ExcelCellValue.Format(raw, typed)}");
+                sb.AppendLine($"{a}: {ExcelCellValue.Format(raw, typed, () => cell.NumberFormat as string)}");
             }
             return new ToolResult { Output = sb.ToString(), Summary = "read_cells" };
         }
