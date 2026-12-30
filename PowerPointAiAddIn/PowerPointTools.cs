@@ -100,6 +100,7 @@ namespace PowerPointAiAddIn
                     case "manage_slide": return ManageSlide(input);
                     case "set_slide": return SetSlide(input);
                     case "set_element_transform": return SetElementTransform(input);
+                    case "set_element_link": return SetElementLink(input);
                     case "add_shape": return AddShape(input);
                     case "delete_element": return DeleteElement(input);
                     case "group_element": return GroupElement(input);

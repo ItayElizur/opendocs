@@ -199,6 +199,22 @@ namespace PowerPointAiAddIn
             if (language == 0) return;
             foreach (TextSpan span in Bidi.RtlSpans(text))
                 paragraph.Characters(span.Start + 1, span.Length).LanguageID = (Microsoft.Office.Core.MsoLanguageID)language;
+            // The Latin runs are English: a Hebrew-default Office leaves the Hebrew language on all new text, which draws "F-16" as "-16F".
+            foreach (TextSpan span in Bidi.LatinSpans(text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDEnglishUS;
+        }
+
+        // A left-to-right paragraph that holds some Hebrew (a name or label with a Hebrew word in it): all of it English, the Hebrew
+        // runs Hebrew. A Hebrew-default Office leaves the Hebrew language on every character, and then "iPhone 15-Pro הוא (v2.1-beta)" and
+        // "Forward (הבא)" lose or flip their brackets (checked in real PowerPoint).
+        private static void MarkLtrHebrew(PowerPoint.TextRange paragraph)
+        {
+            string text = paragraph.Text;
+            int language = Bidi.RtlLanguageId(text);
+            if (language == 0) return;
+            paragraph.LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDEnglishUS;
+            foreach (TextSpan span in Bidi.RtlLetterRuns(text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = (Microsoft.Office.Core.MsoLanguageID)language;
         }
 
         private static void ApplyParagraphDirection(PowerPoint.TextRange range, TextDirection direction)
@@ -213,8 +229,9 @@ namespace PowerPointAiAddIn
                     MarkRtlNeutrals(range);
                     break;
                 case TextDirection.Ltr:
-                    // Undo an earlier Hebrew write, but never touch text that is already left-to-right, and keep a
+                    // Undo an earlier Hebrew write, but never touch the direction of text that is already left-to-right, and keep a
                     // centered or justified alignment: only a right alignment is the leftover to reset.
+                    MarkLtrHebrew(range);
                     if (range.ParagraphFormat.TextDirection != PowerPoint.PpDirection.ppDirectionRightToLeft) break;
                     range.ParagraphFormat.TextDirection = PowerPoint.PpDirection.ppDirectionLeftToRight;
                     if (range.ParagraphFormat.Alignment == PowerPoint.PpParagraphAlignment.ppAlignRight)
@@ -445,6 +462,49 @@ namespace PowerPointAiAddIn
             // read_slide's shapeIndex convention.
             int newShapeIndex = shape.ZOrderPosition - 1;
             return new ToolResult { Output = "Shape order changed (" + order + ") - now at shapeIndex " + newShapeIndex + ". Other shapes on this slide may have shifted index - re-read the slide (read_slide) before addressing another shape by index in the same run.", Mutated = true };
+        }
+
+        private static readonly Dictionary<string, PowerPoint.PpActionType> LinkActions = new Dictionary<string, PowerPoint.PpActionType>
+        {
+            ["next"] = PowerPoint.PpActionType.ppActionNextSlide,
+            ["previous"] = PowerPoint.PpActionType.ppActionPreviousSlide,
+            ["first"] = PowerPoint.PpActionType.ppActionFirstSlide,
+            ["last"] = PowerPoint.PpActionType.ppActionLastSlide,
+        };
+
+        // A click-to-jump button for slideshows. The target slide is stored by its SlideID, so the link survives reordering.
+        // Everything is validated before the shape is touched, so a bad index changes nothing.
+        private static ToolResult SetElementLink(JsonElement input)
+        {
+            PowerPoint.Shape shape = ResolveTopLevelShape(input, "set_element_link");
+            string target = input.GetProperty("target").GetString() ?? "";
+            PowerPoint.Slide slide = null;
+            if (target == "slide")
+            {
+                if (!input.TryGetProperty("targetSlideIndex", out _)) throw new ArgumentException("set_element_link: target \"slide\" needs targetSlideIndex.");
+                slide = ResolveSlide(input, "targetSlideIndex");
+            }
+            else if (target != "none" && !LinkActions.ContainsKey(target))
+                throw new ArgumentException("set_element_link: target must be slide, next, previous, first, last or none.");
+
+            // A group refuses click actions outright (checked in real PowerPoint: "Cannot apply action settings to this shape").
+            if (shape.Type == Microsoft.Office.Core.MsoShapeType.msoGroup)
+                throw new ArgumentException("set_element_link: a group cannot take a link. Call group_element with action:\"ungroup\" first, then link the shape you want.");
+            PowerPoint.ActionSetting click = shape.ActionSettings[PowerPoint.PpMouseActivation.ppMouseClick];
+            if (click.Action == PowerPoint.PpActionType.ppActionHyperlink) click.Hyperlink.Delete();
+            if (target == "none")
+            {
+                click.Action = PowerPoint.PpActionType.ppActionNone;
+                return new ToolResult { Output = "Link removed.", Mutated = true };
+            }
+            if (slide != null)
+            {
+                click.Action = PowerPoint.PpActionType.ppActionHyperlink;
+                click.Hyperlink.SubAddress = slide.SlideID + "," + slide.SlideIndex + ",Slide " + slide.SlideIndex;
+                return new ToolResult { Output = "Clicking the shape now jumps to slide " + (slide.SlideIndex - 1) + " (slideshow only).", Mutated = true };
+            }
+            click.Action = LinkActions[target];
+            return new ToolResult { Output = "Clicking the shape now jumps to the " + target + " slide (slideshow only).", Mutated = true };
         }
 
         private static ToolResult AddTextBox(JsonElement input)

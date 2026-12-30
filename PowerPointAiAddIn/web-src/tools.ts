@@ -240,6 +240,22 @@ const MUTATION_TOOLS = [
     },
   },
   {
+    name: 'set_element_link',
+    description:
+      'Makes one shape clickable in a slideshow: a click jumps to another slide. target = "slide" (with targetSlideIndex, 0-based), "next", "previous", "first" or "last"; "none" removes the link. ' +
+      'The link follows the slide if slides are reordered later. Build all the slides first, then link, so every target exists. Works on any top-level shape, including those on slides from add_html_slide; not for a shape inside a group (ungroup first). External web links are not supported.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: { type: 'number' },
+        target: { type: 'string', enum: ['slide', 'next', 'previous', 'first', 'last', 'none'] },
+        targetSlideIndex: { type: 'number', description: 'Only with target "slide": the 0-based index of the slide to jump to.' },
+      },
+      required: ['slideIndex', 'shapeIndex', 'target'],
+    },
+  },
+  {
     name: 'add_shape',
     description:
       'Creates a shape or a text box on the given slide. ' +

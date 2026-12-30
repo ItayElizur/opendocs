@@ -88,7 +88,13 @@ namespace OfficeAi.Shared
         // period jumps (all seen in real Word and PowerPoint). One COM call per span, not per character (a Selection call
         // costs about 50 ms in Word). Nothing is returned for text with no Hebrew or no Latin letter or digit: there is no
         // Latin run to confuse, so there is nothing to mark. Control characters (the paragraph mark) are left out.
-        public static List<TextSpan> RtlSpans(string text)
+        public static List<TextSpan> RtlSpans(string text) => Spans(text, true);
+
+        // The other half: the Latin runs (RtlRunFlags false). PowerPoint needs them marked English too: new text in a Hebrew-default
+        // Office carries the Hebrew language on every character, and then "F-16" is drawn as "-16F" (checked in real PowerPoint).
+        public static List<TextSpan> LatinSpans(string text) => Spans(text, false);
+
+        private static List<TextSpan> Spans(string text, bool rtlRuns)
         {
             var spans = new List<TextSpan>();
             if (string.IsNullOrEmpty(text) || !ContainsRtl(text) || !HasNonRtlLetterOrDigit(text)) return spans;
@@ -96,10 +102,29 @@ namespace OfficeAi.Shared
             int start = -1;
             for (int i = 0; i <= text.Length; i++)
             {
-                bool inSpan = i < text.Length && rtl[i] && !char.IsControl(text[i]);
+                bool inSpan = i < text.Length && rtl[i] == rtlRuns && !char.IsControl(text[i]);
                 if (inSpan && start < 0) start = i;
                 else if (!inSpan && start >= 0) { spans.Add(new TextSpan(start, i - start)); start = -1; }
             }
+            return spans;
+        }
+
+        // For a left-to-right paragraph that holds some Hebrew: the Hebrew runs (right-to-left letters; spaces between two such runs
+        // belong to them). Everything else in the paragraph is English for PowerPoint, so "Forward (הבא)" keeps its bracket.
+        public static List<TextSpan> RtlLetterRuns(string text)
+        {
+            var spans = new List<TextSpan>();
+            if (string.IsNullOrEmpty(text)) return spans;
+            int start = -1, last = -1;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (IsRtlChar(text[i])) { if (start < 0) start = i; last = i; }
+                else if (start >= 0 && !char.IsWhiteSpace(text[i]))
+                {
+                    spans.Add(new TextSpan(start, last - start + 1)); start = -1;
+                }
+            }
+            if (start >= 0) spans.Add(new TextSpan(start, last - start + 1));
             return spans;
         }
 
