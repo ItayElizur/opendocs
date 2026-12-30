@@ -75,6 +75,17 @@ namespace OfficeAi.Shared.Tests
             Assert.Equal(expected, actual);
         }
 
+        [Theory]
+        [InlineData("Forward (הבא)", "9:3")]
+        [InlineData("iPhone 15-Pro הוא (v2.1-beta) נץ", "14:3;30:2")]
+        [InlineData("שלום עולם ok", "0:9")]                           // the space between two Hebrew words belongs to the run
+        [InlineData("hello (world).", "")]
+        public void RtlLetterRuns_AreTheHebrewRuns(string text, string expected)
+        {
+            string actual = string.Join(";", Bidi.RtlLetterRuns(text).Select(s => s.Start + ":" + s.Length));
+            Assert.Equal(expected, actual);
+        }
+
         // ---- RtlRunFlags (the run rule Word's own HTML import follows) ----
 
         private static string Flags(string text) => new string(Bidi.RtlRunFlags(text).Select(f => f ? '1' : '0').ToArray());

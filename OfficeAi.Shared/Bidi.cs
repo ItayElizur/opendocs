@@ -109,6 +109,25 @@ namespace OfficeAi.Shared
             return spans;
         }
 
+        // For a left-to-right paragraph that holds some Hebrew: the Hebrew runs (right-to-left letters; spaces between two such runs
+        // belong to them). Everything else in the paragraph is English for PowerPoint, so "Forward (הבא)" keeps its bracket.
+        public static List<TextSpan> RtlLetterRuns(string text)
+        {
+            var spans = new List<TextSpan>();
+            if (string.IsNullOrEmpty(text)) return spans;
+            int start = -1, last = -1;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (IsRtlChar(text[i])) { if (start < 0) start = i; last = i; }
+                else if (start >= 0 && !char.IsWhiteSpace(text[i]))
+                {
+                    spans.Add(new TextSpan(start, last - start + 1)); start = -1;
+                }
+            }
+            if (start >= 0) spans.Add(new TextSpan(start, last - start + 1));
+            return spans;
+        }
+
         private static bool IsLatinLetter(char c) => char.IsLetter(c) && !IsRtlChar(c);
         private static bool IsLatinDigit(char c) => char.IsDigit(c) && !IsRtlChar(c);
         private static bool Closes(char open, char c) => (open == '(' && c == ')') || (open == '[' && c == ']') || (open == '{' && c == '}');

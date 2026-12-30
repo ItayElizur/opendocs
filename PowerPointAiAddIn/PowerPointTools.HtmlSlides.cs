@@ -144,11 +144,12 @@ namespace PowerPointAiAddIn
                     continue;
                 }
                 if (!Bidi.ContainsRtl(text)) continue;
-                ApplyParagraphDirection(paragraph, TextDirection.Rtl);
                 // The converter writes lang="en-US" on every run; PowerPoint then places commas, hyphens and brackets inside Hebrew text as for English
-                // ("word ,word"). Checked in a scratch deck: with the Hebrew language set they land correctly.
+                // ("word ,word"). Checked in a scratch deck: with the Hebrew language set they land correctly. Set first: ApplyParagraphDirection
+                // then marks the Latin runs English again (F-16), which a later whole-paragraph write would undo.
                 int lang = Bidi.RtlLanguageId(text);
                 if (lang > 0) paragraph.LanguageID = (Office.MsoLanguageID)lang;
+                ApplyParagraphDirection(paragraph, TextDirection.Rtl);
                 changed++;
             }
             return changed;

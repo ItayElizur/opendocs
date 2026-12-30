@@ -204,6 +204,19 @@ namespace PowerPointAiAddIn
                 paragraph.Characters(span.Start + 1, span.Length).LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDEnglishUS;
         }
 
+        // A left-to-right paragraph that holds some Hebrew (a name or label with a Hebrew word in it): all of it English, the Hebrew
+        // runs Hebrew. A Hebrew-default Office leaves the Hebrew language on every character, and then "iPhone 15-Pro הוא (v2.1-beta)" and
+        // "Forward (הבא)" lose or flip their brackets (checked in real PowerPoint).
+        private static void MarkLtrHebrew(PowerPoint.TextRange paragraph)
+        {
+            string text = paragraph.Text;
+            int language = Bidi.RtlLanguageId(text);
+            if (language == 0) return;
+            paragraph.LanguageID = Microsoft.Office.Core.MsoLanguageID.msoLanguageIDEnglishUS;
+            foreach (TextSpan span in Bidi.RtlLetterRuns(text))
+                paragraph.Characters(span.Start + 1, span.Length).LanguageID = (Microsoft.Office.Core.MsoLanguageID)language;
+        }
+
         private static void ApplyParagraphDirection(PowerPoint.TextRange range, TextDirection direction)
         {
             switch (direction)
@@ -216,8 +229,9 @@ namespace PowerPointAiAddIn
                     MarkRtlNeutrals(range);
                     break;
                 case TextDirection.Ltr:
-                    // Undo an earlier Hebrew write, but never touch text that is already left-to-right, and keep a
+                    // Undo an earlier Hebrew write, but never touch the direction of text that is already left-to-right, and keep a
                     // centered or justified alignment: only a right alignment is the leftover to reset.
+                    MarkLtrHebrew(range);
                     if (range.ParagraphFormat.TextDirection != PowerPoint.PpDirection.ppDirectionRightToLeft) break;
                     range.ParagraphFormat.TextDirection = PowerPoint.PpDirection.ppDirectionLeftToRight;
                     if (range.ParagraphFormat.Alignment == PowerPoint.PpParagraphAlignment.ppAlignRight)
