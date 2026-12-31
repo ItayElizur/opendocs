@@ -4,7 +4,7 @@ Current-state reference for every tool the AI can call in PowerPoint. See
 [`docs/architecture.md`](../architecture.md) for the shared editing-mode/transport
 architecture.
 
-## Tools (27 total, all genuinely implemented)
+## Tools (28 total, all genuinely implemented)
 
 The largest tool surface of the four apps. Organized here by area rather than as one
 flat table.
@@ -16,7 +16,7 @@ language ID, because left Latin, PowerPoint draws "iPhone הוא" with no space 
 The Latin runs (`Bidi.LatinSpans`) get English (1033), so a Hebrew-default Office does not draw `F-16` as `-16F`. A left-to-right paragraph that holds some Hebrew (`Forward (הבא)`) is English with its Hebrew runs (`Bidi.RtlLetterRuns`) marked Hebrew, so its brackets stay put; `add_html_slide` sets the paragraph language first and marks the runs after, for the same reason.
 Verified in real PowerPoint (exported slide images) through the add-in's own `SetText`, loaded by reflection, not through the chat panel.
 
-**Reading (4, always allowed, never gated — `READER_TOOLS` in `tools.ts`)**
+**Reading (7, always allowed, never gated — `READER_TOOLS` in `tools.ts`)**
 
 
 | Tool | Notes |
@@ -24,6 +24,7 @@ Verified in real PowerPoint (exported slide images) through the add-in's own `Se
 | `get_deck_context` | One-line-per-slide outline: slide index + text preview of its shapes. No per-element type/id inventory. |
 | `read_slide` | `view:"slide"` (default) — Full text of every shape on one slide, plus its layout, transition, animation count, and speaker notes. Shapes listed back-to-front (z-order). A group is shown as one line with a child count (`view:"group"` expands it). A table is shown as `[table RxC]` plus one `[row] cell | cell | cell` line per row (`OfficeAi.Shared/TableText.cs`, shared with Word): rows and columns are 0-based to match `edit_table` (a person's "row 3" is row 2; the first row is row 0, there is no header row), empty cells stay empty, line breaks collapse to a space, capped at 50 rows / 20 columns with a "+N more" note. PowerPoint answers a merged region's covered positions with the merged cell itself (confirmed live: same text, same `Left`/`Top`), so a position that shares `Left`/`Top` with the one above or to its left is shown as `(merged)` instead of a repeat. `find_text`, `get_deck_context` and group children still use the old flat one-line form. `view:"group"` — Lists a group's children recursively (nested groups expanded in place), each prefixed with a dotted path (e.g. `"3.1.0"`) usable as `shapeIndex` for `set_element_text`/`format_element`. Positional/structural edits still require `group_element` with `action:"ungroup"` first. A shape with several paragraphs is followed by their level, bullet and direction (indexed within the shape, the index `format_element`'s `paragraphIndex` takes). `view:"animations"` — A slide's animations in play order (shape, effect, entrance/exit, trigger, timing) — `animationIndex` in `edit_animation` addresses this same order. `view:"smartart"` — Node text of SmartArt diagrams on a slide; omitting `smartArtIndex` reads every diagram on the slide. |
 | `read_formats` | Read-only. `slideIndex`; optional `shapeIndex` (number or dotted group path). Every shape (or the one) with its position, size and rotation in points, fill (solid colour and transparency, or the fill type), outline (colour, weight, dash), and for text: the room inside its margins vs the measured text (`TextRange.BoundWidth/BoundHeight`) with a "TEXT OVERFLOWS the box by N pt" flag, wrap, auto-size, anchor, margins, and per paragraph alignment, direction, line spacing, space before/after, and font (name, complex-script name if different, size, bold/italic/underline, colour), run by run only when the runs differ. Groups are listed recursively; table cells are not read; capped at 60 shapes, 30 paragraphs, 12 runs per paragraph. The maintainer tried this build in live PowerPoint and reported it works well; no per-property check was recorded (rotated shapes, placeholders, gradient fills and the overflow arithmetic were not specifically verified). |
+| `view_slide` | Read-only. `slideIndex`. Returns a picture of the slide as PowerPoint draws it (`Slide.Export`, 1280 px on the long side, PNG, or JPEG when the PNG is over 1 MB), so a model that can view images can check its own work and fix it. The page offers it only when Settings says the model can view images (on by default for Claude, Gemini and OpenAI; off for DeepSeek and Custom, or as `policy.json` sets). The model sees the newest 4 pictures. How the picture travels: `docs/architecture.md`, "Pictures in tool results". `PowerPointTools.Images.cs`. **NOT VERIFIED AGAINST LIVE POWERPOINT** or a live model. |
 | `find_text` | Read-only substring/regex search (a regex gets a 2-second limit per piece of text, `SafeRegex`, so a pathological pattern returns an error instead of freezing PowerPoint) across every slide's shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes. Returns `[slide i, shape j] text` or `[slide i, notes] text`; a hit in a table cell is `[slide i, shape j, row r, col c] cell text` (0-based like `edit_table`; each table is read once and matched cell by cell, a merged region once). Arguments: `query`, `matchCase`, `max_results`. |
 | `list_themes` | Read-only, every mode. Lists the design names in the presentation (`Presentation.Designs`, usable as `apply_theme`'s `designName`), Office's own installed theme names (usable as `officeTheme`; marked "already in the deck" when a design has that name) and a pointer that skill theme files come from the skill tools. `PowerPointTools.File.cs`. **NOT VERIFIED AGAINST LIVE POWERPOINT.** |
 | `read_master` | `view:"elements"` (default) — Shapes placed directly on the Slide Master, or one specific layout's own shapes (`layoutName`, substring-matched). `view:"layouts"` — Every layout name in the presentation (across every design/theme), plus how many slides use each — call before passing `layoutName` elsewhere instead of guessing. |
@@ -116,9 +117,8 @@ Verified in real PowerPoint (exported slide images) through the add-in's own `Se
   This remains a real gap today.
 - The entire deck-generation pipeline: `ask_clarification`, `plan_deck`,
   `generate_deck`, `regenerate_slide`, `save_style_template`, `list_style_templates`.
-- No automatic post-edit audit/QC pass (geometric overflow/overlap/bounds check, or a
-  vision-based review of generated slides); nothing here checks the result of an edit
-  automatically.
+- No automatic post-edit audit/QC pass; nothing here checks the result of an edit by itself.
+  The prompt asks a model that can view images to look at the slides it designs with `view_slide`.
 - No `add_comment`-equivalent for PowerPoint (unlike Word), so Comment Only mode
   currently behaves identically to Read Only.
 

@@ -15,6 +15,15 @@ reports the raw turn text so app UIs keep their localized fallbacks
 instead of surfacing this English placeholder.
 ```
 
+## `MAX_TOOL_PICTURES`
+
+A tool result can carry pictures (`view_slide`). Every request resends the whole history, so each picture kept is paid
+for again on every turn, and a self-hosted server may limit the pictures in one request. Only the newest 4 stay, counted
+over the whole conversation, one turn that asked for more included. A dropped picture leaves a note in its result, so the
+model asks for it again instead of describing something it no longer sees. Because the count is bounded, pictures are
+not counted in the compaction budget: their base64 (100 KB to 1 MB each) would otherwise trigger a compaction that text
+alone does not need. The summary request sends none of them.
+
 ## `redact` option
 
 ```

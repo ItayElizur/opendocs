@@ -11,7 +11,7 @@ namespace OfficeAi.Shared
     //   requireApproval - tool -> modes in which the user must Approve the call first ("*" = every tool that is not
     //                     read-only; Full autonomy never asks). Enforced by the page only; see ModePolicy.cs.md.
     // And for all apps: skillServer - the organization's skill marketplace ({ url, allowUpload });
-    //   aiDefaults - the AI connection a user starts with ({ provider, baseUrl, model, apiKey });
+    //   aiDefaults - the AI connection a user starts with ({ provider, baseUrl, model, apiKey, viewImages });
     //   memory - false turns long-term memory off (MemoryStore).
     // A wrong app or mode name, or a broken file, switches every mode off in every app rather than silently leaving
     // one open. Tool names are not checked: a name the app does not have is ignored (the administrator's to get right).
@@ -48,6 +48,8 @@ namespace OfficeAi.Shared
             public string BaseUrl;
             public string Model;
             public string ApiKey;
+            /// <summary>Whether the model can view images; null leaves the page's default for the provider.</summary>
+            public bool? ViewImages;
         }
 
         public sealed class SkillServerPolicy
@@ -100,10 +102,10 @@ namespace OfficeAi.Shared
             return Policy.Value.AiDefaults;
         }
 
-        /// <summary>The page's window.__opendocsAiDefaults: {"provider":...,"baseUrl":...,"model":...,"apiKey":...} or null.</summary>
+        /// <summary>The page's window.__opendocsAiDefaults: {"provider":...,"baseUrl":...,"model":...,"apiKey":...,"viewImages":...} or null.</summary>
         public static string AiDefaultsJson(AiDefaultsPolicy d)
         {
-            return d == null ? "null" : JsonSerializer.Serialize(new { provider = d.Provider, baseUrl = d.BaseUrl, model = d.Model, apiKey = d.ApiKey });
+            return d == null ? "null" : JsonSerializer.Serialize(new { provider = d.Provider, baseUrl = d.BaseUrl, model = d.Model, apiKey = d.ApiKey, viewImages = d.ViewImages });
         }
 
         internal static string AppOf(string addIn)
@@ -235,7 +237,15 @@ namespace OfficeAi.Shared
                 DebugLog.Write("ModePolicy: aiDefaults ignored, it needs a known \"provider\", and a \"baseUrl\" only with \"custom\" and only http(s)");
                 return null;
             }
-            return new AiDefaultsPolicy { Provider = provider, BaseUrl = baseUrl?.TrimEnd('/'), Model = Text(e, "model"), ApiKey = Text(e, "apiKey") };
+            return new AiDefaultsPolicy { Provider = provider, BaseUrl = baseUrl?.TrimEnd('/'), Model = Text(e, "model"), ApiKey = Text(e, "apiKey"), ViewImages = Flag(e, "viewImages") };
+        }
+
+        // A JSON true or false property; anything else is null.
+        private static bool? Flag(JsonElement obj, string name)
+        {
+            JsonElement v;
+            if (!obj.TryGetProperty(name, out v) || (v.ValueKind != JsonValueKind.True && v.ValueKind != JsonValueKind.False)) return null;
+            return v.GetBoolean();
         }
 
         // A trimmed, non-empty string property, or null.

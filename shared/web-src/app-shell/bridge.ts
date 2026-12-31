@@ -1,4 +1,4 @@
-import type { ToolExecution } from '@officeai/agent-core'
+import type { AgentImage, ToolExecution } from '@officeai/agent-core'
 import { randomId } from '@officeai/agent-core'
 import type { MemoryInfo } from './memory'
 import type { Skill } from './skills'
@@ -29,6 +29,8 @@ export interface ToolResultMessage {
   isError?: boolean
   mutated?: boolean
   summary: string
+  /** pictures for the model (ToolResult.ImageBase64); null when the tool returned none */
+  images?: AgentImage[] | null
 }
 
 export interface OtherMessage {
@@ -296,6 +298,7 @@ export function initBridge(handlers: BridgeHandlers): void {
         isError: data.isError,
         mutated: data.mutated,
         summary: data.summary,
+        ...(data.images?.length ? { images: data.images } : {}),
       })
       return
     }
@@ -409,6 +412,7 @@ export interface AiDefaults {
   baseUrl?: string
   model?: string
   apiKey?: string
+  viewImages?: boolean
 }
 
 // The AI connection a new user starts with, from policy.json (ModePolicy.AiDefaultsJson), or null.
@@ -416,7 +420,7 @@ export function injectedAiDefaults(): AiDefaults | null {
   const d = (globalThis as { __opendocsAiDefaults?: unknown }).__opendocsAiDefaults as Record<string, unknown> | null | undefined
   if (!d || typeof d.provider !== 'string') return null
   const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
-  return { provider: d.provider, baseUrl: text(d.baseUrl), model: text(d.model), apiKey: text(d.apiKey) }
+  return { provider: d.provider, baseUrl: text(d.baseUrl), model: text(d.model), apiKey: text(d.apiKey), viewImages: typeof d.viewImages === 'boolean' ? d.viewImages : undefined }
 }
 
 // The organization's skill marketplace from policy.json (ModePolicy.SkillServerJson), or null: no Marketplace screen.

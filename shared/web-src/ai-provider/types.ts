@@ -11,6 +11,8 @@ export interface AiProviderConfig {
   /** only used by the custom (OpenAI-compatible) provider */
   baseUrl?: string | undefined
   reasoningEffort?: ReasoningEffort
+  /** whether the chosen model can view images; undefined = the provider's own default (AiProviderMeta.viewsImages) */
+  viewImages?: boolean | undefined
 }
 
 export interface AiProviderMeta {
@@ -18,6 +20,8 @@ export interface AiProviderMeta {
   label: string
   keyPlaceholder: string
   needsBaseUrl?: boolean
+  /** default for AiProviderConfig.viewImages: true only where the provider's current chat models all accept images */
+  viewsImages?: boolean
 }
 
 export interface AiSettings {

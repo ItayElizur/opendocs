@@ -257,6 +257,9 @@ already connected:
 - `provider` is required: `anthropic`, `gemini`, `deepseek`, `openai`, or `custom` (any OpenAI-compatible server,
   which needs a `baseUrl`). `model` and `apiKey` are optional. With no `model`, a user picks one from the provider's own
   list in Settings once the key is in; there is no built-in default model.
+- `viewImages` (`true` or `false`, optional) says whether the model can view images, which lets the assistant look at pictures of
+  slides in PowerPoint. Left out, it is on for `anthropic`, `gemini` and `openai`, and off for `deepseek` and `custom`. Turn it on for a
+  `custom` model only if the model and its server accept images, at least 4 in one request; a text-only one may refuse the message.
 - **`baseUrl` is only for `custom`.** The other providers always use their own public service. For an internal
   gateway, even one that speaks the OpenAI API, use `custom`; a `baseUrl` with any other provider drops the section,
   so documents are never sent to the public service by mistake.

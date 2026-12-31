@@ -60,6 +60,7 @@ function startingSettings(): AiSettings {
   if (policy.baseUrl) slot.baseUrl = policy.baseUrl
   if (policy.model) slot.model = policy.model
   if (policy.apiKey) slot.apiKey = policy.apiKey
+  if (policy.viewImages !== undefined) slot.viewImages = policy.viewImages
   return defaults
 }
 
@@ -157,6 +158,7 @@ export function makeTransport(): AgentTransport {
         model: slot.model,
         baseUrl: slot.baseUrl,
         reasoningEffort: currentSettings.reasoningEffort,
+        viewImages: slot.viewImages,
       }
       streamForProvider(id, config, request.system, request.messages, request.tools, MAX_TOKENS, {
         onDelta: callbacks.onDelta,

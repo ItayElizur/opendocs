@@ -9,6 +9,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Read slide', he: 'קריאת שקופית' },
     description: { en: 'Reads the full text of every shape on one slide.', he: 'קורא את הטקסט המלא של כל האובייקטים בשקופית.' },
   },
+  view_slide: {
+    label: { en: 'Look at slide', he: 'צפייה בשקופית' },
+    description: { en: 'Shows the assistant a picture of a slide so it can check how it looks. Needs a model that can view images (Settings).', he: 'מציג לעוזר תמונה של שקופית כדי שיבדוק איך היא נראית. נדרש מודל שיכול לראות תמונות (הגדרות).' },
+  },
   find_text: {
     label: { en: 'Search deck', he: 'חיפוש במצגת' },
     description: { en: 'Searches every slide\'s text and speaker notes for a word or phrase.', he: 'מחפש מילה או ביטוי בטקסט של כל השקופיות ובהערות הדובר.' },

@@ -1,15 +1,17 @@
-import type { AiProviderId, AiProviderMeta, AiSettings, LegacyAiSettings } from './types'
+import type { AiProviderConfig, AiProviderId, AiProviderMeta, AiSettings, LegacyAiSettings } from './types'
 
 export const AI_PROVIDERS: AiProviderMeta[] = [
   {
     id: 'anthropic',
     label: 'Claude',
     keyPlaceholder: 'sk-ant-api03-...',
+    viewsImages: true,
   },
   {
     id: 'gemini',
     label: 'Gemini',
     keyPlaceholder: 'AIza...',
+    viewsImages: true,
   },
   {
     id: 'deepseek',
@@ -20,6 +22,7 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     id: 'openai',
     label: 'OpenAI',
     keyPlaceholder: 'sk-...',
+    viewsImages: true,
   },
   {
     id: 'custom',
@@ -28,6 +31,11 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     needsBaseUrl: true,
   },
 ]
+
+/** Whether tools may show this model pictures: the user's own setting, else the provider's default. */
+export function canViewImages(provider: AiProviderId, config: Pick<AiProviderConfig, 'viewImages'> | undefined): boolean {
+  return config?.viewImages ?? AI_PROVIDERS.find((p) => p.id === provider)?.viewsImages === true
+}
 
 /**
  * Fresh settings with no model chosen and an empty key,

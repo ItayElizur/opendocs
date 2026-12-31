@@ -36,8 +36,22 @@ answered with "Choose a model in settings first." See `models.ts.md` for the end
 `shared/chat-ui/transport-contract.test.ts` pins what the transport reports and sends for
 every provider; run it after an SDK upgrade.
 
-There is **no web-search/image-generation/media-analysis capability** anywhere in the
-repo. This is a deliberate scope decision — the deployment target is air-gapped (see
+### Pictures in tool results
+
+A tool can return a picture for the model to look at; PowerPoint's `view_slide` is the only one. `ToolResult.ImageBase64`
+goes over the bridge as `images`, into `ToolExecution.images` and the loop's history. `ai-provider/stream.ts` sends it inside
+the tool result for Claude and Gemini, and in a user message right after the tool results for OpenAI, DeepSeek and Custom,
+whose SDK provider would otherwise send the base64 as text (`stream.ts.md`). The history keeps the newest 4 pictures
+(`loop.ts.md`). Pictures are never saved with the chat.
+
+Whether the model can view images is a checkbox saved with each provider in Settings ("This model can view images"). It
+starts on for Claude, Gemini and OpenAI, and off for DeepSeek and Custom; `aiDefaults.viewImages` in `policy.json` sets the starting value.
+When it is off, the tools an app lists in `pictureTools` are not offered, and pictures already in the history are not sent.
+Sending a slide's picture shares everything visible on the slide, photos included, with the configured AI provider, where the other
+tools send only its text and formatting.
+
+There is **no web-search/image-generation capability** anywhere in the
+repo, and no media analysis beyond `view_slide`. This is a deliberate scope decision — the deployment target is air-gapped (see
 the explicit rejection of remote URLs in `add_image` and in `edit_picture`'s `add`/`replace` in the per-app docs) —
 not an oversight. **`get_attachment` is a partial exception:** Outlook's `get_attachment`
 saves an email attachment to a local file and extracts text from text-family and

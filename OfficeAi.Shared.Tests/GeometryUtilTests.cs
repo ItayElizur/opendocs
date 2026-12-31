@@ -68,6 +68,18 @@ public class GeometryUtilTests
         Assert.Equal(540 - 20 - 12, top);
     }
 
+    [Theory]
+    [InlineData(960, 540, 1280, 720)]  // 16:9
+    [InlineData(720, 540, 1280, 960)]  // 4:3
+    [InlineData(540, 780, 886, 1280)]  // portrait
+    [InlineData(4000, 1, 1280, 1)]     // never zero
+    public void FitLongEdge_KeepsTheProportions(float pageWidth, float pageHeight, int width, int height)
+    {
+        GeometryUtil.FitLongEdge(pageWidth, pageHeight, 1280, out int w, out int h);
+        Assert.Equal(width, w);
+        Assert.Equal(height, h);
+    }
+
     [Fact]
     public void ResolveCornerPosition_UnknownCorner_ThrowsWithValidList()
     {
