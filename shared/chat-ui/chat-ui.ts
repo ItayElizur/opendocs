@@ -98,6 +98,8 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   developerToolsLabel:  { en: 'Enable the ! tool palette', he: 'הפעל את לוח הכלים !' },
   developerToolsNote:   { en: 'Type ! at the start of a message to run any tool directly, without the model. The editing mode still limits which tools run.', he: 'הקלד ! בתחילת הודעה כדי להריץ כלי ישירות, בלי המודל. מצב העריכה עדיין מגביל אילו כלים רצים.' },
   confirmGenericTitle:  { en: 'Allow this action?', he: 'לאשר את הפעולה?' },
+  confirmMemoryTitle:   { en: 'Save this to memory?', he: 'לשמור את זה בזיכרון?' },
+  confirmField_memory:  { en: 'To remember', he: 'לזכור' },
   confirmField_action:  { en: 'Action', he: 'פעולה' },
   confirmField_what:    { en: 'What it does', he: 'מה זה עושה' },
   modeDisabledByPolicy: { en: 'Turned off by your administrator', he: 'כובה על ידי מנהל המערכת' },

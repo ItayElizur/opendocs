@@ -39,7 +39,7 @@ import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
-import { MEMORY_WRITE_TOOLS, memoryPrompt, updateMemory, UPDATE_MEMORY } from './memory'
+import { MEMORY_WRITE_TOOLS, memoryPrompt, MemoryUpdater, UPDATE_MEMORY } from './memory'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
@@ -652,14 +652,14 @@ export function startAddIn(config: AddInConfig): AddInShell {
     activeDocMessage = savedDocMessage
   }
 
-  // What the user typed in this chat, and nothing else: memory is written from this list, not from loop.messages, whose user
-  // turns also hold selected text, email previews and summaries (see memory.ts.md).
-  let typedByUser: string[] = []
-  // One update per user message: a model that calls update_memory again gets the same result.
-  let memoryUpdate: Promise<ToolExecution> | null = null
-  function noteTyped(text: string): void {
-    typedByUser.push(redactModelKeys(text))
-    memoryUpdate = null
+  // Gets what the user typed in this chat, and nothing else: not loop.messages (see memory.ts.md).
+  const memoryUpdater = new MemoryUpdater()
+
+  // The card for a fact the user asked to remember but did not type. Like every card, Full autonomy does not show it.
+  function approveMemory(fact: string, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false)
+    if (editingMode === 'fullAutonomy') return Promise.resolve(true)
+    return ui.confirmAction({ title: ui.translate('confirmMemoryTitle'), rows: [{ label: ui.translate('confirmField_memory'), value: fact }] }, signal)
   }
 
   /** One model call with no tools and no chat history, for the memory writer. */
@@ -749,13 +749,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
   function runTool(call: { name: string; input: Record<string, unknown> }, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
     if (call.name === UPDATE_MEMORY) {
-      memoryUpdate ??= updateMemory(typedByUser, { ask: (system, text) => askModel(system, text, signal), call: callDotNetTool })
-        .catch((e: unknown) => ({ output: e instanceof Error ? e.message : String(e), isError: true }))
-        .then((r) => {
-          if (r.isError) memoryUpdate = null // a failed update may be tried again
-          return { ...r, summary: UPDATE_MEMORY }
-        })
-      return memoryUpdate
+      return memoryUpdater
+        .update(call.input, { ask: (system, text) => askModel(system, text, signal), call: callDotNetTool, approve: (fact) => approveMemory(fact, signal) })
+        .then((r) => ({ ...r, summary: UPDATE_MEMORY }))
     }
     return callDotNetTool(call.name, call.input)
   }
@@ -909,14 +905,13 @@ export function startAddIn(config: AddInConfig): AddInShell {
       ui.setBusy(true)
       persistMessage('user', text)
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
-      noteTyped(text)
+      memoryUpdater.add(redactModelKeys(text))
       loop.run(toModelText(text, skills, loop.messages))
     },
     onNewChat: () => {
       postNewChatDivider()
       loop.reset()
-      typedByUser = []
-      memoryUpdate = null
+      memoryUpdater.reset()
       // A message queued behind the old conversation's run must not fire into the new one.
       pendingQueuedText = null
       if (directCallRunning) {
@@ -1135,7 +1130,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     pendingQueuedText = null
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    noteTyped(queued)
+    memoryUpdater.add(redactModelKeys(queued))
     loop.run(toModelText(queued, skills, loop.messages))
   }
 
@@ -1224,7 +1219,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
       const restored: Array<{ role: 'user' | 'assistant'; text: string }> = []
       for (const m of messages) restored.push({ role: m.role, text: m.role === 'user' ? toModelText(m.text, skills, restored as AgentMessage[]) : m.text })
       loop.restore(restored)
-      typedByUser = messages.filter((m) => m.role === 'user').map((m) => redactModelKeys(m.text))
+      memoryUpdater.reset(messages.filter((m) => m.role === 'user').map((m) => redactModelKeys(m.text)))
     },
     onSelectionChanged: (raw) => {
       latestSelectionContext = toSelectionContext(raw)

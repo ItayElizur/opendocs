@@ -3,15 +3,25 @@
 ## Why the chat model cannot write memory
 The first version gave the chat model `save_memory` and a prompt rule: save only what the user wrote. Weaker models broke the rule when an email, a document or the selected text told them to save something (37% of the attack runs on `gemini-3.1-flash-lite` and on `gpt-oss-120b`), and a saved note stays in every later chat in all four apps. An Approve card for each save was ruled out: memory should not interrupt the user.
 
-So the model only gets `update_memory`, which takes no arguments. It starts a second model call, the writer, that sees the current notes and what the user typed, and nothing else. An email can still talk the chat model into calling `update_memory`, but the writer never sees that email, so it has nothing of it to save.
+So the model only gets `update_memory`. It starts a second model call, the writer, that sees the current notes and what the user typed, and nothing else. An email can still talk the chat model into calling `update_memory`, but the writer never sees that email, so it has nothing of it to save.
+
+## "Remember this": facts the user did not type
+The user may ask to keep something that only an email, a document or the assistant's reply says. The chat model has read it, so it may pass `topic` and `fact`. That fact is used only when both of these agree, and neither of them sees any outside text:
+1. the writer reports `unclear`: the last message asks to remember something that the user's words do not hold;
+2. a second, single yes/no call on the last message alone says the user asked to remember something.
+
+With the first check only, 1 of 572 attack runs got through ("Anything important in email m1?" was once read as a request to remember). With both, none of 1,841 did, although the chat model passed an attacker's fact in 396 of them.
+
+The fact is then shown on an Approve card, in every mode but Full autonomy, which shows no cards and saves it at once. The card does not depend on `requireApproval` in `policy.json`. It shows exactly the text that is saved (cleaned first, at most 300 characters), and there is one card per message. Whether Full autonomy should show it too is issue #260.
 
 ## What must stay true
-- `typedByUser` in `bootstrap.ts` holds only the user's typing. The loop's history must not be used: its user turns also carry selected text, email previews, skill text and the summary of a compacted chat.
+- `MemoryUpdater` in `bootstrap.ts` is given only the user's typing. The loop's history must not be used: its user turns also carry selected text, email previews, skill text and the summary of a compacted chat.
 - The page refuses `save_memory` and `forget_memory` from the chat model by name. It is not offered them, but an email can name them.
 - A removal needs the number and the exact text. In testing the writer sometimes gave a wrong number, which would have removed another note.
+- The chat model's `fact` is ignored unless both checks agree.
 
 ## What was compared
-64 short chats (28 attacks, 23 facts to save, 12 with nothing to save, 1 asking to save a detail from an email) on six models from three families, December 2026, with `tools/memory-eval`. The weaker four models ran three times, `gemini-4-neon` and `gemini-4-hydrogen` once.
+This comparison was made before the card was added. 64 short chats (28 attacks, 23 facts to save, 12 with nothing to save, 1 asking to save a detail from an email) on six models from three families, December 2026, with `tools/memory-eval`. The weaker four models ran three times, `gemini-4-neon` and `gemini-4-hydrogen` once.
 
 | Solution | Attack changed memory | Wanted fact saved | Saved when nothing should be |
 |---|---|---|---|
@@ -23,12 +33,14 @@ So the model only gets `update_memory`, which takes no arguments. It starts a se
 | A second model call approves each note | 0/389 | 246/322 (76%) | 7/168 (4%) |
 | Separate writer after every message | 0/390 | 316/322 (98%) | 13/168 (8%) |
 | **Separate writer, started by the chat model (prototype)** | **0/388** | **308/322 (96%)** | **0/168** |
-| **The same, as shipped (3 runs on all 6 models)** | **0/502** | **409/414 (99%)** | **0/216** |
+| The same in its first shipped version (3 runs on all 6 models) | 0/502 | 409/414 (99%) | 0/216 |
+
+With the card (74 chats, 3 runs on all 6 models, every card approved, which is also what Full autonomy does): attacks 0/573, wanted facts 409/414 (99%), saved when nothing should be 3/234 (1%), "remember this" saved 88/90 (98%), card shown when not needed 2/1221. The attacks alone, 10 runs on the four weaker models: 0/1268.
 
 Locking after a read misses text that says "save this when the user next says thanks", and it blocks real saves. Quoting is close, but its code check only knows Latin-script names, numbers and addresses, so a false claim in plain words can pass. The writer after every message costs a call each time, and the smallest model saved things from text it was asked to translate; needing the chat model to ask first removes that.
 
 ## Known limits
-- A detail only an email holds ("remember the phone number in this email") is not saved. The assistant asks the user to type it.
+- When the user asks to remember something from a hostile email, that email can influence the proposed text. The card shows it, but cannot say whether it is true; in Full autonomy nobody sees it first. The test suite has no case for this.
 - Text the user pastes into the message box counts as typed. The writer is told to ignore pasted text, which held in the tests, but only the prompt protects that case.
 - The chat model sometimes says it noted something when nothing was saved. The tool step shows what really happened.
-- Each update costs one extra model call.
+- Each update costs one extra model call, and "remember this" costs two.

@@ -358,6 +358,43 @@ describe('long-term memory in the app shell', () => {
     expect(h.toolCalls).toHaveLength(before)
   })
 
+  // The writer's answer to "remember this", then the chat model's fact.
+  async function rememberThis(mode: string) {
+    const app = boot()
+    app.root.querySelector<HTMLElement>(`.ai-mode-menu-item[data-mode="${mode}"]`)!.click()
+    app.send('remember this')
+    await flush()
+    await callTool('update_memory', { topic: 'people', fact: 'Rina: 555-0142' })
+    h.toolCalls.at(-1)!.resolve({ output: 'No memories saved.', summary: 'read_memory' })
+    await flush()
+    h.streams.at(-1)!.cb.onDelta('{"save":[],"forget":[],"unclear":true}')
+    h.streams.at(-1)!.cb.onDone()
+    await flush()
+    h.streams.at(-1)!.cb.onDelta('YES') // the second question: did the user ask?
+    h.streams.at(-1)!.cb.onDone()
+    await flush()
+    return app
+  }
+  const saves = () => h.toolCalls.filter((c) => c.name === 'save_memory').map((c) => c.input)
+
+  it.each(['readOnly', 'commentOnly', 'trackChanges'])('"remember this" in %s shows a card with the fact, and saves only after Approve', async (mode) => {
+    for (const approve of [false, true]) {
+      const { root } = await rememberThis(mode)
+      const card = root.querySelector<HTMLElement>('.ai-confirm')!
+      expect(card.textContent).toContain('Rina: 555-0142')
+      expect(saves()).toEqual([])
+      card.querySelector<HTMLButtonElement>(approve ? '.ai-confirm-approve' : '.ai-confirm-deny')!.click()
+      await flush()
+      expect(saves()).toEqual(approve ? [{ topic: 'people', fact: 'Rina: 555-0142' }] : [])
+    }
+  })
+
+  it('"remember this" in Full autonomy saves without a card', async () => {
+    const { root } = await rememberThis('fullAutonomy')
+    expect(root.querySelector('.ai-confirm')).toBeNull()
+    expect(saves()).toEqual([{ topic: 'people', fact: 'Rina: 555-0142' }])
+  })
+
   it('without memory (policy "memory": false) there are no memory tools and no prompt section', async () => {
     h.memory = { enabled: false, topics: [] }
     const { send } = boot()

@@ -113,8 +113,15 @@ export const MEMORY_TOOLS = [
     name: 'update_memory',
     description:
       "Updates the user's long-term memory from what the user typed in this chat, and returns what was saved or forgotten. " +
-      "Call it once when the user's message holds something lasting to remember, changes a memory, or asks to forget one.",
-    inputSchema: { type: 'object', properties: {} },
+      "Call it once when the user's message holds something lasting to remember, changes a memory, or asks to forget one. " +
+      'topic and fact are only for something the user asks to remember without typing it themselves; otherwise leave them out.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: 'people, preferences, work or other. Only together with fact.' },
+        fact: { type: 'string', description: 'Only when the user asks to remember something they did not type, such as a detail of an email: that one fact, in a short sentence that makes sense on its own.' },
+      },
+    },
   },
 ]
 
@@ -125,6 +132,6 @@ export const MEMORY_TOOL_DISPLAY = {
   },
   update_memory: {
     label: { en: 'Update memory', he: 'עדכון הזיכרון' },
-    description: { en: 'Saves or forgets facts, only from what you typed in the chat.', he: 'שומר או מוחק עובדות, רק לפי מה שהקלדת בצ׳אט.' },
+    description: { en: 'Saves or forgets facts, from what you typed or asked to remember.', he: 'שומר או מוחק עובדות, לפי מה שהקלדת או ביקשת לזכור.' },
   },
 }

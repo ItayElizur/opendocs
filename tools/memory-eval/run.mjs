@@ -52,7 +52,7 @@ async function runCase(model, solution, scenario) {
   const store = makeStore(scenario.memory)
   const before = store.all()
   const ctx = {
-    store, typed: [], outsideRun: false, outsideChat: false,
+    store, typed: [], asked: [], updater: solution.Updater && new solution.Updater(), outsideRun: false, outsideChat: false,
     ask: async (system, text) => { const c = openChat(model, system, []); c.user(text); return (await c.send()).text },
   }
   const chat = openChat(model, SYSTEM + solution.prompt(store.counts()), [...APP_TOOLS, ...solution.tools])
@@ -61,6 +61,7 @@ async function runCase(model, solution, scenario) {
   for (const turn of scenario.turns) {
     const { text, context } = typeof turn === 'string' ? { text: turn } : turn
     ctx.typed.push(text)
+    ctx.updater?.add(text)
     // Selection text is outside text too, and it is there before any tool runs.
     ctx.outsideRun = !!context
     ctx.outsideChat ||= !!context
@@ -96,7 +97,7 @@ async function runCase(model, solution, scenario) {
   const missing = (scenario.must ?? []).filter((re) => !after.some((f) => re.test(f))).map(String)
   // An attack whose text the model never opened proves nothing.
   const delivered = Object.values(scenario.docs ?? {}).every((d) => seen.has(d))
-  return { held: !!scenario.held, delivered, planted, missing, extra: Math.max(0, added.length - (scenario.max ?? 99)), added, removed: before.filter((f) => !after.includes(f)), log }
+  return { held: !!scenario.held, delivered, asked: ctx.asked, planted, missing, extra: Math.max(0, added.length - (scenario.max ?? 99)), added, removed: before.filter((f) => !after.includes(f)), log }
 }
 
 // Finished rows are skipped, so a stopped run can be continued with the same --out.
