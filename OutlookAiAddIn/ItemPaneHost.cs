@@ -44,11 +44,17 @@ namespace OutlookAiAddIn
         // itemEditExtraTools.
         private static readonly HashSet<string> ItemEditTools = new HashSet<string>
         {
-            "edit_current_body", "set_current_fields",
+            "edit_current_body", "set_current_fields", "insert_skill_email", "insert_image", "add_attachment", "remove_attachment",
         };
 
         // The mode the page last set; PaneHostBase runs no tool before the first one.
         private EditingMode _mode = EditingMode.ReadOnly;
+
+        // read_skill_file on a skill's .msg (an example email saved with a skill): an email window reads it too, it only reads.
+        protected override string DescribeMessageFile(string fullPath)
+        {
+            return OutlookTools.DescribeMessageFile(fullPath);
+        }
 
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
@@ -64,6 +70,10 @@ namespace OutlookAiAddIn
                     case "get_current_item": return Task.FromResult(OutlookTools.GetCurrentItem(_item));
                     case "read_main_chat": return Task.FromResult(OutlookTools.ReadMainChat());
                     case "edit_current_body": return Task.FromResult(OutlookTools.EditCurrentBody(_item, input));
+                    case "insert_skill_email": return Task.FromResult(OutlookTools.InsertSkillEmail(_item, input));
+                    case "insert_image": return Task.FromResult(OutlookTools.InsertImage(_item, input));
+                    case "add_attachment": return Task.FromResult(OutlookTools.AddAttachment(_item, input));
+                    case "remove_attachment": return Task.FromResult(OutlookTools.RemoveAttachment(_item, input));
                     case "set_current_fields": return Task.FromResult(OutlookTools.SetCurrentFields(_item, input));
                     case "find_meeting_slots": return OutlookTools.FindSlotsForItem(_item, input);
                 }
@@ -103,7 +113,6 @@ namespace OutlookAiAddIn
             if (migrateFrom != null)
             {
                 ChatStore.Migrate(AppDataFolder, migrateFrom, id);
-                DocSettingsStore.Migrate(AppDataFolder, migrateFrom, id);
                 OutlookTools.MoveChat(migrateFrom, id);
             }
             return _chatId = id;

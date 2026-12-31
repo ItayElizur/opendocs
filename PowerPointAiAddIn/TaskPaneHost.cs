@@ -23,11 +23,18 @@ namespace PowerPointAiAddIn
             _hwnd = hwnd;
         }
 
+        // Reading the id of an unsaved file that has been closed throws; Execute then reports the closed document.
+        private string ChatIdOrNull()
+        {
+            try { return GetChatId(); }
+            catch (System.Runtime.InteropServices.COMException) { return null; }
+        }
+
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
             // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
             if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
-            ToolResult result = PowerPointTools.Execute(GetChatId(), name, input);
+            ToolResult result = PowerPointTools.Execute(_presentation, ChatIdOrNull(), name, input);
             // The write may have changed a paragraph's level or the shape's text without moving the selection, so
             // PowerPoint raises no event: send the selection context again, or the next turn starts from the old one.
             if (result.Mutated)
@@ -40,6 +47,15 @@ namespace PowerPointAiAddIn
                 catch (System.Exception ex) { DebugLog.WriteException("ExecuteTool: refresh selection", ex); }
             }
             return Task.FromResult(result);
+        }
+
+        // save_skill with includeOpenDocument: SaveCopyAs leaves the open presentation as it is.
+        // NOT VERIFIED inside the running add-in (SaveCopyAs checked in a separate PowerPoint instance).
+        protected override string SaveCopyOfOpenDocument(string folder)
+        {
+            string path = System.IO.Path.Combine(folder, SkillCopyName(_presentation.Name) + ".pptx");
+            _presentation.SaveCopyAs(path, PowerPoint.PpSaveAsFileType.ppSaveAsOpenXMLPresentation);
+            return path;
         }
 
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
@@ -62,7 +78,6 @@ namespace PowerPointAiAddIn
             if (_chatId != null)
             {
                 ChatStore.Migrate("PowerPointAiAddIn", _chatId, saved);
-                DocSettingsStore.Migrate("PowerPointAiAddIn", _chatId, saved);
             }
             // Sticky: a later Save As does NOT re-key. See TaskPaneHost.cs.md.
             return _chatId = saved;

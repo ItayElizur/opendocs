@@ -4,52 +4,33 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
   {
     id: 'anthropic',
     label: 'Claude',
-    models: [
-      'claude-sonnet-5',
-      'claude-opus-4-8',
-      'claude-opus-4-7',
-      'claude-sonnet-4-6',
-      'claude-opus-4-6',
-      'claude-opus-4-5-20251101',
-      'claude-haiku-4-5-20251001',
-      'claude-sonnet-4-5-20250929',
-    ],
-    defaultModel: 'claude-opus-4-7',
     keyPlaceholder: 'sk-ant-api03-...',
   },
   {
     id: 'gemini',
     label: 'Gemini',
-    models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
-    defaultModel: 'gemini-2.5-flash',
     keyPlaceholder: 'AIza...',
   },
   {
     id: 'deepseek',
     label: 'DeepSeek',
-    models: ['deepseek-chat', 'deepseek-reasoner'],
-    defaultModel: 'deepseek-chat',
     keyPlaceholder: 'sk-...',
   },
   {
     id: 'openai',
     label: 'OpenAI',
-    models: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini'],
-    defaultModel: 'gpt-4.1-mini',
     keyPlaceholder: 'sk-...',
   },
   {
     id: 'custom',
     label: 'Custom',
-    models: [],
-    defaultModel: '',
     keyPlaceholder: 'API Key',
     needsBaseUrl: true,
   },
 ]
 
 /**
- * Fresh settings with every provider's default model and an empty key,
+ * Fresh settings with no model chosen and an empty key,
  * except providers listed in `defaultApiKeys` (e.g. an app-specific
  * preconfigured Anthropic key). Callers own that policy; this package
  * has no hardcoded keys.
@@ -61,7 +42,7 @@ export function defaultAiSettings(
   for (const meta of AI_PROVIDERS) {
     providers[meta.id] = {
       apiKey: defaultApiKeys?.[meta.id] ?? '',
-      model: meta.defaultModel,
+      model: '', // no built-in model: the user picks one from the provider's own list (issue #212)
       baseUrl: meta.needsBaseUrl ? '' : undefined,
     }
   }

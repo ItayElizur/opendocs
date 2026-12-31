@@ -12,6 +12,12 @@ namespace WordAiAddIn
         private readonly int _hwnd;
         private string _chatId;
 
+        // Set by ThisAddIn when the prototype's frameless pane hosts this control (FramelessPane.cs.md).
+        public bool Frameless;
+        public System.Action ClosePaneRequested;
+        protected override bool FramelessChrome { get { return Frameless; } }
+        protected override void OnClosePane() { var close = ClosePaneRequested; if (close != null) close(); }
+
         // Deliberately does not dereference _document here - doing so at this exact
         // COM timing silently kills the add-in connection. See TaskPaneHost.cs.md.
         public TaskPaneHost(Word.Document document, int hwnd) : base("WordAiAddIn")
@@ -20,11 +26,18 @@ namespace WordAiAddIn
             _hwnd = hwnd;
         }
 
+        // Reading the id of an unsaved file that has been closed throws; Execute then reports the closed document.
+        private string ChatIdOrNull()
+        {
+            try { return GetChatId(); }
+            catch (System.Runtime.InteropServices.COMException) { return null; }
+        }
+
         protected override Task<ToolResult> ExecuteTool(string name, JsonElement input)
         {
             // Read-only, document-independent, and slow (network): runs off the UI thread, not through Execute().
             if (name == "search_contacts") return ExchangeContacts.RunToolAsync(input);
-            ToolResult result = WordTools.Execute(GetChatId(), name, input);
+            ToolResult result = WordTools.Execute(_document, ChatIdOrNull(), name, input);
             // The write may have changed list levels or text without moving the selection, so Word raises no event: send
             // the selection context again, or the next turn starts from the old one.
             if (result.Mutated)
@@ -37,6 +50,16 @@ namespace WordAiAddIn
                 catch (System.Exception ex) { DebugLog.WriteException("ExecuteTool: refresh selection", ex); }
             }
             return Task.FromResult(result);
+        }
+
+        // save_skill with includeOpenDocument: an export of the whole body (with styles, headers and footers) as a .docx. Not
+        // Document.SaveCopyAs, which never returned in a live test; ExportFragment leaves the open document untouched.
+        // NOT VERIFIED inside the running add-in (checked in a separate Word instance).
+        protected override string SaveCopyOfOpenDocument(string folder)
+        {
+            string path = System.IO.Path.Combine(folder, SkillCopyName(_document.Name) + ".docx");
+            _document.Content.ExportFragment(path, Word.WdSaveFormat.wdFormatXMLDocument);
+            return path;
         }
 
         // A saved id is cached permanently; an "unsaved-" id is re-checked against
@@ -58,7 +81,6 @@ namespace WordAiAddIn
             if (_chatId != null)
             {
                 ChatStore.Migrate("WordAiAddIn", _chatId, saved);
-                DocSettingsStore.Migrate("WordAiAddIn", _chatId, saved);
             }
             // Sticky: once set to a saved id, a later Save As does NOT re-key -
             // the conversation stays with the id first saved to, not the copy.
@@ -141,6 +163,10 @@ namespace WordAiAddIn
                 DebugLog.WriteException("OnSelectionChanged: object detection", ex);
             }
 
+            // Nothing selected and no object, cursor in the body text: only a flag, no paragraph count (that count cost up to a few
+            // hundred ms per caret pause in a very large document). The tools resolve the cursor themselves when they run (atCursor).
+            bool caretInBody = !hasSelection && objectKind == null && selection.StoryType == Word.WdStoryType.wdMainTextStory;
+
             // A plain click inside a table cell or on a chart/SmartArt shape does
             // NOT set Start != End the way dragging across text does, so a detected
             // object also counts as "has selection" downstream. See TaskPaneHost.cs.md.
@@ -162,6 +188,7 @@ namespace WordAiAddIn
                 listItems,
                 objectKind,
                 objectIndex,
+                caretInBody,
             }, signature);
         }
 

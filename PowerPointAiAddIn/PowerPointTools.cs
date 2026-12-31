@@ -28,12 +28,29 @@ namespace PowerPointAiAddIn
 
         // Tools always allowed regardless of editing mode (read-only, no document mutation).
         private static readonly System.Collections.Generic.HashSet<string> AlwaysAllowedTools =
-            new System.Collections.Generic.HashSet<string> { "get_deck_context", "read_slide", "find_text", "read_master",
+            new System.Collections.Generic.HashSet<string> { "get_deck_context", "read_slide", "read_formats", "find_text", "read_master", "list_themes",
                 // Handled in TaskPaneHost (async, off the UI thread), never reaches Execute(); listed so both tier lists agree.
                 "search_contacts" };
 
+        // The pane's own document for the call being run. Tools run synchronously on the UI thread; the previous value
+        // is restored because a modal dialog can let another pane's call run inside this one.
+        private static PowerPoint.Presentation _panePresentation;
+
+        public static ToolResult Execute(PowerPoint.Presentation document, string docKey, string name, JsonElement input)
+        {
+            try { var unused = document.Name; }
+            catch (Exception)
+            {
+                return new ToolResult { Output = "This chat's document is no longer open, so nothing was done.", IsError = true, Summary = name };
+            }
+            PowerPoint.Presentation previous = _panePresentation;
+            _panePresentation = document;
+            try { return ExecuteNamed(docKey, name, input); }
+            finally { _panePresentation = previous; }
+        }
+
         // Handlers leave Summary null; it defaults to the tool name here.
-        public static ToolResult Execute(string docKey, string name, JsonElement input)
+        private static ToolResult ExecuteNamed(string docKey, string name, JsonElement input)
         {
             ToolResult result = ExecuteCore(docKey, name, input);
             if (result.Summary == null) result.Summary = name;
@@ -71,6 +88,7 @@ namespace PowerPointAiAddIn
                 {
                     case "get_deck_context": return GetDeckContext();
                     case "read_slide": return ReadSlideView(input);
+                    case "read_formats": return ReadFormats(input);
                     case "find_text": return FindTextPpt(input);
                     case "replace_text": return ReplaceTextPpt(input);
                     case "set_element_text": return SetElementText(input);
@@ -82,6 +100,7 @@ namespace PowerPointAiAddIn
                     case "manage_slide": return ManageSlide(input);
                     case "set_slide": return SetSlide(input);
                     case "set_element_transform": return SetElementTransform(input);
+                    case "set_element_link": return SetElementLink(input);
                     case "add_shape": return AddShape(input);
                     case "delete_element": return DeleteElement(input);
                     case "group_element": return GroupElement(input);
@@ -92,6 +111,11 @@ namespace PowerPointAiAddIn
                     case "copy_element_style": return CopyElementStyle(input);
                     case "set_headers_footers": return SetHeadersFooters(input);
                     case "save": return SavePresentation(input);
+                    case "insert_skill_template": return InsertSkillTemplate(input);
+                    case "add_html_slide": return AddHtmlSlide(input);
+                    case "export_image": return ExportImagePpt(input);
+                    case "apply_theme": return ApplyTheme(input);
+                    case "list_themes": return ListThemes();
                     case "undo_last_action": return UndoLastAction();
                     case "redo_last_action": return RedoLastAction();
                     default: return new ToolResult { Output = "Unknown tool: " + name, IsError = true, Summary = name };
@@ -122,10 +146,7 @@ namespace PowerPointAiAddIn
             }
         }
 
-        // Known limitation (PP-1 Task 5 Step 5): resolves whichever presentation is
-        // ACTIVE right now, not necessarily the one whose pane initiated this call.
-        // See WordTools.cs's ActiveDoc for the identical rationale and out-of-scope decision.
-        private static PowerPoint.Presentation ActivePresentation => Globals.ThisAddIn.Application.ActivePresentation;
+        private static PowerPoint.Presentation ActivePresentation => _panePresentation ?? Globals.ThisAddIn.Application.ActivePresentation;
 
     }
 }

@@ -40,7 +40,24 @@ namespace WordAiAddIn
             "search_contacts",
         };
 
-        public static ToolResult Execute(string docKey, string name, JsonElement input)
+        // The pane's own document for the call being run. Tools run synchronously on the UI thread; the previous value
+        // is restored because a modal dialog can let another pane's call run inside this one.
+        private static Word.Document _paneDocument;
+
+        public static ToolResult Execute(Word.Document document, string docKey, string name, JsonElement input)
+        {
+            try { var unused = document.Name; }
+            catch (Exception)
+            {
+                return new ToolResult { Output = "This chat's document is no longer open, so nothing was done.", IsError = true, Summary = name };
+            }
+            Word.Document previous = _paneDocument;
+            _paneDocument = document;
+            try { return ExecuteCore(docKey, name, input); }
+            finally { _paneDocument = previous; }
+        }
+
+        private static ToolResult ExecuteCore(string docKey, string name, JsonElement input)
         {
             // Logs every tool call and failure regardless of which tool, so a repro
             // always shows up even if a specific method's own logging missed the
@@ -113,6 +130,8 @@ namespace WordAiAddIn
                             return AddComment(input);
                         case "add_image":
                             return AddImage(input);
+                        case "export_image":
+                            return ExportImage(input);
                         case "edit_content_control":
                             return EditContentControl(input);
                         case "edit_header_footer":
@@ -125,6 +144,8 @@ namespace WordAiAddIn
                             return EditTextbox(input);
                         case "save":
                             return SaveDocument(input);
+                        case "insert_skill_template":
+                            return InsertSkillTemplate(input);
                         case "undo_last_action":
                             return UndoLastAction();
                         case "redo_last_action":
@@ -176,11 +197,20 @@ namespace WordAiAddIn
             return new ToolResult { Output = "Comment added.", Mutated = true, Summary = "add_comment" };
         }
 
-        // Resolves whichever document is ACTIVE right now, not necessarily the one
-        // whose pane initiated this call - a long-running run whose user switches
-        // windows mid-run would write into the wrong document. Known limitation,
-        // not fixed here. See WordTools.cs.md.
-        private static Word.Document ActiveDoc => Globals.ThisAddIn.Application.ActiveDocument;
+        // The calling pane's document while a call runs (see Execute); the active one otherwise. See WordTools.cs.md.
+        private static Word.Document ActiveDoc => _paneDocument ?? Globals.ThisAddIn.Application.ActiveDocument;
+
+        // atCursor: the 0-based paragraph the text cursor (or the end of a selection) is in, read when the tool runs, so it is
+        // current whatever was edited since the user wrote the message. Main text only: in a footnote, header or text box the
+        // positions are not body positions.
+        private static int CursorBlockIndex()
+        {
+            Word.Selection sel = ActiveDoc.ActiveWindow.Selection;
+            if (sel == null || sel.StoryType != Word.WdStoryType.wdMainTextStory)
+                throw new ArgumentException("atCursor: the text cursor is not in the document body (it is in a footnote, header, text box or elsewhere); give the paragraph index instead.");
+            int paraStart = sel.Range.Paragraphs.Last.Range.Start;
+            return paraStart == 0 ? 0 : sel.Document.Range(0, paraStart).Paragraphs.Count;
+        }
 
         // Shared insertion-point resolver. afterBlockIndex is 0-based over
         // ActiveDoc.Paragraphs, matching every other block-addressed tool; -1 means

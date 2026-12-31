@@ -14,6 +14,8 @@
 #   install's program files in %LOCALAPPDATA%\OpenDocs are removed; that folder now holds only the user's data (OpenDocs\<App>).
 # -TrustCertificate: also trust OpenDocsDevCert.cer in Trusted Publishers (computer, or current user with -CurrentUser). Not needed in
 #   the configurations tested - the add-ins load without it - so it is off by default; use it only if a policy blocks the add-ins.
+# -FramelessPane: PROTOTYPE, Word only. Sets the user environment variable OPENDOCS_FRAMELESS_PANE=1 so Word shows the chat pane
+#   without Office's title bar and border. Restart Word after. An install without the switch removes the variable; so does uninstall.ps1.
 # Run uninstall.ps1 with the same switch to remove it.
 #
 # policy.json (next to this script) is copied to the install folder and lists the editing modes to switch off in each
@@ -28,7 +30,8 @@ param(
     [string]$App = 'All',
     [string]$InstallRoot,
     [switch]$CurrentUser,
-    [switch]$TrustCertificate
+    [switch]$TrustCertificate,
+    [switch]$FramelessPane
 )
 
 $ErrorActionPreference = 'Stop'
@@ -297,6 +300,16 @@ if (-not $AllUsers -and $InstallRoot -ne $legacyRoot) {
             Write-Host "Removed the older install's $path."
         }
     }
+}
+
+if ($FramelessPane -and $PSCmdlet.ShouldProcess('OPENDOCS_FRAMELESS_PANE', 'set user environment variable to 1')) {
+    [Environment]::SetEnvironmentVariable('OPENDOCS_FRAMELESS_PANE', '1', 'User')
+    Write-Host "Set OPENDOCS_FRAMELESS_PANE=1 (user). Restart Word to get the frameless pane."
+}
+elseif (-not $FramelessPane -and ($App -eq 'All' -or $App -eq 'Word') -and [Environment]::GetEnvironmentVariable('OPENDOCS_FRAMELESS_PANE', 'User') -and $PSCmdlet.ShouldProcess('OPENDOCS_FRAMELESS_PANE', 'remove user environment variable')) {
+    # A plain install gives the normal pane, even if an earlier -FramelessPane install (or a hand-set variable) left this on.
+    [Environment]::SetEnvironmentVariable('OPENDOCS_FRAMELESS_PANE', $null, 'User')
+    Write-Host "Removed the user environment variable OPENDOCS_FRAMELESS_PANE (install without -FramelessPane gives the normal pane)."
 }
 
 Write-Host ""

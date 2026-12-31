@@ -165,6 +165,26 @@ public class SkillCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ReadSkillFile_ImageOver256KbUpToFiveMb_GivesItsPathNotAnError()
+    {
+        Write(@"user\brand\SKILL.md", "---\nname: brand\ndescription: b\n---\nb");
+        string photo = Path.Combine(_root, @"user\brand\templates\images\photo.jpg");
+        Directory.CreateDirectory(Path.GetDirectoryName(photo));
+        File.WriteAllBytes(photo, new byte[300 * 1024]);
+        string big = Path.Combine(_root, @"user\brand\templates\images\big.png");
+        File.WriteAllBytes(big, new byte[6 * 1024 * 1024]);
+        string doc = Path.Combine(_root, @"user\brand\templates\big.bin");
+        File.WriteAllBytes(doc, new byte[300 * 1024]);
+        var skills = SkillCatalog.Load(Path.Combine(_root, "m"), Path.Combine(_root, "user"));
+
+        var r = Read(skills, "brand", "templates/images/photo.jpg");
+        Assert.False(r.IsError);
+        Assert.Contains(photo, r.Output);
+        Assert.True(Read(skills, "brand", "templates/images/big.png").IsError);
+        Assert.True(Read(skills, "brand", "templates/big.bin").IsError);
+    }
+
+    [Fact]
     public void ReadSkillFile_Utf16Text_IsDecodedNotBinary()
     {
         Write(@"user\brand\SKILL.md", "---\nname: brand\ndescription: b\n---\nb");

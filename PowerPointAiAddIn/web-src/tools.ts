@@ -39,6 +39,20 @@ export const READER_TOOLS = [
     },
   },
   {
+    name: 'read_formats',
+    description:
+      'Reads how a slide\'s shapes look and where they are (0-based slideIndex; optional shapeIndex, a number or a dotted path like "3.1", for one shape, otherwise every shape): position, size and rotation in points, fill colour, outline (colour, weight, dash), and for text: whether it OVERFLOWS its box (and by how much), wrap, auto-size, margins, and per paragraph the alignment, direction, line spacing and spacing before/after, and the font name, size, bold/italic/underline and colour (run by run when they differ). ' +
+      'Use it before changing a look, to match another shape, and after building or editing a slide to check for text that overflows. read_slide gives the text, this gives the formatting. Table cells are not covered.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: { type: ['number', 'string'], description: 'One shape: a 0-based number or a dotted path like "3.1" for a shape in a group. Omit for every shape on the slide.' },
+      },
+      required: ['slideIndex'],
+    },
+  },
+  {
     name: 'find_text',
     description:
       'Searches every slide\'s shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes for a substring, or with regex:true a .NET regular expression - read-only, never modifies the deck. ' +
@@ -67,6 +81,12 @@ export const READER_TOOLS = [
         layoutName: { type: 'string', description: 'view "elements" only. Optional. A specific layout\'s name (substring match), instead of the Slide Master.' },
       },
     },
+  },
+  {
+    name: 'list_themes',
+    description:
+      'Lists the themes apply_theme can use: the designs already in this presentation (designName), the exact names of PowerPoint\'s own installed themes (officeTheme; marked when already in the deck), and where skill theme files are found. Call it before apply_theme.',
+    inputSchema: { type: 'object', properties: {} },
   },
 ]
 
@@ -133,7 +153,7 @@ const MUTATION_TOOLS = [
     description:
       'Changes ONE thing about a slide per call (0-based slideIndex): layout, background, entry transition, or speaker notes. Fields from more than one of these error - make a separate call for each. ' +
       'Layout: layout (a classic preset) or layoutName (free text matched against the slide\'s theme layouts, exact preferred else substring; no match lists the real names, several matches asks for a more specific one) - one, not both. ' +
-      'Background: a solid color; slideIndex -1 applies it to every slide (the only change that allows -1). ' +
+      'Background: a solid color, or "master" to drop the slide\'s own background so the theme\'s shows (read_slide tells which); slideIndex -1 applies it to every slide (the only change that allows -1). ' +
       'Notes: replaces the speaker notes. ' +
       'Transition: effect sets or removes the transition ("none" removes it); durationSeconds, advanceOnClick (PowerPoint default true) and advanceAfterSeconds (timed advance) are independent, may be combined, and can change without restating effect. With both advance options off the slide advances only from the keyboard or menu.',
     inputSchema: {
@@ -145,7 +165,7 @@ const MUTATION_TOOLS = [
           enum: ['title', 'titleOnly', 'blank', 'text', 'twoColumnText', 'object', 'objectAndText', 'textAndObject', 'twoObjects', 'twoObjectsAndText', 'fourObjects', 'table', 'chart', 'sectionHeader', 'comparison', 'contentWithCaption', 'pictureWithCaption'],
         },
         layoutName: { type: 'string' },
-        background: { type: 'string', description: 'Solid color, e.g. "#F2F2F2".' },
+        background: { type: 'string', description: 'Solid color, e.g. "#F2F2F2", or "master" to follow the slide master (the theme\'s background).' },
         notes: { type: 'string' },
         effect: {
           type: 'string',
@@ -217,6 +237,22 @@ const MUTATION_TOOLS = [
         order: { type: 'string', enum: ['bringToFront', 'sendToBack', 'bringForward', 'sendBackward'] },
       },
       required: ['slideIndex', 'shapeIndex'],
+    },
+  },
+  {
+    name: 'set_element_link',
+    description:
+      'Makes one shape clickable in a slideshow: a click jumps to another slide. target = "slide" (with targetSlideIndex, 0-based), "next", "previous", "first" or "last"; "none" removes the link. ' +
+      'The link follows the slide if slides are reordered later. Build all the slides first, then link, so every target exists. Works on any top-level shape, including those on slides from add_html_slide; not for a shape inside a group (ungroup first). External web links are not supported.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: { type: 'number' },
+        target: { type: 'string', enum: ['slide', 'next', 'previous', 'first', 'last', 'none'] },
+        targetSlideIndex: { type: 'number', description: 'Only with target "slide": the 0-based index of the slide to jump to.' },
+      },
+      required: ['slideIndex', 'shapeIndex', 'target'],
     },
   },
   {
@@ -516,6 +552,57 @@ const MUTATION_TOOLS = [
         name: { type: 'string', description: 'add only. Name, shown by read_master.' },
       },
       required: ['kind'],
+    },
+  },
+  {
+    name: 'apply_theme',
+    description:
+      'Restyles the presentation with a theme (all slides, or only those in `slides`): slides change colors, fonts, backgrounds and layouts, and for the whole deck the slide master and layouts may be replaced, so master elements added with edit_master_element and custom layouts can be lost and text can reflow. ' +
+      'Call list_themes first for the names. Give exactly ONE of: designName (one of the deck\'s designs; each slide moves to the layout of the same name), officeTheme (the exact name of one of PowerPoint\'s own installed themes from list_themes, e.g. "Film Burn"; if the user\'s name is not in the list, say so and offer the closest names), or skill + path (a .thmx, .potx or .pptx theme file in a skill, as listed when the skill loads; read it first with read_skill_file). ' +
+      'Use it only when the user asks for the theme or a skill says to; then read a few slides to check the result. ' +
+      'It changes the look only: never rewrite slide text because of it. A slide that has its own background (read_slide says so, e.g. a photo the user chose) loses it to the theme by default: before applying, read the slides, and if any has its own background tell the user which ones and ask whether to keep them (followMasterBackground false) or let the theme replace them, unless they already said.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        designName: { type: 'string', description: 'Name of a design already in the presentation.' },
+        skill: { type: 'string', description: 'The skill name (with path).' },
+        officeTheme: { type: 'string', description: "Exact name of an installed Office theme from list_themes (not a path)." },
+        slides: { type: 'array', items: { type: 'number' }, description: '1-based slide numbers to restyle; omit or leave empty for all slides.' },
+        path: { type: 'string', description: "The theme file's path inside the skill, e.g. themes/college.thmx." },
+        followMasterBackground: { type: 'boolean', description: "Default true: restyled slides that have their own background (read_slide says so) go back to the theme's, so the theme shows. false keeps their own backgrounds, and the theme's background will not be visible on them." },
+      },
+    },
+  },
+  {
+    name: 'add_html_slide',
+    description:
+      'Adds ONE new slide that you design in HTML and CSS. Use it whenever the user wants a new presentation or deck, or any designed, fancy or visual slide (cover, KPIs, cards, timeline, comparison), and prefer it to manage_slide plus text boxes; use the other tools for small edits to existing slides or when matching the deck\'s existing template. A new blank deck\'s empty starter slide is removed automatically. ' +
+      'Plan the whole deck first (an outline and one shared stylesheet), then call once per slide, in order, passing the SAME css every time so the slides match; position puts each one after the previous. ' +
+      'html: one <div class="slide"> (the page sets it to 1920x1080 px; do not size it yourself) holding the slide. Use plain HTML and CSS only: div, flex/grid, h1-h3, p, ul/ol/li, table, span, img with a data: URL, inline svg. No script, no remote images, fonts or links. ' +
+      "Give every text element an explicit font-family, font-size in px and colour; use fonts the user's PC has (Calibri, Arial, Segoe UI). Solid fills, borders and rounded boxes become real editable shapes, text becomes editable text and tables become real tables; a gradient, an image background or an svg arrives as one picture. " +
+      'For Hebrew or Arabic put dir="rtl" on the slide; the host then sets those paragraphs right-to-left. Keep a slide to about 60 words and one idea. Returns the new slide number; if a slide fails to convert it is skipped and the error says so, so tell the user which one.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        html: { type: 'string', description: 'The slide: one <div class="slide">...</div>.' },
+        css: { type: 'string', description: 'The shared stylesheet, the same text on every call of a deck.' },
+        position: { type: 'number', description: 'Insert after this slide number (0 = first). Default: the end.' },
+      },
+      required: ['html'],
+    },
+  },
+  {
+    name: 'export_image',
+    description:
+      'Saves one shape of a slide (normally a picture, such as a logo) as a PNG file as it looks on the slide, crop and effects included, and returns its path, for example to keep it in a skill: pass the path in save_skill images. Find slideIndex and shapeIndex with read_slide. The deck is not changed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slideIndex: SLIDE_INDEX,
+        shapeIndex: SHAPE_PATH,
+        name: { type: 'string', description: 'File name to save as, e.g. logo.png. Default: from the slide and shape.' },
+      },
+      required: ['slideIndex', 'shapeIndex'],
     },
   },
   {

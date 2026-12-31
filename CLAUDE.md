@@ -6,6 +6,17 @@ advice. Read `README.md` first for what the repo is and how to build/test it, an
 `docs/architecture.md` plus the per-app references under `docs/tools/` for the full
 current tool catalog.
 
+## Pull requests go to `dev`; only `dev` merges into `main`
+
+Open every PR against `dev`, never `main`. The only PR allowed into `main` is `dev` itself (a release merge). This is enforced:
+`.github/workflows/base-branch-guard.yml` fails any other PR that targets `main`, and the "Only dev merges into main" ruleset requires
+that check and a pull request. If you opened a PR against `main` by mistake, change its base to `dev`. Use merge commits.
+
+## Every push to an open PR is followed by a review
+
+After you push to a branch that has an open PR, run `/ponytail:ponytail-review` on that PR, then post the review to the PR as a comment.
+Do this for every push, not only the first one. Fix or answer the findings in the next push, which gets its own review.
+
 ## The `.csproj` files do not glob — a new `.cs` file is silently dropped otherwise
 
 `WordAiAddIn.csproj`, `ExcelAiAddIn.csproj`, `PowerPointAiAddIn.csproj`,
@@ -160,3 +171,13 @@ mistake, just in a different app), which is why the native-query rule is written
 here as a hard requirement rather than left to be rediscovered: a capped linear scan is
 allowed only as an explicit fallback when `Restrict` itself rejects a filter, never as
 the default path.
+
+## Issue workflow
+
+Full process: [`docs/issue-workflow.md`](docs/issue-workflow.md). Read it before picking up an issue.
+
+- Tickets are typed `grill`, `research` or `develop`. Only work `develop` tickets labelled `ready`.
+- If an open question comes up while building, stop, open a `grill` ticket, and mark the `develop` ticket `blocked`. Do not guess.
+- `grill` tickets are run with `/grill-me` and need the owner live; never resolve them unattended.
+- `research` tickets end with a **Findings** comment, `grill` tickets with a **Decisions** comment. Close them when their own question is answered, not when their children are done.
+- Link every spawned ticket to its parent. Do not split an issue into tickets up front.

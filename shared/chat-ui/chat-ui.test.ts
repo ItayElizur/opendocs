@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { caretLineMeasurement, defaultModeFor, mountChatUI, renderMarkdown, type ToolDisplayEntry } from './chat-ui'
+import { caretLineMeasurement, defaultModeFor, mountChatUI, renderMarkdown, type ModelListRequest, type ToolDisplayEntry } from './chat-ui'
 
 // A skill's instructions (anyone who uploads to the skill server) go through renderMarkdown in the Marketplace.
 describe('renderMarkdown with a hostile link', () => {
@@ -34,7 +34,6 @@ function setup(extra: Partial<Parameters<typeof mountChatUI>[1]> = {}) {
       { en: 'Fix grammar issues', he: 'תקן שגיאות דקדוק' },
       { en: 'Improve conciseness', he: 'שפר תמציתיות' },
     ],
-    onCollapseChange: vi.fn(),
     tools: TEST_TOOLS,
     ...extra,
   })
@@ -147,7 +146,7 @@ describe('mountChatUI', () => {
     document.body.appendChild(root)
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { baseUrl: 'https://internal-gateway.example/v1', apiKey: 'sk-existing', model: 'gpt-4o', skipTlsVerify: true },
     })
     expect(root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!.value).toBe('https://internal-gateway.example/v1')
@@ -156,15 +155,121 @@ describe('mountChatUI', () => {
     expect(root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked).toBe(true)
   })
 
-  it("a saved model that is not in the provider's list stays selected, so Save does not replace it", () => {
+  // Issue #212: the model field follows the provider's own list.
+  function mountWithList(onListModels: (r: ModelListRequest, refresh: boolean) => Promise<string[]>, initialSettings: NonNullable<Parameters<typeof mountChatUI>[1]['initialSettings']>) {
     const root = document.createElement('div')
     document.body.appendChild(root)
-    mountChatUI(root, {
-      onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
-      initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } },
-    })
-    expect(root.querySelector<HTMLSelectElement>('select[data-field="model"]')!.value).toBe('claude-opus-4-1')
+    mountChatUI(root, { onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(), starters: [], onListModels, initialSettings })
+    const q = <T extends Element>(sel: string): T => root.querySelector<T>(sel)!
+    const status = (): string => q<HTMLElement>('.ai-model-status').textContent ?? ''
+    const settle = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() }
+    return { root, q, status, settle }
+  }
+
+  it('without a key the model field is grayed out and says what it needs; no request is made', () => {
+    const onListModels = vi.fn(async () => ['m1'])
+    const { q, status } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    const select = q<HTMLSelectElement>('select[data-field="model"]')
+    expect(select.disabled).toBe(true)
+    expect(select.options[0]!.textContent).toBe('Enter an API key first')
+    expect(status()).toContain('once a key is entered')
+    expect(onListModels).not.toHaveBeenCalled()
+  })
+
+  it('opening settings with a saved key loads the list and keeps the saved model selected, even if the list lacks it', async () => {
+    const onListModels = vi.fn(async () => ['claude-a', 'claude-b'])
+    const { q, status, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: 'claude-old' } } })
+    expect(onListModels).not.toHaveBeenCalled() // nothing at mount; only when settings open
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    expect(q<HTMLSelectElement>('select[data-field="model"]').disabled).toBe(true) // loading
+    expect(q<HTMLSelectElement>('select[data-field="model"]').value).toBe('claude-old') // the saved model shows while loading
+    await settle()
+    const select = q<HTMLSelectElement>('select[data-field="model"]')
+    expect(select.disabled).toBe(false)
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'claude-a', 'claude-b', 'claude-old', '__other__'])
+    expect(select.value).toBe('claude-old')
+    expect(status()).toBe('2 models loaded.')
+    expect(onListModels).toHaveBeenCalledWith(expect.objectContaining({ provider: 'anthropic', apiKey: 'k' }), false)
+  })
+
+  it('with a list loaded the user can still type a name of their own, and go back to the list', async () => {
+    const onListModels = vi.fn(async () => ['claude-a'])
+    const { q, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    await settle()
+    const select = q<HTMLSelectElement>('select[data-field="model"]')
+    select.value = '__other__'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    const input = q<HTMLInputElement>('input[data-field="model"]')
+    expect(input.hidden).toBe(false)
+    input.value = 'claude-private-preview'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    q<HTMLButtonElement>('.ai-model-status .ai-link').click()
+    const back = q<HTMLSelectElement>('select[data-field="model"]')
+    expect(back.hidden).toBe(false)
+    expect(back.value).toBe('claude-private-preview') // the typed name stays chosen, and is kept in the list
+  })
+
+  it('switching the language re-words the model control', async () => {
+    const onListModels = vi.fn(async () => ['claude-a'])
+    const { root, q, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    await settle()
+    expect(q<HTMLElement>('.ai-model-status').textContent).toBe('1 models loaded.')
+    root.querySelector<HTMLButtonElement>('#langToggle [data-lang="he"]')!.click()
+    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    expect(q<HTMLElement>('.ai-model-status').textContent).toBe('1 מודלים נטענו.')
+  })
+
+  it('a failed load turns the field into a text box with the reason; the refresh button asks again and skips the cache', async () => {
+    const onListModels = vi.fn().mockRejectedValueOnce(new Error('the key was rejected (HTTP 401)')).mockResolvedValueOnce(['gpt-x'])
+    const { q, status, settle } = mountWithList(onListModels, { provider: 'openai', providers: { openai: { apiKey: 'k', model: 'gpt-4o' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    await settle()
+    const input = q<HTMLInputElement>('input[data-field="model"]')
+    expect(input.hidden).toBe(false)
+    expect(input.value).toBe('gpt-4o')
+    expect(status()).toBe('Could not load models: the key was rejected (HTTP 401). Type the model name, or try again.')
+    q<HTMLButtonElement>('.ai-model-refresh').click()
+    await settle()
+    expect(onListModels).toHaveBeenLastCalledWith(expect.anything(), true)
+    expect(q<HTMLSelectElement>('select[data-field="model"]').value).toBe('gpt-4o')
+  })
+
+  it('Custom waits for the Base URL, needs no key, and loads when the URL field is left', async () => {
+    const onListModels = vi.fn(async () => ['llama3.1:8b'])
+    const { q, settle } = mountWithList(onListModels, { provider: 'custom', providers: { custom: { apiKey: '', model: '', baseUrl: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    expect(q<HTMLSelectElement>('select[data-field="model"]').options[0]!.textContent).toBe('Enter the Base URL first')
+    const url = q<HTMLInputElement>('input[data-field="baseUrl"]')
+    url.value = 'http://localhost:11434/v1'
+    url.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    expect(onListModels).toHaveBeenCalledWith(expect.objectContaining({ provider: 'custom', apiKey: '', baseUrl: 'http://localhost:11434/v1' }), false)
+    expect(Array.from(q<HTMLSelectElement>('select[data-field="model"]').options).map((o) => o.value)).toContain('llama3.1:8b')
+  })
+
+  it('an answer for the provider the user has already left is ignored', async () => {
+    let release: (v: string[]) => void = () => {}
+    const onListModels = vi.fn(() => new Promise<string[]>((r) => { release = r }))
+    const { q, settle } = mountWithList(onListModels, { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: '' }, gemini: { apiKey: '', model: '' } } })
+    q<HTMLButtonElement>('[data-t-title="settings"]').click()
+    const provider = q<HTMLSelectElement>('.ai-settings-provider')
+    provider.value = 'gemini'
+    provider.dispatchEvent(new Event('change', { bubbles: true }))
+    release(['claude-late'])
+    await settle()
+    expect(q<HTMLSelectElement>('select[data-field="model"]').options[0]!.textContent).toBe('Enter an API key first')
+    expect(Array.from(q<HTMLSelectElement>('select[data-field="model"]').options).map((o) => o.value)).not.toContain('claude-late')
+  })
+
+  it('with no model list from the host the field is a plain text box and no refresh button shows', () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    mountChatUI(root, { onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(), starters: [], initialSettings: { provider: 'anthropic', providers: { anthropic: { apiKey: '', model: 'claude-opus-4-1' } } } })
+    expect(root.querySelector<HTMLInputElement>('input[data-field="model"]')!.value).toBe('claude-opus-4-1')
+    expect(root.querySelector<HTMLButtonElement>('.ai-model-refresh')!.hidden).toBe(true)
   })
 
   it('a tool group renders a step per addStep call and reflects completion, collapsed by default', () => {
@@ -530,22 +635,6 @@ describe('mountChatUI', () => {
     expect(textarea.value).toBe('Summarize this document')
     expect(document.activeElement).toBe(textarea)
     expect(textarea.selectionStart).toBe(textarea.value.length)
-  })
-
-  it('clicking collapse hides the panel and shows the rail; clicking the rail re-expands', () => {
-    const onCollapseChange = vi.fn()
-    const root = document.createElement('div')
-    document.body.appendChild(root)
-    mountChatUI(root, {
-      onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange,
-    })
-    root.querySelector<HTMLButtonElement>('[data-t-title="collapse"]')!.click()
-    expect(root.querySelector('.ai-dock')!.classList.contains('collapsed')).toBe(true)
-    expect(onCollapseChange).toHaveBeenCalledWith(true)
-    root.querySelector<HTMLElement>('.ai-rail')!.click()
-    expect(root.querySelector('.ai-dock')!.classList.contains('collapsed')).toBe(false)
-    expect(onCollapseChange).toHaveBeenCalledWith(false)
   })
 
   it('RTL round trip: switching to Hebrew, sending a Hebrew message, and receiving a Hebrew reply all render inside the RTL-marked container', () => {
@@ -1185,6 +1274,14 @@ describe('mountChatUI', () => {
     expect(root.querySelector('[data-group="outOfScope"] summary')!.textContent).toBe('Out of scope (0)')
   })
 
+  it('the reload button next to the app guidelines asks the host to reload them', () => {
+    const onReloadDocMessage = vi.fn()
+    const { root } = setup({ onReloadDocMessage })
+    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('#docReloadBtn')!.click()
+    expect(onReloadDocMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('Save fires onSettingsSave once with docSystemMessage and registeredTools; field input alone does not fire it', () => {
     const { root, handle, onSettingsSave } = setup()
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
@@ -1221,7 +1318,7 @@ describe('mountChatUI', () => {
     const onSettingsSave = vi.fn()
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave, onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { reasoningEffort: 'high' },
     })
     root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
@@ -1259,7 +1356,7 @@ describe('mountChatUI', () => {
     document.body.appendChild(root)
     mountChatUI(root, {
       onSend: vi.fn(), onModeChange: vi.fn(), onSettingsSave: vi.fn(), onNewChat: vi.fn(),
-      starters: [], onCollapseChange: vi.fn(),
+      starters: [],
       initialSettings: { theme: 'light' },
     })
     root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
@@ -2008,6 +2105,16 @@ describe('"/" skill list', () => {
     expect(textarea.value).toBe('/brand ')
   })
 
+  it('closes after Enter sends an exact skill name', () => {
+    const { type, press, palette, textarea, onSend } = skillSetup()
+    type('/brand')
+    expect(palette.hidden).toBe(false)
+    press('Enter')
+    expect(onSend).toHaveBeenCalledWith('/brand')
+    expect(textarea.value).toBe('')
+    expect(palette.hidden).toBe(true)
+  })
+
   it('Escape closes it, and without skills / is plain text', () => {
     const { type, press, palette } = skillSetup()
     type('/')
@@ -2061,5 +2168,143 @@ describe('Shift+Enter list continuation', () => {
       return true
     })
     expect(onInput).not.toHaveBeenCalled()
+  })
+})
+
+describe('renderMarkdown with the tool HTML subset (#232)', () => {
+  it('keeps <u> inside a code span literal', () => {
+    expect(renderMarkdown('Use `<u>hi</u>` now')).toContain('<code>&lt;u&gt;hi&lt;/u&gt;</code>')
+    expect(renderMarkdown('`<u>a` and `b</u>`')).not.toMatch(/<u>/)
+  })
+
+  it('keeps a pipe inside an HTML table cell in its cell', () => {
+    const d = document.createElement('div')
+    d.innerHTML = renderMarkdown('<table><tr><th>A</th></tr><tr><td>x|y</td></tr></table>')
+    expect(d.querySelectorAll('td')).toHaveLength(1)
+    expect(d.querySelector('td')?.textContent).toBe('x|y')
+  })
+
+  it('decodes entities once inside a blockquote', () => {
+    expect(renderMarkdown('> &lt;b&gt;hi&lt;/b&gt;')).toContain('&lt;b&gt;hi&lt;/b&gt;')
+    expect(renderMarkdown('> &lt;b&gt;hi&lt;/b&gt;')).not.toContain('<strong>')
+  })
+
+  it('nests lists inside list items and decodes &amp; in them, leaving no tag visible', () => {
+    const html = renderMarkdown('<ol><li><b>Produce</b>\n<ul><li><b>Dairy &amp; Eggs</b><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>')
+    expect(html).toBe(
+      '<ol><li><strong>Produce</strong><ul><li><strong>Dairy &amp; Eggs</strong><ul><li>Milk</li><li>Eggs</li></ul></li><li>Fruit</li></ul></li><li>Bakery</li></ol>',
+    )
+    expect(html).not.toContain('&lt;')
+  })
+
+  it('leaves unbalanced list tags as visible text instead of half-converting them', () => {
+    expect(renderMarkdown('<ul><li>a</li>')).toContain('&lt;ul&gt;')
+  })
+
+  it('markdown with indented items nests and keeps a numbered list start', () => {
+    expect(renderMarkdown('- a\n  - b\n- c')).toBe('<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>')
+    expect(renderMarkdown('3. x\n4. y')).toBe('<ol start="3"><li>x</li><li>y</li></ol>')
+  })
+
+  const render = (s: string): HTMLDivElement => { const d = document.createElement('div'); d.innerHTML = renderMarkdown(s); return d }
+
+  it('draws the allowlisted tags as the markdown elements, with no raw tags left', () => {
+    const d = render('<h2>Plan</h2><p>Hello <b>bold</b> and <i>it</i> and <u>under</u></p><ul><li>one</li><li>two</li></ul><ol><li>a</li><li>b</li></ol><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>')
+    expect(d.querySelector('h2')?.textContent).toBe('Plan')
+    expect(d.querySelector('strong')?.textContent).toBe('bold')
+    expect(d.querySelector('em')?.textContent).toBe('it')
+    expect(d.querySelector('u')?.textContent).toBe('under')
+    expect(d.querySelectorAll('ul li')).toHaveLength(2)
+    expect(d.querySelectorAll('ol li')).toHaveLength(2)
+    expect(d.querySelectorAll('td')).toHaveLength(2)
+    expect(d.textContent).not.toContain('<')
+  })
+
+  it('lets nothing else reach the DOM: other tags, attributes and scripts stay text', () => {
+    const d = render('<script>alert(1)</script><p onclick="x()">hi</p><img src=x onerror=alert(1)><b style="color:red">b</b><a href="javascript:alert(1)">l</a>')
+    expect(d.querySelector('script, img, a, [onclick], [style], [onerror]')).toBeNull()
+    expect(d.textContent).toContain('<script>')
+    expect(d.textContent).toContain('<p onclick="x()">')
+  })
+
+  it('leaves tags inside code alone', () => {
+    const d = render('Use `<b>` like this:\n```html\n<p>hi</p>\n```')
+    expect(d.querySelectorAll('code')).toHaveLength(2)
+    expect(d.querySelector('strong')).toBeNull()
+    expect(d.querySelector('code')?.textContent).toBe('<b>')
+    expect(d.querySelector('pre')?.textContent).toContain('<p>hi</p>')
+  })
+})
+
+describe('frameless pane chrome', () => {
+  it('shows the frame and a Close button only when the host asks, and Close calls back once per click', () => {
+    const { root, handle } = setup()
+    const close = root.querySelector<HTMLButtonElement>('.ai-close-pane')!
+    expect(close.hidden).toBe(true)
+    expect(root.hasAttribute('data-frameless')).toBe(false)
+    const onClose = vi.fn()
+    handle.setFrameless(true, onClose)
+    expect(close.hidden).toBe(false)
+    expect(root.hasAttribute('data-frameless')).toBe(true)
+    close.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    handle.setFrameless(false)
+    expect(close.hidden).toBe(true)
+    close.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the Close button in the panel language', () => {
+    const { root, handle } = setup()
+    handle.setLang('he')
+    expect(root.querySelector<HTMLButtonElement>('.ai-close-pane')!.title).toBe('סגור חלונית')
+  })
+})
+
+describe('Retry after an error', () => {
+  it('shows a Retry button only when a handler is given, and it fires once and goes away', () => {
+    const { root, handle } = setup()
+    handle.showError('plain')
+    expect(root.querySelector('.ai-msg-error button')).toBeNull()
+    const onRetry = vi.fn()
+    handle.showError('timed out', undefined, onRetry)
+    const btn = root.querySelectorAll<HTMLButtonElement>('.ai-msg-error button')
+    expect(btn).toHaveLength(1)
+    expect(btn[0]!.textContent).toBe('Retry')
+    btn[0]!.click()
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    expect(root.querySelector('.ai-msg-error button')).toBeNull()
+  })
+})
+
+describe('Escape stops the run', () => {
+  const press = (el: Element) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+
+  it('acts as the stop button while busy, and does nothing while idle', () => {
+    const onStop = vi.fn()
+    const { root, handle } = setup({ onStop })
+    const textarea = root.querySelector<HTMLTextAreaElement>('.ai-textarea')!
+    press(textarea)
+    expect(onStop).not.toHaveBeenCalled()
+    handle.setBusy(true)
+    press(textarea)
+    expect(onStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing for a direct tool call, which cannot be stopped', () => {
+    const onStop = vi.fn()
+    const { root, handle } = setup({ onStop })
+    handle.setBusy(true, false)
+    press(root.querySelector('.ai-textarea')!)
+    expect(onStop).not.toHaveBeenCalled()
+  })
+
+  it('leaves Escape to an Approve/Deny card', () => {
+    const onStop = vi.fn()
+    const { root, handle } = setup({ onStop })
+    handle.setBusy(true)
+    void handle.confirmAction({ title: 'a', rows: [] })
+    press(root.querySelector('.ai-confirm-approve')!)
+    expect(onStop).not.toHaveBeenCalled()
   })
 })

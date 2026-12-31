@@ -69,6 +69,7 @@ namespace OutlookAiAddIn
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+            DebugLog.HookUnhandled(); // #255: a crash leaves a line in OpenDocsDebug.log
             // Deliberately NO pane creation here. Outlook disables add-ins whose
             // median startup exceeds ~1s over 5 launches, and building a
             // WebView2 CustomTaskPane is well over that budget. Panes are
@@ -85,6 +86,7 @@ namespace OutlookAiAddIn
 
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
+            DebugLog.UnhookUnhandled();
             try { if (_explorers != null) _explorers.NewExplorer -= Explorers_NewExplorer; }
             catch { }
 
@@ -166,7 +168,6 @@ namespace OutlookAiAddIn
                 pane.Visible = true;
 
                 var entry = new PaneEntry { Explorer = explorer, Pane = pane, Control = control };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
 
                 var events = (Outlook.ExplorerEvents_10_Event)explorer;
 
@@ -236,18 +237,6 @@ namespace OutlookAiAddIn
             try { entry.Control.Dispose(); } catch { }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch { /* best-effort, mirrors the other hosts */ }
-        }
 
         // Invoked by Ribbon.cs with the window whose button was pressed. An item window gets its own pane; otherwise
         // this creates the active explorer's pane on demand (so the button also recovers an explorer that never got
@@ -289,7 +278,6 @@ namespace OutlookAiAddIn
                 CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), inspector);
                 pane.Width = 420;
                 pane.Visible = true;
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
 
                 var entry = new ItemPaneEntry { Inspector = inspector, Pane = pane, Control = control };
                 entry.OnClose = () =>

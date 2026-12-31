@@ -51,6 +51,9 @@ function startMainWindow(): void {
       'set_email_reminder',
       'draft_email',
       'draft_event',
+      'insert_skill_email',
+      'insert_image',
+      'add_attachment',
       'set_event_categories',
       'set_category_color',
       'set_event_availability',
@@ -113,16 +116,23 @@ function startItemWindow(kind: 'mail' | 'appointment'): void {
   const itemEditExtraTools = [
     'edit_current_body',
     'set_current_fields',
+    'insert_skill_email',
+    'insert_image',
+    'add_attachment',
+    'remove_attachment',
   ]
-  const offered = new Set([...itemReadOnlyTools, ...itemEditExtraTools])
   const meeting = kind === 'appointment'
+  // These only work on an email, so a meeting window is not offered them.
+  const mailOnlyTools = ['insert_skill_email', 'insert_image', 'add_attachment', 'remove_attachment']
+  const editTools = itemEditExtraTools.filter((n) => !(meeting && mailOnlyTools.includes(n)))
+  const offered = new Set([...itemReadOnlyTools, ...editTools])
   startAddIn({
     tools: [...ITEM_WINDOW_TOOLS, ...ALL_OUTLOOK_TOOLS].filter((t) => offered.has(t.name)),
     toolDisplay: OUTLOOK_TOOL_DISPLAY,
     systemPrompt: ITEM_SYSTEM_PROMPT,
     starters: ITEM_STARTERS[kind],
     readOnlyTools: itemReadOnlyTools,
-    commentOnlyExtraTools: itemEditExtraTools,
+    commentOnlyExtraTools: editTools,
     useSelectionContext: true,
     scopeUnit: 'mailbox',
     availableModes: ['readOnly', 'commentOnly'],

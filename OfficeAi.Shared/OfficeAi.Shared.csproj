@@ -16,9 +16,9 @@
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <!-- ExchangeContacts.cs: search_contacts over EWS, shared by all four add-ins. -->
     <PackageReference Include="Microsoft.Exchange.WebServices" Version="2.2.0" />
-    <!-- AttachmentText/OpenXmlReader.cs only. 2.20.0 is the last line with clean
+    <!-- AttachmentText/OpenXmlReader.cs and SkillOfficeFile.cs only. 2.20.0 is the last line with clean
          net48 support; 3.x is netstandard2.0-only and drags extra transitive
-         System.IO.Packaging refs. Keep the dependency confined to AttachmentText/. -->
+         System.IO.Packaging refs. Keep the dependency confined to those. -->
     <PackageReference Include="DocumentFormat.OpenXml" Version="2.20.0" />
   </ItemGroup>
   <ItemGroup>

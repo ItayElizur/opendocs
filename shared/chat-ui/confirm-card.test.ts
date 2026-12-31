@@ -11,7 +11,6 @@ vi.mock('../web-src/app-shell/bridge', () => ({
     new Promise((resolve, reject) => h.toolCalls.push({ name, input, resolve, reject })),
   initBridge: () => {},
   persistMessage: () => {},
-  postCollapse: () => {},
   postMode: () => {},
   injectedDisabledModes: () => [],
   injectedApprovals: () => h.approvals,
@@ -26,6 +25,9 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   installSkill: async () => ({ ok: true, data: { apps: [] } }),
   uninstallSkill: async () => ({ ok: true, data: { apps: [] } }),
   removeSkill: async () => ({ ok: true, data: { apps: [] } }),
+  openSkillFolder: async () => ({ ok: true, data: { name: 'x' } }),
+  restoreSkill: async () => ({ ok: true, data: { name: 'x' } }),
+  readLocalSkill: async () => ({ ok: true, data: { name: 'x', description: '', argumentHint: '', body: '', files: [] } }),
   listInstalledSkills: async () => ({ ok: true, data: { items: [] } }),
   pickSkillFolder: async () => ({ ok: true, data: null }),
   packSkill: async () => ({ ok: false, code: 'x', error: 'x' }),
@@ -36,6 +38,8 @@ vi.mock('../web-src/app-shell/bridge', () => ({
   requestOfficeLanguage: () => {},
   requestPromptContext: () => {},
   requestOfficeTheme: () => {},
+  requestPaneChrome: () => {},
+  requestClosePane: () => {},
   saveDocSettings: () => {},
 }))
 

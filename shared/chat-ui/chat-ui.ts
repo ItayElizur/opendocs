@@ -28,8 +28,9 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   stopDirect:           { en: "A direct tool call can't be stopped", he: 'לא ניתן לעצור הרצה ישירה של כלי' },
   newChat:              { en: 'New chat', he: 'שיחה חדשה' },
   settings:             { en: 'Settings', he: 'הגדרות' },
+  closePane:            { en: 'Close pane', he: 'סגור חלונית' },
   conversation:         { en: 'Conversation', he: 'שיחה' },
-  marketplace:          { en: 'Skill marketplace', he: 'חנות הכישורים' },
+  marketplace:          { en: 'Skills', he: 'כישורים' },
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
   closeBanner:          { en: 'Close', he: 'סגור' },
   loadingSkills:        { en: 'Loading your skills…', he: 'טוען את הכישורים שלך…' },
@@ -39,12 +40,23 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   showApiKey:           { en: 'Show API key', he: 'הצג מפתח API' },
   hideApiKey:           { en: 'Hide API key', he: 'הסתר מפתח API' },
   settingsModel:        { en: 'Model name', he: 'שם המודל' },
+  modelNeedKey:         { en: 'Enter an API key first', he: 'הזינו תחילה מפתח API' },
+  modelNeedUrl:         { en: 'Enter the Base URL first', he: 'הזינו תחילה את כתובת הבסיס' },
+  modelStatusNeedKey:   { en: 'The model list loads once a key is entered.', he: 'רשימת המודלים נטענת לאחר הזנת מפתח.' },
+  modelStatusNeedUrl:   { en: 'The model list loads once the Base URL is entered.', he: 'רשימת המודלים נטענת לאחר הזנת כתובת הבסיס.' },
+  modelLoading:         { en: 'Loading models…', he: 'טוען מודלים…' },
+  modelLoaded:          { en: '{n} models loaded.', he: '{n} מודלים נטענו.' },
+  modelChoose:          { en: 'Choose a model', he: 'בחרו מודל' },
+  modelType:            { en: 'Type the model name', he: 'הקלידו את שם המודל' },
+  modelFailed:          { en: 'Could not load models: {why}. Type the model name, or try again.', he: 'לא ניתן לטעון מודלים: {why}. הקלידו את שם המודל או נסו שוב.' },
+  modelOther:           { en: 'Other (type a name)…', he: 'אחר (הקלדת שם)…' },
+  modelPickFromList:    { en: 'Choose from the list', he: 'בחירה מהרשימה' },
+  refreshModels:        { en: 'Refresh model list', he: 'רענן רשימת מודלים' },
   settingsSkipTls:      { en: 'Skip TLS certificate verification (insecure - testing only)', he: 'דלג על אימות אישור TLS (לא מאובטח - לבדיקות בלבד)' },
   settingsLanguage:     { en: 'Language', he: 'שפה' },
   langDefault:          { en: 'Default', he: 'ברירת מחדל' },
   langDefaultNote:      { en: "Default follows Office's own display language, checked once when the panel opens.", he: 'ברירת המחדל עוקבת אחר שפת התצוגה של Office, נבדקת פעם אחת עם פתיחת החלונית.' },
   save:                 { en: 'Save', he: 'שמור' },
-  collapse:             { en: 'Collapse panel', he: 'כווץ חלונית' },
   historySep:           { en: 'Earlier conversation', he: 'שיחה קודמת' },
   // Chip-dock's own "start over" chip (distinct from the composer's `newChat`
   // header button, which this chip calls into via the same onNewChat) - see
@@ -63,6 +75,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   noticeTruncated:      { en: 'The reply was cut off by the length limit.', he: 'התשובה נקטעה עקב מגבלת האורך.' },
   noticeTurnLimit:      { en: 'The tool-step limit for this request was reached.', he: 'הגעת למגבלת שלבי הכלים לבקשה זו.' },
   noticeContinue:       { en: 'Continue', he: 'המשך' },
+  retry:                { en: 'Retry', he: 'נסה שוב' },
   emptyReply:           { en: '(no reply)', he: '(אין תשובה)' },
   thinking:             { en: 'Thinking', he: 'חושב' },
   settingsProvider:     { en: 'Provider', he: 'ספק' },
@@ -155,9 +168,10 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   skillNoMatch:         { en: 'No skill matches', he: 'אין מיומנות תואמת' },
   skillNoMatchHint:     { en: 'Type / alone to list every skill.', he: 'הקלד / לבד כדי לראות את כל המיומנויות.' },
   paletteBusy:          { en: 'Wait for the current run to finish before a direct call.', he: 'המתן לסיום ההרצה הנוכחית לפני קריאה ישירה.' },
-  sectionDocMessage:    { en: 'Document guidelines', he: 'הנחיות למסמך' },
+  sectionDocMessage:    { en: 'App guidelines', he: 'הנחיות לאפליקציה' },
+  reloadDocMessage:     { en: 'Reload the saved guidelines (replaces what is in the box)', he: 'טען מחדש את ההנחיות השמורות (מחליף את מה שבתיבה)' },
   scopeNote:            { en: 'Applies immediately and resets tool registration below.', he: 'חל מיידית ומאפס את רישום הכלים למטה.' },
-  docMessagePlaceholder:{ en: 'Background and guidelines about this document - included at the start of every new conversation.', he: 'רקע והנחיות לגבי המסמך הזה - ייכלל בתחילת כל שיחה חדשה.' },
+  docMessagePlaceholder:{ en: 'Background and guidelines for every document in this app - included at the start of every new conversation.', he: 'רקע והנחיות לכל המסמכים באפליקציה הזו - ייכלל בתחילת כל שיחה חדשה.' },
   docMessageSaveNote:   { en: 'Applies at the start of the next New chat, not the current conversation.', he: 'חל בתחילת השיחה החדשה הבאה, לא בשיחה הנוכחית.' },
   savedNote:            { en: 'Saved', he: 'נשמר' },
   toolOutOfScopeHint:   { en: 'Not available in the current edit scope - change the scope above to enable.', he: 'לא זמין בהיקף העריכה הנוכחי - שנה את ההיקף למעלה כדי לאפשר.' },
@@ -277,6 +291,13 @@ export interface InitialSettings {
   developerTools?: boolean
 }
 
+export interface ModelListRequest {
+  provider: AiProviderId
+  baseUrl: string
+  apiKey: string
+  skipTlsVerify: boolean
+}
+
 export interface ChatUIOptions {
   onSend: (text: string) => void
   /** Runs `!tool({...})` without the model. Return false when it cannot start (e.g. a run is in flight); the typed text then stays in the box. Only called while Developer tools is on. */
@@ -284,12 +305,15 @@ export interface ChatUIOptions {
   /** Stops the in-flight run; the send button becomes a stop button while busy. Omit to leave it disabled while busy instead (see `chat-ui.ts.md`). */
   onStop?: () => void
   onNewChat: () => void
+  /** The reload button beside the app guidelines: asks the host for the saved text again (another window may have changed it). */
+  onReloadDocMessage?: () => void
   onModeChange: (mode: EditingMode) => void
   onSettingsSave: (settings: SettingsSavePayload) => void
   /** Tries connecting with the form's current (unsaved) values; resolves with a short success message, rejects with the error text. */
   onSettingsTest?: (settings: SettingsSavePayload) => Promise<string>
+  /** The provider's own model list for the form's current (unsaved) values (issue #212). `refresh` skips the host's cache. Rejects with a short reason. Omit it and the model field stays a plain text box. */
+  onListModels?: (request: ModelListRequest, refresh: boolean) => Promise<string[]>
   starters: Array<{ en: string; he: string }>
-  onCollapseChange: (collapsed: boolean) => void
   /** The user clicked the pill's "x": the host stops sending the selection to the model until setSelectionScope() is called again (issue #82). */
   onDismissSelection?: () => void
   /** Every tool this app implements, for the full settings view's tool list (FT-1). Omit to leave the section empty. */
@@ -354,8 +378,8 @@ export interface ChatUIHandle {
   confirmAction(spec: ConfirmSpec, signal?: AbortSignal): Promise<boolean>
   /** stoppable=false (a direct tool call) keeps the stop button visible but inert, with a hover note saying why */
   setBusy(busy: boolean, stoppable?: boolean): void
-  /** `detail` (the raw error) rides along as the hover title. */
-  showError(message: string, detail?: string): void
+  /** `detail` (the raw error) rides along as the hover title. `onRetry`, when passed, adds a Retry button that fires once and then removes itself. */
+  showError(message: string, detail?: string, onRetry?: () => void): void
   resetToEmpty(): void
   showHistoric(messages: Array<{ role: 'user' | 'assistant'; text: string }>): void
   /** `preview` is Word's quoted-text-excerpt form; `extent` is Excel/PowerPoint's
@@ -378,7 +402,7 @@ export interface ChatUIHandle {
   translate(key: string): string
   /** FT-1 Task 4: pushes down which tools are in-scope for the current editing mode and which are currently registered. Called once after mount and again on every mode change. */
   setToolScope(available: string[], registered: string[]): void
-  /** FT-1 Task 7/8: populates the document-guidelines textarea once the async load-doc-settings round trip resolves. */
+  /** populates the app-guidelines textarea once the async load-doc-settings round trip resolves. */
   setDocSystemMessage(message: string): void
   /** Opens the full settings view programmatically (FT-1 Task 1) - the "More settings" button already does this; exposed for completeness. */
   openSettings(): void
@@ -388,6 +412,8 @@ export interface ChatUIHandle {
    * using Office's theme before calling this; chat-ui.ts never resolves
    * 'default' itself, since it has no access to Office's registry state.
    */
+  /** Word's frameless prototype: the pane has no title bar of its own, so show a frame and a Close button. `onClose` hides the pane. */
+  setFrameless(on: boolean, onClose?: () => void): void
   setTheme(theme: 'light' | 'dark'): void
   /**
    * Paints the already-resolved binary language - the host (bootstrap.ts)
@@ -456,17 +482,90 @@ function escapeHtml(s: string): string {
 // only real tags in the result are ones this function builds around markdown
 // syntax it recognizes, so a literal "<script>" (or any other HTML) in the
 // model's response renders as visible text instead of being parsed/executed.
-export function renderMarkdown(src: string): string {
-  const lines = src.replace(/\r\n?/g, '\n').split('\n')
+// The model sometimes answers with the small HTML subset the editing tools take (p h1-h3 ul ol li b i u br table tr th td,
+// no attributes). Those exact tags, and only those, are turned into the markdown the renderer below already draws, so the
+// DOM still gets nothing but tags this file builds. A tag with an attribute, or any other tag, stays visible text. Fenced
+// blocks and `code spans` are left alone. (#232)
+// <ul>/<ol>/<li> as markdown list lines, nested lists indented two spaces per level. Only when the tags pair up exactly (a list
+// opened inside a list item, every tag closed); otherwise they are left alone and stay visible text.
+function listsToMarkdown(s: string): string {
+  const tag = /<(\/?)(ul|ol|li)>/gi
+  const tokens = [...s.matchAll(tag)]
+  const open: string[] = []
+  for (const t of tokens) {
+    const name = t[2]!.toLowerCase()
+    if (!t[1]) open.push(name)
+    else if (open.pop() !== name) return s
+  }
+  if (open.length > 0 || tokens.length === 0) return s
+  const lists: Array<{ ordered: boolean; n: number }> = []
+  // Space around the tags is layout only; a blank line inside a list would end it.
+  return s.replace(/\s*(<\/?(?:ul|ol|li)>)\s*/gi, '$1').replace(tag, (_m, close: string, name: string) => {
+    name = name.toLowerCase()
+    if (name === 'li') {
+      if (close || lists.length === 0) return ''
+      const l = lists[lists.length - 1]!
+      return '\n' + '  '.repeat(lists.length - 1) + (l.ordered ? ++l.n + '. ' : '- ')
+    }
+    if (!close) {
+      lists.push({ ordered: name === 'ol', n: 0 })
+      return lists.length === 1 ? '\n\n' : ''
+    }
+    lists.pop()
+    return lists.length === 0 ? '\n\n' : ''
+  })
+}
+
+export function allowlistedHtmlToMarkdown(src: string): string {
+  const kept: string[] = []
+  const hold = (s: string): string => '\u0000' + (kept.push(s) - 1) + '\u0000'
+  const convert = (chunk: string): string => {
+    let s = chunk.replace(/`[^`\n]*`/g, hold)
+    s = s.replace(/<table>([\s\S]*?)<\/table>/gi, (_m, body: string) => {
+      const rows = [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/gi)].map((r) =>
+        [...r[1]!.matchAll(/<t[hd]>([\s\S]*?)<\/t[hd]>/gi)].map((c) => c[1]!.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()))
+      if (rows.length === 0 || rows[0]!.length === 0) return _m
+      const line = (cells: string[]): string => '| ' + cells.join(' | ') + ' |'
+      return '\n\n' + [line(rows[0]!), line(rows[0]!.map(() => '---')), ...rows.slice(1).map(line)].join('\n') + '\n\n'
+    })
+    s = listsToMarkdown(s)
+    s = s.replace(/<h([1-3])>([\s\S]*?)<\/h\1>/gi, (_m, n: string, h: string) => '\n\n' + '#'.repeat(Number(n)) + ' ' + h.trim() + '\n\n')
+    s = s.replace(/<p>([\s\S]*?)<\/p>/gi, '\n\n$1\n\n')
+    s = s.replace(/<br\s*\/?>/gi, '\n')
+    s = s.replace(/<(b|strong)>([\s\S]*?)<\/\1>/gi, '**$2**').replace(/<(i|em)>([\s\S]*?)<\/\1>/gi, '*$2*')
+    // The few entities a model writes in HTML; one pass, so &amp;lt; stays the text &lt;. The renderer escapes the result again.
+    s = s.replace(/&(amp|lt|gt|quot|#39);/g, (_m, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]!)
+    return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)]!)
+  }
+  const out: string[] = []
+  let chunk: string[] = []
+  let fence: string | null = null
+  const flush = (): void => { if (chunk.length) out.push(convert(chunk.join('\n'))); chunk = [] }
+  for (const line of src.replace(/\r\n?/g, '\n').split('\n')) {
+    const m = line.match(/^\s*(`{3,}|~{3,})/)
+    if (fence === null && m) { flush(); fence = m[1]![0]!; out.push(line) }
+    else if (fence !== null) { out.push(line); if (m && m[1]![0] === fence) fence = null }
+    else chunk.push(line)
+  }
+  flush()
+  return out.join('\n')
+}
+
+// `converted`: src already went through allowlistedHtmlToMarkdown (a blockquote's inner call), so its entities are not decoded twice.
+export function renderMarkdown(src: string, converted = false): string {
+  const lines = (converted ? src : allowlistedHtmlToMarkdown(src)).split('\n')
 
   function inline(text: string): string {
     let s = escapeHtml(text)
-    s = s.replace(/`([^`]+)`/g, (_m, code: string) => `<code>${code}</code>`)
+    // Code spans are set aside first, so nothing below (bold, <u>, links) reaches into them.
+    const codes: string[] = []
+    s = s.replace(/`([^`]+)`/g, (_m, code: string) => '\u0000' + (codes.push(`<code>${code}</code>`) - 1) + '\u0000')
     s = s.replace(/\*\*([^\s*][^*]*?)\*\*/g, '<strong>$1</strong>')
     s = s.replace(/\*([^\s*][^*]*?)\*/g, '<em>$1</em>')
     s = s.replace(/(?<![A-Za-z0-9_])_([^\s_][^_]*?)_(?![A-Za-z0-9_])/g, '<em>$1</em>')
+    s = s.replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/gi, '<u>$1</u>')
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-    return s
+    return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => codes[Number(i)]!)
   }
 
   const isTableSepLine = (line: string): boolean =>
@@ -487,7 +586,7 @@ export function renderMarkdown(src: string): string {
     let row = line.trim()
     if (row.startsWith('|')) row = row.slice(1)
     if (row.endsWith('|')) row = row.slice(0, -1)
-    return row.split('|').map((c) => c.trim())
+    return row.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
   }
 
   const out: string[] = []
@@ -547,27 +646,34 @@ export function renderMarkdown(src: string): string {
         quoteLines.push(lines[i]!.replace(/^>\s?/, ''))
         i++
       }
-      out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'))}</blockquote>`)
+      out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'), true)}</blockquote>`)
       continue
     }
 
-    if (isUl(line)) {
-      const items: string[] = []
-      while (i < lines.length && isUl(lines[i]!)) {
-        items.push(`<li>${inline(lines[i]!.replace(/^\s*[-*+]\s+/, ''))}</li>`)
+    if (isUl(line) || isOl(line)) {
+      // One block of list lines; a deeper indent nests, a numbered list that does not start at 1 keeps its start.
+      let html = ''
+      const open: Array<{ indent: number; tag: string }> = []
+      const closeList = (): void => { html += `</li></${open.pop()!.tag}>` }
+      while (i < lines.length && (isUl(lines[i]!) || isOl(lines[i]!))) {
+        const m = lines[i]!.match(/^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/)!
+        const indent = m[1]!.replace(/\t/g, '    ').length
+        const tag = m[2] === undefined ? 'ul' : 'ol'
+        while (open.length && indent < open[open.length - 1]!.indent) closeList()
+        const top = open[open.length - 1]
+        if (top && indent === top.indent) {
+          if (top.tag === tag) html += '</li>'
+          else closeList()
+        }
+        if (!top || indent !== top.indent || top.tag !== tag) {
+          html += tag === 'ol' && Number(m[2]) !== 1 ? `<ol start="${Number(m[2])}">` : `<${tag}>`
+          open.push({ indent, tag })
+        }
+        html += `<li>${inline(m[3]!)}`
         i++
       }
-      out.push(`<ul>${items.join('')}</ul>`)
-      continue
-    }
-
-    if (isOl(line)) {
-      const items: string[] = []
-      while (i < lines.length && isOl(lines[i]!)) {
-        items.push(`<li>${inline(lines[i]!.replace(/^\s*\d+[.)]\s+/, ''))}</li>`)
-        i++
-      }
-      out.push(`<ol>${items.join('')}</ol>`)
+      while (open.length) closeList()
+      out.push(html)
       continue
     }
 
@@ -691,7 +797,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const defaultMode: EditingMode = defaultModeFor(enabledModes, options.defaultMode ?? 'trackChanges')
   root.innerHTML = `
     <div class="ai-dock">
-      <div class="ai-rail" data-t="panelTitle"></div>
       <div class="ai-panel">
       <div class="ai-panel-header">
         <div class="ai-panel-title"><img class="ai-logo" src="logo.png" alt="" /><span data-t="panelTitle">OpenDocs</span></div>
@@ -700,7 +805,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <button class="ai-header-btn" data-t-title="conversation" aria-current="page">${CHAT_ICON}</button>
           ${options.marketplace ? `<button class="ai-header-btn" data-t-title="marketplace">${MARKET_ICON}</button>` : ''}
           <button class="ai-header-btn" data-t-title="settings">&#9881;</button>
-          <button class="ai-header-btn" data-t-title="collapse">&#x276E;</button>
+          <span class="ai-header-sep" hidden></span>
+          <button class="ai-header-btn ai-close-pane" data-t-title="closePane" hidden>&#10005;</button>
         </div>
         <div class="ai-settings-panel" id="settingsPanel">
           <h4 data-t="settingsTitle">OpenDocs Settings</h4>
@@ -709,8 +815,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-field"><label data-t="settingsApiKey">API Key</label><div class="ai-secret"><input data-field="apiKey" type="password" /><button type="button" class="ai-secret-toggle" data-secret-toggle data-t-title="showApiKey" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line class="ai-secret-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button></div></div>
           <div class="ai-field">
             <label data-t="settingsModel">Model name</label>
-            <select class="ai-settings-model-select" hidden></select>
-            <input class="ai-settings-model-input" data-field="model" type="text" />
+            <div class="ai-model-row">
+              <select class="ai-settings-model-select" hidden></select>
+              <input class="ai-settings-model-input" data-field="model" type="text" data-t-placeholder="modelType" />
+              <button type="button" class="ai-model-refresh" data-t-title="refreshModels" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+            </div>
+            <div class="ai-model-status" role="status"></div>
           </div>
           <div class="ai-field ai-field-checkbox">
             <label><input type="checkbox" data-field="skipTlsVerify" /> <span data-t="settingsSkipTls">Skip TLS certificate verification (insecure - testing only)</span></label>
@@ -750,7 +860,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-tools-list" id="toolsList"></div>
         </div>
         <div class="ai-settings-section">
-          <h4 data-t="sectionDocMessage">Document guidelines</h4>
+          <h4 class="ai-doc-heading"><span data-t="sectionDocMessage">App guidelines</span> <button type="button" class="ai-header-btn" id="docReloadBtn" data-t-title="reloadDocMessage" aria-label="Reload">&#8635;</button></h4>
           <textarea class="ai-doc-message" id="docMessageInput" data-t-placeholder="docMessagePlaceholder" maxlength="8192"></textarea>
           <p class="ai-settings-section-note" data-t="docMessageSaveNote">Applies at the start of the next New chat, not the current conversation.</p>
         </div>
@@ -847,8 +957,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const scopeHintX = root.querySelector<HTMLButtonElement>('#scopeHintX')!
 
   const dockEl = root.querySelector<HTMLDivElement>('.ai-dock')!
-  const railEl = root.querySelector<HTMLDivElement>('.ai-rail')!
-  const collapseBtn = root.querySelector<HTMLButtonElement>('[data-t-title="collapse"]')!
 
   // PP-6: provider + model controls. Two model elements share one slot in the
   // layout - only one carries data-field="model" at a time (toggled in
@@ -885,12 +993,106 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const rememberedProviders = new Map<string, { apiKey: string; model: string; baseUrl?: string }>()
   for (const p of AI_PROVIDERS) {
     const saved = options.initialSettings?.providers?.[p.id]
-    rememberedProviders.set(p.id, saved ?? { apiKey: '', model: p.defaultModel, baseUrl: p.needsBaseUrl ? '' : undefined })
+    rememberedProviders.set(p.id, saved ?? { apiKey: '', model: '', baseUrl: p.needsBaseUrl ? '' : undefined })
   }
 
-  function applyProviderUI(providerId: string): void {
+  const baseUrlInput = root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!
+  const modelRefreshBtn = root.querySelector<HTMLButtonElement>('.ai-model-refresh')!
+  const modelStatusEl = root.querySelector<HTMLDivElement>('.ai-model-status')!
+  // The model the form holds, kept while the control is rebuilt (loading, loaded, failed) so Save never drops it.
+  let chosenModel = ''
+  let modelRequest = 0 // a later request makes an earlier answer stale
+  type ModelView = { kind: 'idle' | 'needs' | 'loading' } | { kind: 'ready' | 'typing'; list: string[] } | { kind: 'failed'; why: string }
+  let lastModelView: ModelView = { kind: 'idle' }
+  // t() reads tables that are built further down, so the first model view is drawn there, once they exist.
+  let stringsReady = false
+  const OTHER_MODEL = '__other__' // the dropdown's last entry: the user types a name the list does not have
+
+  function modelInputsReady(): boolean {
+    const meta = AI_PROVIDERS.find((p) => p.id === providerSelect.value) ?? AI_PROVIDERS[0]!
+    return (meta.needsBaseUrl ? baseUrlInput.value : apiKeyInput.value).trim() !== ''
+  }
+
+  // Two controls share the model slot; only the shown one carries data-field="model" (see the note above).
+  function useModelSelect(select: boolean): void {
+    modelSelect.hidden = !select
+    modelInput.hidden = select
+    const on = select ? modelSelect : modelInput
+    const off = select ? modelInput : modelSelect
+    on.setAttribute('data-field', 'model')
+    off.removeAttribute('data-field')
+  }
+
+  function showModel(view: ModelView): void {
+    lastModelView = view
+    const needsUrl = (AI_PROVIDERS.find((p) => p.id === providerSelect.value) ?? AI_PROVIDERS[0]!).needsBaseUrl === true
+    modelStatusEl.className = 'ai-model-status'
+    modelStatusEl.textContent = ''
+    if (!options.onListModels) {
+      // A host with no model list: the plain text box, as for any endpoint that cannot list.
+      useModelSelect(false)
+      modelInput.value = chosenModel
+      modelRefreshBtn.hidden = true
+      return
+    }
+    modelRefreshBtn.hidden = false
+    modelRefreshBtn.disabled = view.kind === 'needs' || view.kind === 'loading'
+    if (view.kind === 'failed') {
+      useModelSelect(false)
+      modelInput.value = chosenModel
+      modelStatusEl.classList.add('error')
+      modelStatusEl.textContent = t('modelFailed').replace('{why}', view.why)
+      return
+    }
+    if (view.kind === 'typing') {
+      // The user chose to type a name although a list is loaded; the link goes back to the list.
+      useModelSelect(false)
+      modelInput.value = chosenModel
+      const back = document.createElement('button')
+      back.type = 'button'
+      back.className = 'ai-link'
+      back.textContent = t('modelPickFromList')
+      back.addEventListener('click', () => showModel({ kind: 'ready', list: view.list }))
+      modelStatusEl.replaceChildren(back)
+      return
+    }
+    useModelSelect(true)
+    modelSelect.disabled = view.kind !== 'ready'
+    const names = view.kind === 'ready' ? view.list.slice() : []
+    // A model already saved (or set by policy.json's aiDefaults) stays selectable even when the list lacks it.
+    if (chosenModel && !names.includes(chosenModel)) names.push(chosenModel)
+    const placeholder = view.kind === 'needs' ? t(needsUrl ? 'modelNeedUrl' : 'modelNeedKey') : view.kind === 'loading' ? t('modelLoading') : t('modelChoose')
+    modelSelect.innerHTML = '<option value="">' + escapeHtml(placeholder) + '</option>' + names.map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + '</option>').join('') + (view.kind === 'ready' ? '<option value="' + OTHER_MODEL + '">' + escapeHtml(t('modelOther')) + '</option>' : '')
+    modelSelect.value = chosenModel
+    if (view.kind === 'needs') modelStatusEl.textContent = t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey')
+    else if (view.kind === 'loading') modelStatusEl.textContent = t('modelLoading')
+    else if (view.kind === 'ready') modelStatusEl.textContent = t('modelLoaded').replace('{n}', String(view.list.length))
+  }
+
+  async function loadModels(refresh: boolean): Promise<void> {
+    const request = ++modelRequest
+    if (!options.onListModels) return
+    if (!modelInputsReady()) { showModel({ kind: 'needs' }); return }
+    showModel({ kind: 'loading' })
+    try {
+      const list = await options.onListModels(
+        {
+          provider: providerSelect.value as AiProviderId,
+          baseUrl: baseUrlInput.value,
+          apiKey: apiKeyInput.value,
+          skipTlsVerify: root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked,
+        },
+        refresh,
+      )
+      if (request === modelRequest) showModel({ kind: 'ready', list })
+    } catch (e) {
+      if (request === modelRequest) showModel({ kind: 'failed', why: e instanceof Error ? e.message : String(e) })
+    }
+  }
+
+  function applyProviderUI(providerId: string, load = true): void {
     const meta = AI_PROVIDERS.find((p) => p.id === providerId) ?? AI_PROVIDERS[0]!
-    const slot = rememberedProviders.get(providerId) ?? { apiKey: '', model: meta.defaultModel, baseUrl: '' }
+    const slot = rememberedProviders.get(providerId) ?? { apiKey: '', model: '', baseUrl: '' }
 
     providerSelect.value = meta.id
     baseUrlField.hidden = !meta.needsBaseUrl
@@ -901,26 +1103,25 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     apiKeyInput.placeholder = meta.keyPlaceholder
     apiKeyInput.value = slot.apiKey
 
-    if (meta.models.length > 0) {
-      modelSelect.innerHTML = meta.models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')
-      // A model not in the list (from policy.json's aiDefaults, or dropped from the list since) stays selectable, so a
-      // Save does not silently replace it.
-      if (slot.model && !meta.models.includes(slot.model)) modelSelect.add(new Option(slot.model, slot.model))
-      modelSelect.value = slot.model || meta.defaultModel
-      modelSelect.hidden = false
-      modelSelect.setAttribute('data-field', 'model')
-      modelInput.hidden = true
-      modelInput.removeAttribute('data-field')
-    } else {
-      modelInput.value = slot.model
-      modelInput.hidden = false
-      modelInput.setAttribute('data-field', 'model')
-      modelSelect.hidden = true
-      modelSelect.removeAttribute('data-field')
-    }
+    chosenModel = slot.model
+    modelRequest++ // an answer still on its way belongs to the previous provider
+    const view: ModelView = modelInputsReady() ? { kind: 'idle' } : { kind: 'needs' }
+    if (stringsReady) showModel(view)
+    else lastModelView = view
+    if (load && options.onListModels) void loadModels(false)
   }
 
   providerSelect.addEventListener('change', () => applyProviderUI(providerSelect.value))
+  baseUrlInput.addEventListener('change', () => { if (options.onListModels) void loadModels(false) })
+  apiKeyInput.addEventListener('change', () => { if (options.onListModels) void loadModels(false) })
+  modelRefreshBtn.addEventListener('click', () => { void loadModels(true) })
+  modelSelect.addEventListener('change', () => {
+    if (modelSelect.value === OTHER_MODEL && lastModelView.kind === 'ready') {
+      showModel({ kind: 'typing', list: lastModelView.list })
+      modelInput.focus()
+    } else chosenModel = modelSelect.value
+  })
+  modelInput.addEventListener('input', () => { chosenModel = modelInput.value })
 
   // 'custom' matches this repo's actual default provider (settings.ts), and
   // is also the only sane fallback for the pre-PP-6 flat-settings shape a
@@ -934,19 +1135,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     if (init.apiKey || init.model || init.baseUrl) {
       rememberedProviders.set(providerId, { apiKey: init.apiKey ?? '', model: init.model ?? '', baseUrl: init.baseUrl })
     }
-    applyProviderUI(providerId)
+    applyProviderUI(providerId, false)
     if (init.skipTlsVerify) root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked = true
   } else {
-    applyProviderUI(DEFAULT_PROVIDER)
+    applyProviderUI(DEFAULT_PROVIDER, false)
   }
 
-  function setCollapsed(collapsed: boolean): void {
-    dockEl.classList.toggle('collapsed', collapsed)
-    options.onCollapseChange(collapsed)
-  }
-
-  collapseBtn.addEventListener('click', () => setCollapsed(true))
-  railEl.addEventListener('click', () => setCollapsed(false))
 
   let currentLang: Lang = 'en'
   let lastSelection: { hasSelection: boolean; preview?: string; extent?: SelectionExtent } | null = null
@@ -984,6 +1178,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   function t(key: string): string {
     return modeOverrideStrings[key]?.[currentLang] ?? STRINGS[key]?.[currentLang] ?? key
   }
+  stringsReady = true
+  showModel(lastModelView)
 
   function applyStrings(): void {
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => {
@@ -1005,6 +1201,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       el.placeholder = t(el.dataset.tPlaceholder!)
     })
     updateTextareaDir()
+    if (stringsReady) showModel(lastModelView) // the model control's own words follow the language too
   }
 
   // dir="auto" only inspects the textarea's own value, never its placeholder
@@ -1519,6 +1716,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // has moved on from "pick a starter or start over" - same reasoning as
     // renderMessage() dropping .ai-chat-empty on a live chat's first message.
     chipDockEl.hidden = true
+    // Setting .value fires no input event, so close the palette by hand.
+    paletteDismissed = false
+    renderPalette()
     options.onSend(text)
   }
 
@@ -1603,6 +1803,14 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // only while busy (see `chat-ui.ts.md`).
   stopBtn.addEventListener('click', () => {
     if (!stopBtn.classList.contains('unavailable')) options.onStop?.()
+  })
+  // Escape stops the run, like the stop button. Not while the key already did something else (closing the "/" list),
+  // while an Approve/Deny card has it (Escape denies there), or while an input method is composing.
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+    if (stopBtn.hidden || stopBtn.classList.contains('unavailable')) return
+    e.preventDefault()
+    options.onStop?.()
   })
   // Send stays clickable (and the textarea stays enabled, see setBusy below)
   // even while busy, so the user can queue their next message; queueing
@@ -1885,6 +2093,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const settingsViewSaveBtn = root.querySelector<HTMLButtonElement>('#settingsViewSave')!
   const settingsSavedNote = root.querySelector<HTMLDivElement>('#settingsSavedNote')!
   const docMessageInput = root.querySelector<HTMLTextAreaElement>('#docMessageInput')!
+  root.querySelector<HTMLButtonElement>('#docReloadBtn')!.addEventListener('click', () => options.onReloadDocMessage?.())
 
   let inSettingsView = false
   let dirty = false
@@ -1894,12 +2103,14 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   type SettingsField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   let savedChoices = { lang: pendingLang, theme: pendingTheme, reasoning: pendingReasoningEffort }
   let savedProvider = ''
+  let savedChosenModel = ''
   let savedFields = new Map<SettingsField, { value: string; checked: boolean }>()
   let savedTools: string[] = []
   let savedMode = ''
   function rememberSettingsView(): void {
     savedChoices = { lang: pendingLang, theme: pendingTheme, reasoning: pendingReasoningEffort }
     savedProvider = providerSelect.value
+    savedChosenModel = chosenModel
     const fields = settingsView.querySelectorAll<SettingsField>('input:not(.ai-tool-toggle), textarea, select')
     savedFields = new Map(Array.from(fields, (el) => [el, { value: el.value, checked: el instanceof HTMLInputElement && el.checked }]))
     savedTools = registeredToolNames
@@ -1911,11 +2122,13 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     pendingReasoningEffort = savedChoices.reasoning
     showChoices()
     // The provider first: switching it rebuilds the model list and refills the boxes, which the saved values then overwrite.
-    if (providerSelect.value !== savedProvider) applyProviderUI(savedProvider)
+    if (providerSelect.value !== savedProvider) applyProviderUI(savedProvider, false) // the view closes right after; the next open loads
     savedFields.forEach((saved, el) => {
       el.value = saved.value
       if (el instanceof HTMLInputElement) el.checked = saved.checked
     })
+    chosenModel = savedChosenModel
+    showModel(lastModelView)
     // The scope before the tools: changing it makes the host reset the tool list, which the saved one then replaces.
     if (savedMode && modeBtn.dataset.editingMode !== savedMode) selectMode(savedMode as EditingMode)
     if (registeredToolNames !== savedTools) {
@@ -1944,6 +2157,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     showScreen('settings')
     dirty = false
     settingsSavedNote.classList.remove('visible')
+    if (options.onListModels) void loadModels(false)
   }
 
   function closeSettingsView(): void {
@@ -2010,6 +2224,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     if (!inSettingsView) {
       settingsPanel.classList.toggle('open')
       setApiKeyVisible(false)
+      if (settingsPanel.classList.contains('open') && options.onListModels) void loadModels(false)
     }
   })
   root.querySelector<HTMLButtonElement>('#settingsViewBack')!.addEventListener('click', () => goTo('chat'))
@@ -2318,7 +2533,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         }
         const onAbort = (): void => settle(false)
         const onKey = (e: KeyboardEvent): void => {
-          if (e.key === 'Escape') settle(false)
+          if (e.key === 'Escape') { e.preventDefault(); settle(false) } // preventDefault: the panel-wide Escape-to-stop leaves it alone
         }
         approve.addEventListener('click', () => settle(true))
         deny.addEventListener('click', () => settle(false))
@@ -2345,11 +2560,24 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       // or cursor position on an already-focused element.
       if (!busy) textarea.focus()
     },
-    showError(message, detail) {
+    showError(message, detail, onRetry) {
       const div = document.createElement('div')
       div.className = 'ai-msg-error'
       div.textContent = message
       if (detail) div.title = detail
+      if (onRetry) {
+        const btn = document.createElement('button')
+        btn.className = 'ai-notice-action'
+        btn.type = 'button'
+        btn.dataset.t = 'retry'
+        btn.textContent = t('retry')
+        // Removes itself on click so it cannot be double-fired.
+        btn.addEventListener('click', () => {
+          btn.remove()
+          onRetry()
+        })
+        div.appendChild(btn)
+      }
       appendToChat(div)
       scrollToBottom()
     },
@@ -2451,6 +2679,13 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     },
     openSettings() {
       openSettingsView()
+    },
+    setFrameless(on, onClose) {
+      root.toggleAttribute('data-frameless', on)
+      root.querySelector<HTMLElement>('.ai-header-sep')!.hidden = !on
+      const closeBtn = root.querySelector<HTMLButtonElement>('.ai-close-pane')!
+      closeBtn.hidden = !on
+      closeBtn.onclick = on && onClose ? () => onClose() : null
     },
     setTheme(theme) {
       applyTheme(theme)

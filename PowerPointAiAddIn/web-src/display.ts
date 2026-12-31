@@ -29,6 +29,10 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Move/resize/reorder shape', he: 'הזזה/שינוי גודל/סדר של אובייקט' },
     description: { en: 'Moves, resizes, or rotates a shape, or changes its stacking order.', he: 'מזיז, משנה גודל או מסובב אובייקט, או משנה את סדר הערימה שלו.' },
   },
+  set_element_link: {
+    label: { en: 'Link shape to a slide', he: 'קישור אובייקט לשקופית' },
+    description: { en: 'Makes a shape jump to another slide when clicked in a slideshow, or removes the link.', he: 'גורם לאובייקט לקפוץ לשקופית אחרת בלחיצה במצגת, או מסיר את הקישור.' },
+  },
   add_shape: {
     label: { en: 'Add shape or text box', he: 'הוספת צורה או תיבת טקסט' },
     description: { en: 'Creates a new shape (such as a rectangle, ellipse, or arrow) or a text box.', he: 'יוצר צורה חדשה (כגון מלבן, אליפסה או חץ) או תיבת טקסט.' },
@@ -85,9 +89,29 @@ export const POWERPOINT_TOOL_DISPLAY = {
     label: { en: 'Edit master element', he: 'עריכת רכיב באב' },
     description: { en: 'Adds, moves, or removes an element on the slide master or one layout.', he: 'מוסיף, מזיז או מסיר רכיב באב השקופיות או בפריסה אחת.' },
   },
+  list_themes: {
+    label: { en: 'List themes', he: 'רשימת ערכות נושא' },
+    description: { en: "Lists the presentation's designs and PowerPoint's own installed themes.", he: 'מציג את העיצובים שבמצגת ואת ערכות הנושא המותקנות של PowerPoint.' },
+  },
+  read_formats: {
+    label: { en: 'Read formatting', he: 'קריאת עיצוב' },
+    description: { en: "Reads a slide's shapes: position, size, fill, outline, fonts, spacing, and whether text overflows its box.", he: 'קורא את האובייקטים בשקופית: מיקום, גודל, מילוי, מסגרת, גופנים, מרווחים והאם הטקסט חורג מהתיבה.' },
+  },
   read_master: {
     label: { en: 'Read slide master', he: 'קריאת אב השקופיות' },
     description: { en: 'Lists the slide master\'s or a layout\'s shapes, or the deck\'s layout names.', he: 'מציג את האובייקטים באב השקופיות או בפריסה, או את שמות הפריסות במצגת.' },
+  },
+  apply_theme: {
+    label: { en: 'Apply theme', he: 'החלת ערכת נושא' },
+    description: { en: "Restyles all or chosen slides with a theme from the presentation, PowerPoint's own themes, or a skill.", he: 'מעצב מחדש את כל השקופיות או שקופיות נבחרות בערכת נושא מהמצגת, מערכות הנושא של PowerPoint או של מיומנות.' },
+  },
+  add_html_slide: {
+    label: { en: 'Add designed slide', he: 'הוספת שקופית מעוצבת' },
+    description: { en: 'Adds a new slide the assistant designs in HTML; text and tables stay editable.', he: 'מוסיף שקופית חדשה שהעוזר מעצב ב-HTML; הטקסט והטבלאות נשארים ניתנים לעריכה.' },
+  },
+  export_image: {
+    label: { en: 'Save picture to a file', he: 'שמירת תמונה לקובץ' },
+    description: { en: 'Saves a picture from a slide as an image file, for example to keep it in a skill.', he: 'שומר תמונה משקופית כקובץ תמונה, למשל כדי לשמור אותה במיומנות.' },
   },
   undo_last_action: {
     label: { en: 'Undo', he: 'ביטול' },
@@ -100,6 +124,7 @@ export const POWERPOINT_TOOL_DISPLAY = {
 } satisfies Record<string, ToolDisplayInfo>
 
 export const STARTERS = [
+  { en: 'Create a designed 5-slide presentation about our product', he: 'צור מצגת מעוצבת בת 5 שקופיות על המוצר שלנו' },
   { en: "Improve this slide's title and copy", he: 'שפר את הכותרת והטקסט של השקופית' },
   { en: "Make this slide's bullets more concise", he: 'קצר את התבליטים בשקופית' },
   { en: 'Check the whole deck for typos and fix them', he: 'בדוק שגיאות כתיב בכל המצגת ותקן אותן' },

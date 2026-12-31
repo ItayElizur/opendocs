@@ -267,6 +267,8 @@ export async function streamForProvider(
   maxTokens: number,
   cb: StreamCallbacks,
 ): Promise<void> {
+  // No built-in default model any more (issue #212): a first run has none until the user picks one in settings.
+  if (!config.model.trim()) throw new Error('Choose a model in settings first.')
   const label = ERROR_LABEL[provider]
   const wd = createStreamWatchdog(cb.signal)
   const setup = providerSetup(provider, config, watchedFetch(wd, label))

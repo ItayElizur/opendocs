@@ -15,6 +15,22 @@ export interface InstalledSkillInfo {
   id: string | null
   server: string | null
   publishedId: string | null
+  /** Own skills: how many earlier versions are kept, and whether a published skill's files differ from what was published. */
+  versions?: number
+  changed?: boolean
+  /** From SKILL.md, so a skill made a moment ago has its description before the next New chat. */
+  description?: string
+  /** The next Restore undoes an earlier one. */
+  undo?: boolean
+}
+
+/** A skill read from its local folder, for the Installed tab's Detail page. */
+export interface LocalSkillDetail {
+  name: string
+  description: string
+  argumentHint: string
+  body: string
+  files: Array<{ path: string; size: number }>
 }
 
 export interface MarketplaceHost {
@@ -23,6 +39,12 @@ export interface MarketplaceHost {
   /** One of the user's own skill folders, to the Recycle Bin. */
   remove(name: string, apps: OfficeApp[]): Promise<HostReply<{ apps: OfficeApp[] }>>
   listInstalled(): Promise<HostReply<{ items: InstalledSkillInfo[] }>>
+  /** Opens one of this app's skill folders in Explorer. */
+  openFolder?(name: string): Promise<HostReply<{ name: string }>>
+  /** Puts back the newest earlier version of one of your own skills. */
+  restore?(name: string): Promise<HostReply<{ name: string; undone: boolean }>>
+  /** One of this app's skills read from disk (instructions and file list). */
+  readLocal?(name: string): Promise<HostReply<LocalSkillDetail>>
 }
 
 /** The user's own skill, packed by the host for upload. */
@@ -48,7 +70,8 @@ export interface UploadHost {
 }
 
 export interface MarketplaceOptions {
-  serverUrl: string
+  /** The skill server; omit when policy.json names none. Then there is only the Installed tab. */
+  serverUrl?: string
   /** The Upload tab; omit when the policy says allowUpload: false. */
   upload?: UploadHost
   /** The app this pane runs in: the app filter starts on it, and a card's button speaks for it. */
@@ -112,11 +135,35 @@ function esc(s: string): string {
 const compact = (n: number) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n))
 
 export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): MarketplaceView {
-  const api = opts.api ?? makeApi(opts.serverUrl)
+  const serverUrl = opts.serverUrl ?? ''
+  const hasServer = serverUrl !== ''
+  const api = opts.api ?? makeApi(serverUrl)
   const app = opts.app
+  // The last tab the user used (this pane has its own browser storage per app). Browse needs a server; an unknown or
+  // unavailable saved tab falls back to Browse with a server, or Installed without one. Upload is never restored.
+  const TAB_KEY = 'opendocs.skills.tab'
+  function startTab(): Tab {
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(TAB_KEY)
+    } catch {
+      // storage unavailable: use the default
+    }
+    if (saved === 'installed') return 'installed'
+    return hasServer ? 'browse' : 'installed'
+  }
+  function saveTab(tab: Tab): void {
+    if (tab === 'upload') return
+    try {
+      localStorage.setItem(TAB_KEY, tab)
+    } catch {
+      // not remembered, nothing else breaks
+    }
+  }
+
   const st = {
     lang: 'en' as MarketLang,
-    tab: 'browse' as Tab,
+    tab: startTab(),
     up: freshUpload(opts.app),
     q: '',
     appF: app as OfficeApp | 'all',
@@ -129,6 +176,12 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     categories: [] as Category[],
     installed: [] as InstalledSkillInfo[],
     installedError: '',
+    notice: null as null | { name: string; text: string },
+    /** The Installed tab's search text and the sections the user folded. */
+    iq: '',
+    collapsed: new Set<string>(),
+    /** A skill's Detail page built from its local files (Installed tab). */
+    local: null as null | { name: string; state: 'loading' | 'ok' | 'error'; data?: LocalSkillDetail; error?: string },
     installedLoading: false,
     filtersOpen: false,
     /** When ↻ was last clicked: it turns once from then, across re-renders. */
@@ -149,6 +202,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   let started = false
   let listSeq = 0
   let detailSeq = 0
+  let localSeq = 0
   let searchTimer: ReturnType<typeof setTimeout> | undefined
 
   const t = (key: string, ...args: Array<string | number>) => mt(key, st.lang, ...args)
@@ -206,7 +260,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     render()
   }
 
-  async function openDetail(id: string): Promise<void> {
+  // fromLocal: the skill's name when the click came from the Installed tab; if the server has no page for it, its local page opens instead.
+  async function openDetail(id: string, fromLocal?: string): Promise<void> {
     const seq = ++detailSeq
     st.tab = 'browse'
     st.detailId = id
@@ -223,6 +278,11 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       st.dApps = new Set(first && status(d, first) !== 'it' ? [first] : [])
     } catch (e) {
       if (seq !== detailSeq) return
+      if (fromLocal) {
+        st.tab = 'installed'
+        st.detailId = null
+        return void openLocal(fromLocal)
+      }
       const err = e instanceof ApiError ? e : new ApiError('unreachable', String(e))
       st.detailError = {
         kind: err.status === 404 ? 'gone' : err.code === 'timeout' || err.code === 'unreachable' ? 'offline' : 'other',
@@ -259,7 +319,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     render()
     try {
       const { zip, sha256 } = await api.archive(s.id)
-      const reply = await opts.host.install({ id: s.id, name: s.name, server: opts.serverUrl, sha256, zipBase64: toBase64(zip), apps, replace })
+      const reply = await opts.host.install({ id: s.id, name: s.name, server: serverUrl, sha256, zipBase64: toBase64(zip), apps, replace })
       if (reply.ok) {
         st.note.set(s.id, { ok: true, key: 'installedDone', apps: reply.data.apps })
         opts.onSkillsChanged()
@@ -288,6 +348,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       if (reply.ok) {
         if (noteId) st.note.set(noteId, { ok: true, key: 'uninstalledDone', apps: reply.data.apps })
         opts.onSkillsChanged()
+        if (st.local?.name === name) st.local = null // the skill is gone: back to the list
         await refreshInstalled()
       } else {
         if (noteId) st.note.set(noteId, { ok: false, text: () => hostText(reply) })
@@ -358,8 +419,10 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     return !up.tagErr
   }
 
+  const serverIsDown = () => st.error?.code === 'timeout' || st.error?.code === 'unreachable'
   const publishBlocker = (): string => {
     const up = st.up
+    if (serverIsDown()) return t('serverDown')
     if (!up.src?.skill || up.src.error) return t('needSkill')
     if (up.apps.size === 0) return t('needApp')
     if (up.cats.size === 0) return t('needCategory')
@@ -385,7 +448,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
         uploader: up.by.trim(),
       })
       // A failed mark only costs the "Yours" badge: the skill is published either way.
-      if (up.src!.fromFolder) await opts.upload!.markPublished(s.name, res.id, opts.serverUrl)
+      if (up.src!.fromFolder) await opts.upload!.markPublished(s.name, res.id, serverUrl)
       up.done = res
       void refreshInstalled()
       void loadList()
@@ -453,7 +516,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
   const backArrow = () => (st.lang === 'he' ? '&rarr;' : '&larr;')
 
   function offlineHtml(retryAttr = 'data-retry'): string {
-    return `<div class="mk-empty"><b>${esc(t('offlineTitle'))}</b>${esc(t('offlineBody', opts.serverUrl.replace(/^https?:\/\//, '')))}` +
+    return `<div class="mk-empty"><b>${esc(t('offlineTitle'))}</b>${esc(t('offlineBody', serverUrl.replace(/^https?:\/\//, '')))}` +
       `<br><br><button class="mk-act mk-ghost" ${retryAttr}>${esc(t('retry'))}</button></div>`
   }
 
@@ -568,58 +631,138 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     )
   }
 
-  // The Installed tab: one card per skill in this app, like Browse. A card with a server id (from the marketplace, or
-  // one of yours you published) opens its Detail page anywhere you click; the others have nothing to open.
-  function installedHtml(): string {
-    const mine = st.installed.filter((i) => i.app === app)
-    const card = (i: InstalledSkillInfo, openId: string | null, foot: string, button: string) => {
-      const c = st.confirm
-      const ask = c && c.name === i.name && i.source !== 'it'
-        ? c.kind === 'remove' && i.source === 'own'
-          ? confirmHtml(t('confirmRemove', i.name), `data-remove="${esc(i.name)}"`, t('removeConfirm'))
-          : c.kind === 'uninstall' && i.source === 'marketplace'
-            ? confirmHtml(t('confirmUninstall', i.name, app), `data-uninstall="${esc(i.name)}"`, t('uninstall'))
-            : ''
+  // ---- the Installed tab, and a skill's local Detail page ----
+
+  // What a Remove or Uninstall asks, in a strip under the card (or under the local Detail's buttons).
+  function askHtml(i: InstalledSkillInfo): string {
+    const c = st.confirm
+    if (!c || c.name !== i.name || i.source === 'it') return ''
+    if (c.kind === 'remove' && i.source === 'own') return confirmHtml(t('confirmRemove', i.name), `data-remove="${esc(i.name)}"`, t('removeConfirm'))
+    if (c.kind === 'uninstall' && i.source === 'marketplace') return confirmHtml(t('confirmUninstall', i.name, app), `data-uninstall="${esc(i.name)}"`, t('uninstall'))
+    return ''
+  }
+
+  // The buttons of one installed skill: Open folder, Upload (own skills), Remove or Uninstall. IT's has only Open folder.
+  function skillButtons(i: InstalledSkillInfo): string {
+    const busy = st.busy.has('uninstall:' + i.name)
+    const folder = opts.host.openFolder ? `<button class="mk-act mk-ghost" data-folder="${esc(i.name)}">${esc(t('openFolder'))}</button>` : ''
+    if (i.source === 'it') return folder
+    if (busy) return folder + spinner(t('removing'))
+    if (i.source === 'marketplace') return folder + `<button class="mk-act mk-danger" data-ask="uninstall:${esc(i.name)}">${esc(t('uninstall'))}</button>`
+    const up = !i.publishedId && opts.upload ? `<button class="mk-act mk-up" data-upown="${esc(i.name)}">${esc(t('upload'))}</button>` : ''
+    const restore = st.busy.has('restore:' + i.name)
+      ? spinner(t('restoring'))
+      : i.versions && opts.host.restore
+        ? `<button class="mk-act mk-restore" data-restore="${esc(i.name)}" title="${esc(i.undo ? t('undoHint') : t('restoreHint', i.versions))}">${esc(t(i.undo ? 'undoRestore' : 'restore'))}</button>`
         : ''
-      const desc = opts.describe?.(i.name) ?? ''
-      const src = { marketplace: 'sourceMarketplace', own: 'sourceOwn', it: 'sourceIt' }[i.source]
-      return `<div class="mk-card${openId ? '' : ' mk-static'}"${openId ? ` tabindex="0" data-open="${esc(openId)}"` : ''}>` +
-        `<div class="mk-card-top"><div class="mk-name" dir="ltr">${esc(i.name)}</div>` +
-        `<span class="mk-card-end"><span class="mk-src">${esc(t(src))}</span>${button}</span></div>` +
+    return folder + up + restore + `<button class="mk-act mk-danger" data-ask="remove:${esc(i.name)}">${esc(t('remove'))}</button>`
+  }
+
+  // What a Restore or Undo just did, shown under that skill's buttons until the next action.
+  function noticeHtml(i: InstalledSkillInfo): string {
+    return st.notice?.name === i.name ? `<div class="mk-note mk-ok" role="status">${esc(st.notice.text)}</div>` : ''
+  }
+
+  // The line under a skill's name: where it came from.
+  function skillFoot(i: InstalledSkillInfo): string {
+    if (i.source === 'marketplace') return esc(t('idLabel', i.id ?? ''))
+    if (i.source === 'it') return esc(t('itNote'))
+    return (i.publishedId ? `<div class="mk-ok">${esc(t('publishedId', i.publishedId))}</div>` : '') + (i.changed ? `<div class="mk-changed">${esc(t('changedShort'))}</div>` : '')
+  }
+
+  const SECTIONS: Array<{ key: InstalledSkillInfo['source']; title: string; hint?: string; empty: (a: OfficeApp) => string }> = [
+    { key: 'marketplace', title: 'groupMarketplace', empty: () => t(hasServer ? 'emptyMarketplace' : 'emptyMarketplaceOffline') },
+    { key: 'own', title: 'groupOwn', hint: 'groupOwnNote', empty: (a) => t('emptyOwn', a) },
+    { key: 'it', title: 'groupIt', empty: () => t('emptyIt') },
+  ]
+
+  // The Installed tab: a search box and three collapsible sections (the source of a skill is its section, not a badge on
+  // each card). A card opens the skill's Detail page: the server's when it has an id there and the server answers, else
+  // the one built from the local files.
+  function installedHtml(): string {
+    if (st.local) return localHtml()
+    const mine = st.installed.filter((i) => i.app === app)
+    const words = st.iq.toLowerCase().split(/\s+/).filter(Boolean)
+    const matches = (i: InstalledSkillInfo) => {
+      const text = (i.name + ' ' + (i.description ?? opts.describe?.(i.name) ?? '')).toLowerCase()
+      return words.every((w) => text.includes(w))
+    }
+    const card = (i: InstalledSkillInfo) => {
+      const desc = i.description ?? opts.describe?.(i.name) ?? ''
+      const foot = skillFoot(i)
+      return `<div class="mk-card" tabindex="0" data-local="${esc(i.name)}"><div class="mk-name" dir="ltr">${esc(i.name)}</div>` +
         (desc ? `<div class="mk-desc" dir="auto">${esc(desc)}</div>` : '') +
         (foot ? `<div class="mk-foot">${foot}</div>` : '') +
-        ask +
-        `</div>`
+        `<div class="mk-actions">${skillButtons(i)}</div>` + noticeHtml(i) + askHtml(i) + `</div>`
     }
-    const list = (cards: string[], empty: string) => (cards.length ? cards.join('') : `<div class="mk-hint mk-empty-group">${esc(empty)}</div>`)
-    const fromMarket = mine
-      .filter((i) => i.source === 'marketplace')
-      .map((i) => card(i, i.id, esc(t('idLabel', i.id ?? '')),
-        `<button class="mk-act mk-danger" data-ask="uninstall:${esc(i.name)}"${st.busy.has('uninstall:' + i.name) ? ' disabled' : ''}>${esc(t('uninstall'))}</button>`))
-    const removeBtns = (name: string) =>
-      st.busy.has('uninstall:' + name)
-        ? spinner(t('removing'))
-        : `<button class="mk-act mk-danger" data-ask="remove:${esc(name)}">${esc(t('remove'))}</button>`
-    const own = mine
-      .filter((i) => i.source === 'own')
-      .map((i) => {
-        const up = !i.publishedId && opts.upload ? `<button class="mk-act mk-ghost" data-upown="${esc(i.name)}">${esc(t('upload'))}</button>` : ''
-        return card(i, i.publishedId, i.publishedId ? `<span class="mk-ok">${esc(t('publishedId', i.publishedId))}</span>` : '', up + removeBtns(i.name))
-      })
-    const it = mine.filter((i) => i.source === 'it').map((i) => card(i, null, esc(t('itNote')), ''))
+    let shown = 0
+    const sections = SECTIONS.map((sec) => {
+      const all = mine.filter((i) => i.source === sec.key)
+      const found = all.filter(matches)
+      if (words.length && found.length === 0) return ''
+      shown += found.length
+      const open = !st.collapsed.has(sec.key)
+      const head = `<button type="button" class="mk-sec" data-sec="${sec.key}" aria-expanded="${open}"${sec.hint ? ` title="${esc(t(sec.hint))}"` : ''}>` +
+        `<span class="mk-caret" aria-hidden="true">${open ? '&#9662;' : '&#9656;'}</span><span>${esc(t(sec.title))}</span><span class="mk-sec-n">${found.length}</span></button>`
+      const body = !open ? '' : found.length ? found.map(card).join('') : `<div class="mk-hint mk-empty-group">${esc(sec.empty(app))}</div>`
+      return head + body
+    }).join('')
     return (
-      `<div class="mk-top">${refreshBtn(st.installedLoading)}</div>` +
+      `<div class="mk-search"><input id="mkIQ" type="search" autocomplete="off" placeholder="${esc(t('searchInstalled'))}" aria-label="${esc(t('searchInstalled'))}" value="${esc(st.iq)}">${refreshBtn(st.installedLoading)}</div>` +
       (st.installedError ? `<div class="mk-note mk-err" role="alert">${esc(t('hostError', st.installedError))}</div>` : '') +
-      `<div class="mk-group">${esc(t('groupMarketplace'))}</div>${list(fromMarket, t('emptyMarketplace'))}` +
-      `<div class="mk-group">${esc(t('groupOwn'))} <span class="mk-hint">${esc(t('groupOwnNote'))}</span></div>${list(own, t('emptyOwn', app))}` +
-      `<div class="mk-group">${esc(t('groupIt'))}</div>${list(it, t('emptyIt'))}`
+      sections +
+      (words.length && shown === 0 ? `<div class="mk-empty"><b>${esc(t('noResultsTitle'))}</b></div>` : '')
+    )
+  }
+
+  async function openLocal(name: string): Promise<void> {
+    const seq = ++localSeq
+    st.local = { name, state: 'loading' }
+    st.dtab = 'instructions'
+    render()
+    el.scrollTop = 0
+    const reply = opts.host.readLocal ? await opts.host.readLocal(name) : ({ ok: false, code: 'failed', error: 'not available' } as const)
+    if (seq !== localSeq || !st.local) return // the user went back, or opened another one
+    st.local = reply.ok ? { name, state: 'ok', data: reply.data } : { name, state: 'error', error: hostText(reply) }
+    render()
+  }
+
+  function localHtml(): string {
+    const L = st.local!
+    const back = `<button type="button" class="mk-link mk-back" data-localback>${backArrow()} ${esc(t('back'))}</button>`
+    if (L.state === 'loading') return back + `<div class="mk-empty">${esc(t('loading'))}</div>`
+    if (L.state === 'error') return back + `<div class="mk-empty">${esc(t('hostError', L.error ?? ''))}</div>`
+    const d = L.data!
+    const info = st.installed.find((i) => i.app === app && i.name === L.name)
+    const id = info?.source === 'marketplace' ? info.id : info?.publishedId
+    const srcLine = !info ? '' : info.source === 'marketplace' ? t('localFromMarketplace', info.id ?? '') : info.source === 'it' ? t('itNote') : t('localOwn')
+    const fm = `---\nname: ${d.name}\ndescription: ${d.description}${d.argumentHint ? '\nargument-hint: ' + d.argumentHint : ''}\n---`
+    const files =
+      `<div class="mk-list"><div class="mk-li"><span class="mk-mono">SKILL.md</span></div>` +
+      d.files.map((f) => `<div class="mk-li"><span class="mk-mono">${esc(f.path)}</span><span class="mk-sub">${esc(t('kb', (f.size / 1024).toFixed(1)))}</span></div>`).join('') +
+      `</div>`
+    const market = hasServer && id && !serverIsDown() ? `<button class="mk-act mk-up" data-open="${esc(id)}">${esc(t('viewInMarketplace'))}</button>` : ''
+    return (
+      back +
+      `<div class="mk-d-name" dir="ltr">${esc(d.name)}</div>` +
+      (srcLine ? `<div class="mk-d-id">${esc(srcLine)}</div>` : '') +
+      `<p class="mk-d-desc" dir="auto">${esc(d.description)}</p>` +
+      (info?.changed ? `<div class="mk-hint mk-changed-long">${esc(t('changedSincePublished'))}</div>` : '') +
+      `<div class="mk-box"><div class="mk-box-actions">${info ? skillButtons(info) : ''}${market}</div>` +
+      (info ? noticeHtml(info) + askHtml(info) : '') +
+      `<div class="mk-hint mk-start">${esc(t('startWith'))} <code dir="ltr">/${esc(d.name)}${d.argumentHint ? ' ' + esc(d.argumentHint) : ''}</code></div></div>` +
+      `<div class="mk-subtabs" role="tablist">` +
+      `<button type="button" role="tab" class="mk-tab" data-dtab="instructions" aria-selected="${st.dtab === 'instructions'}">${esc(t('tabInstructions'))}</button>` +
+      `<button type="button" role="tab" class="mk-tab" data-dtab="files" aria-selected="${st.dtab === 'files'}">${esc(t('tabFiles', d.files.length + 1))}</button></div>` +
+      (st.dtab === 'instructions' ? `<pre class="mk-fm" dir="ltr">${esc(fm)}</pre><div class="mk-md" dir="auto">${opts.renderMarkdown(d.body)}</div>` : files)
     )
   }
 
   function uploadHtml(): string {
+    if (serverIsDown()) return offlineHtml() // the same screen as Browse: nothing to fill in while nothing can be published
     const up = st.up
     if (up.done) {
-      return `<div class="mk-success"><b>${esc(t('publishedTitle', up.done.name))}</b>${esc(t('publishedBody', up.done.id, opts.serverUrl.replace(/^https?:\/\//, '')))}</div>` +
+      return `<div class="mk-success"><b>${esc(t('publishedTitle', up.done.name))}</b>${esc(t('publishedBody', up.done.id, serverUrl.replace(/^https?:\/\//, '')))}</div>` +
         `<div class="mk-box-actions mk-after"><button class="mk-act mk-ghost" data-open="${esc(up.done.id)}">${esc(t('viewIt'))}</button>` +
         `<button class="mk-act mk-ghost" data-upagain>${esc(t('uploadAnother'))}</button></div>`
     }
@@ -666,8 +809,8 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     const focused = document.activeElement as HTMLInputElement | null
     const keepFocus = focused && el.contains(focused) && focused.id ? focused.id : null
     const caret = keepFocus && focused!.type !== 'checkbox' && focused!.type !== 'file' ? focused!.selectionStart : null
-    const tabNames: Array<[Tab, string]> = [['browse', 'tabBrowse'], ['installed', 'tabInstalled']]
-    if (opts.upload) tabNames.push(['upload', 'tabUpload'])
+    const tabNames: Array<[Tab, string]> = hasServer ? [['browse', 'tabBrowse'], ['installed', 'tabInstalled']] : [['installed', 'tabInstalled']]
+    if (opts.upload && hasServer) tabNames.push(['upload', 'tabUpload'])
     const tabs = tabNames
       .map(([k, label]) => `<button type="button" role="tab" class="mk-tab" data-tab="${k}" aria-selected="${st.tab === k}">${esc(t(label))}</button>`)
       .join('')
@@ -691,12 +834,49 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
 
   el.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown]')
+    const btn = target.closest<HTMLElement>('[data-tab],[data-tag],[data-install],[data-appf],[data-cat],[data-clear],[data-more],[data-retry],[data-retrydetail],[data-refresh],[data-sort],[data-back],[data-dtab],[data-dinstall],[data-duninstall],[data-uninstall],[data-filters],[data-ask],[data-remove],[data-cancelconfirm],[data-dconfirm],[data-open],[data-pickfolder],[data-upchange],[data-upcat],[data-untag],[data-publish],[data-upagain],[data-upown],[data-folder],[data-local],[data-localback],[data-sec],[data-restore]')
     if (!btn || !el.contains(btn)) return
-    if (btn.dataset.open && target.closest('.mk-confirm')) return // a click on the question itself opens nothing
+    if ((btn.dataset.open || btn.dataset.local) && target.closest('.mk-confirm')) return // a click on the question itself opens nothing
     const d = btn.dataset
     const up = st.up
-    if (d.pickfolder !== undefined) {
+    if (d.localback !== undefined || d.local || d.tab) st.notice = null
+    if (d.localback !== undefined) {
+      localSeq++
+      st.local = null
+      st.confirm = null
+      render()
+    } else if (d.sec) {
+      if (!st.collapsed.delete(d.sec)) st.collapsed.add(d.sec)
+      render()
+    } else if (d.local) {
+      const i = st.installed.find((x) => x.app === app && x.name === d.local)
+      // A marketplace install opens the server's page (it has the downloads and the author); your own skill opens its local page first,
+      // which can go on to the server's page once it is published.
+      const id = i?.source === 'marketplace' ? i.id : null
+      if (hasServer && id && !serverIsDown()) void openDetail(id, d.local)
+      else void openLocal(d.local)
+    } else if (d.restore) {
+      const name = d.restore
+      st.notice = null
+      st.busy.add('restore:' + name)
+      render()
+      void opts.host.restore?.(name).then(async (r) => {
+        st.busy.delete('restore:' + name)
+        if (r.ok) {
+          opts.onSkillsChanged()
+          st.notice = { name, text: t(r.data.undone ? 'undoneNotice' : 'restoredNotice', name) }
+        } else st.installedError = hostText(r)
+        await refreshInstalled()
+        if (st.local) await openLocal(st.local.name) // the files changed: read them again
+      })
+    } else if (d.folder) {
+      void opts.host.openFolder?.(d.folder).then((r) => {
+        if (!r.ok) {
+          st.installedError = hostText(r)
+          render()
+        }
+      })
+    } else if (d.pickfolder !== undefined) {
       void takeSource(true, '', opts.upload!.pickFolder)
     } else if (d.upchange !== undefined) {
       up.src = null
@@ -720,6 +900,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       void takeSource(true, name, () => opts.upload!.pack(name))
     } else if (d.tab) {
       st.tab = d.tab as Tab
+      saveTab(st.tab)
       st.detailId = null
       if (st.tab === 'installed') void refreshInstalled()
       render()
@@ -812,12 +993,20 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
     if (card && card.dataset.open && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
       void openDetail(card.dataset.open!)
+    } else if (card && card.dataset.local && e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      card.click() // an Installed card: the same choice as a click (server page or local page)
     }
   })
 
   el.addEventListener('input', (e) => {
     const input = e.target as HTMLInputElement
     if (input.id === 'mkBy') st.up.by = input.value
+    if (input.id === 'mkIQ') {
+      st.iq = input.value
+      render()
+      return
+    }
     if (input.id !== 'mkQ') return
     st.q = input.value
     clearTimeout(searchTimer)
@@ -860,6 +1049,7 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       if (!started) {
         started = true
         render()
+        if (!hasServer) return void refreshInstalled()
         // "Your name" starts as the user's directory name, unless they have typed one meanwhile.
         void opts.upload?.whoami?.().then((r) => {
           if (r.ok && r.data.name && !st.up.by) {
@@ -872,8 +1062,10 @@ export function mountMarketplace(el: HTMLElement, opts: MarketplaceOptions): Mar
       } else {
         // Coming back to the screen: what is on the server may have changed, or it may have gone away. The list on
         // screen stays until the answer; a failed category load is tried again.
-        void loadList()
-        if (st.categories.length === 0) void loadCategories()
+        if (hasServer) {
+          void loadList()
+          if (st.categories.length === 0) void loadCategories()
+        }
       }
       void refreshInstalled()
     },

@@ -1,0 +1,22 @@
+name: Base branch guard
+
+# Only dev may be merged into main. Every other branch is merged into dev. This job is a required check on main
+# (see the "Only dev merges into main" ruleset), so a PR to main from any other branch cannot be merged.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+    branches: [main]
+
+jobs:
+  only-dev-into-main:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Head must be dev in this repository
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Only dev may be merged into main. This PR is from '$HEAD_REPO:$HEAD_REF'. Change its base branch to dev."
+            exit 1
+          fi

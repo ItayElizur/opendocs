@@ -82,7 +82,8 @@ public class ModePolicyTests
             Assert.Empty(p.Disabled[app]);
             foreach (var modes in p.Approvals[app].Values) Assert.DoesNotContain("fullAutonomy", modes);
         }
-        Assert.Empty(p.Approvals["Word"]);
+        Assert.Equal(new[] { "save_skill" }, p.Approvals["Word"].Keys.ToArray()); // Word asks only before saving a skill
+        Assert.Equal(new[] { "trackChanges" }, p.Approvals["Word"]["save_skill"]);
         Assert.Equal(new[] { "trackChanges" }, p.Approvals["Excel"]["*"]);
         Assert.Equal(new[] { "trackChanges" }, p.Approvals["PowerPoint"]["*"]);
         Assert.Equal(new[] { "trackChanges" }, p.Approvals["Outlook"]["*"]);

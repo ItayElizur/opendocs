@@ -1,5 +1,5 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
-import { classifyError, streamForProvider, type AiProviderConfig } from '@officeai/ai-provider'
+import { classifyError, streamForProvider, type AiProviderConfig, listModels } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
@@ -13,7 +13,6 @@ import {
   packSkill,
   pickSkillFolder,
   persistMessage,
-  postCollapse,
   postMode,
   injectedApp,
   injectedDisabledModes,
@@ -24,6 +23,9 @@ import {
   injectedSkillServer,
   uninstallSkill,
   removeSkill,
+  openSkillFolder,
+  restoreSkill,
+  readLocalSkill,
   postNewChatDivider,
   postTlsBypass,
   reloadWithNewSkills,
@@ -31,6 +33,9 @@ import {
   requestHistory,
   requestOfficeLanguage,
   requestOfficeTheme,
+  requestPaneChrome,
+  requestClosePane,
+  readSkillPdf,
   requestPromptContext,
   saveDocSettings,
   type RawSelectionPayload,
@@ -38,9 +43,9 @@ import {
 import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
-import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SAVE_SKILL_DISPLAY, SAVE_SKILL_TOOL, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
 import { MEMORY_WRITE_TOOLS, memoryPrompt, MemoryUpdater, UPDATE_MEMORY } from './memory'
-import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
+import { catalogPrompt, loadSkill, LOAD_SKILL, READ_SKILL_FILE, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
 export interface ConfirmRule {
@@ -70,6 +75,7 @@ export interface ToolDisplayInfo {
  * slide/shape index - see `bootstrap.ts.md`). */
 export type SelectionContext =
   | { kind: 'none' }
+  | { kind: 'caret' }
   | {
       kind: 'text'
       preview: string
@@ -124,8 +130,8 @@ export type SelectionContext =
       bodyPreview: string
     }
 
-function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
-  if (!raw.hasSelection) return { kind: 'none' }
+export function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
+  if (!raw.hasSelection) return raw.caretInBody ? { kind: 'caret' } : { kind: 'none' }
   if (raw.app === 'excel') {
     if (raw.selKind === 'objects') return { kind: 'excelObjects', sheet: raw.sheet ?? '', objects: raw.objects ?? [] }
     return {
@@ -229,10 +235,16 @@ function toSelectionContext(raw: RawSelectionPayload): SelectionContext {
 /** The per-turn sentence injected via buildContext() - states the addressing
  * vocabulary explicitly (an A1 address or a slideIndex/shapeIndex pair) so the
  * selection is actionable, not merely informative (see `bootstrap.ts.md`). */
-function defaultDescribeSelection(ctx: SelectionContext): string {
+export function defaultDescribeSelection(ctx: SelectionContext): string {
   switch (ctx.kind) {
     case 'none':
       return ''
+    case 'caret':
+      // Only a hint: the default placement is unchanged; the tool finds the paragraph itself when it runs.
+      return (
+        `The user's text cursor is in the document body; nothing is selected. If they ask to insert or add something "here", "at the cursor" or ` +
+        `"where I am", pass atCursor:true to insert_content or insert_skill_template (not afterBlockIndex or position). Otherwise use the tool's default placement.`
+      )
     case 'text':
       // A table/chart/SmartArt's own selection.Text is empty or a placeholder
       // character, so this must be checked before the ctx.fullText emptiness
@@ -507,6 +519,9 @@ export interface AddInConfig {
   defaultMode?: EditingMode
   /** Tool names that send/create something externally with no review step - see ChatUIOptions.autoSendTools. */
   autoSendTools?: string[]
+  /** Tools whose input the page completes before the host runs them (PowerPoint's add_html_slide converts the model's HTML to a .pptx in a sandboxed frame).
+   * The returned input replaces the model's whole input, so the host never sees what the model wrote; an error is the tool's result. */
+  prepareCalls?: Record<string, (input: Record<string, unknown>, signal?: AbortSignal) => Promise<{ input: Record<string, unknown> } | { error: string }>>
   /** How the Approve card looks for some calls (see ConfirmRule). Whether a card is shown at all is the policy's call (policy.json requireApproval). */
   confirmActions?: ConfirmRule[]
 }
@@ -560,13 +575,16 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // two skill tools only read, so this page counts them read-only in every mode and no app's tier list names them.
   const skills = injectedSkills()
   const skillTools = skills.length > 0 ? SKILL_TOOLS : []
+  // save_skill (writes the user's own skills) exists only when the app has the create-skill skill.
+  const saveSkillTools = skills.some((s) => s.name === 'create-skill') ? [SAVE_SKILL_TOOL] : []
   // Memory (MemoryStore.cs) is the same: its tools are added here, unless policy.json says "memory": false, and count as read-only.
   const memory = injectedMemory()
   const memoryTools = memory.enabled ? MEMORY_TOOLS : []
-  const tools = [...config.tools, ...skillTools, ...memoryTools]
+  const tools = [...config.tools, ...skillTools, ...saveSkillTools, ...memoryTools]
   const toolDisplay: Record<string, ToolDisplayInfo> = {
     ...config.toolDisplay,
     ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}),
+    ...(saveSkillTools.length > 0 ? SAVE_SKILL_DISPLAY : {}),
     ...(memory.enabled ? MEMORY_TOOL_DISPLAY : {}),
   }
   const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name), ...memoryTools.map((t) => t.name)]
@@ -589,7 +607,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   const commentOnlySet = new Set([...readOnlyTools, ...(config.commentOnlyExtraTools ?? [])])
   // null (every app but Outlook) = "no opinion" - trackChanges falls through
   // to "everything", unchanged from before this field existed.
-  const trackChangesSet = config.trackChangesExtraTools ? new Set([...commentOnlySet, ...config.trackChangesExtraTools]) : null
+  const trackChangesSet = config.trackChangesExtraTools ? new Set([...commentOnlySet, ...config.trackChangesExtraTools, ...saveSkillTools.map((t) => t.name)]) : null
 
   function availableForMode(): string[] {
     if (modes.length === 0) return []
@@ -646,6 +664,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // (see `bootstrap.ts.md`).
   let savedDocMessage = ''
   let activeDocMessage = ''
+  // The next doc-settings reply is the reload button's: it must not restart the conversation's guidelines.
+  let reloadDocOnly = false
   // Host-supplied system-prompt text (Outlook: the work week); see onPromptContextLoaded.
   let promptContext = ''
   function beginConversation(): void {
@@ -706,7 +726,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // mode (needsApproval). The app's matching confirmActions rule shapes the card; a tool with none gets a plain card
   // with its name and simple arguments. A typed "!" call (runDirectCall) skips this: the user wrote the call themselves.
   async function executeConfirmed(call: AgentToolCall, signal?: AbortSignal): Promise<ToolExecution> {
-    if (call.name === LOAD_SKILL) return runTool(call)
+    if (call.name === LOAD_SKILL) return runTool(call, signal)
     // The model may name the app's write tools although it is not offered them (an email can tell it to).
     if (MEMORY_WRITE_TOOLS.includes(call.name)) return { output: `${call.name} is not available. Use ${UPDATE_MEMORY}.`, isError: true, summary: call.name }
     if (call.name === UPDATE_MEMORY) return runTool(call, signal)
@@ -741,19 +761,35 @@ export function startAddIn(config: AddInConfig): AddInShell {
       const approved = await ui.confirmAction({ title, rows, danger: rule?.danger === true }, signal)
       if (!approved) return { output: DECLINED_TEXT, isError: true, summary: call.name }
     }
-    return runTool(call)
+    return runTool(call, signal)
   }
 
-  // load_skill is answered from the catalog this page already holds, and update_memory by the memory writer (memory.ts);
-  // every other tool runs in the app.
+  // load_skill is answered from the catalog this page already holds, and so is a skill's .pdf (its text is read by pdf.js
+  // here, from bytes the app sends after checking the path); update_memory is answered by the memory writer (memory.ts). Every
+  // other tool runs in the app.
   function runTool(call: { name: string; input: Record<string, unknown> }, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
+    if (call.name === READ_SKILL_FILE && typeof call.input.path === 'string' && /\.pdf$/i.test(call.input.path.trim())) return readSkillPdfText(String(call.input.skill ?? ''), call.input.path.trim())
     if (call.name === UPDATE_MEMORY) {
       return memoryUpdater
         .update(call.input, { ask: (system, text) => askModel(system, text, signal), call: callDotNetTool, approve: (fact) => approveMemory(fact, signal) })
         .then((r) => ({ ...r, summary: UPDATE_MEMORY }))
     }
+    const prepare = config.prepareCalls?.[call.name]
+    // Stop pressed while the page was still preparing: nothing is sent to the app.
+    if (prepare) return prepare(call.input, signal).then((p) => ('error' in p ? { output: p.error, isError: true, summary: call.name } : signal?.aborted ? { output: DECLINED_TEXT, isError: true, summary: call.name } : callDotNetTool(call.name, p.input)))
     return callDotNetTool(call.name, call.input)
+  }
+
+  async function readSkillPdfText(skill: string, path: string): Promise<ToolExecution> {
+    const reply = await readSkillPdf(skill, path)
+    if (!reply.ok) return { output: reply.error, isError: true, summary: READ_SKILL_FILE }
+    const bin = atob(reply.data.base64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const { pdfToText } = await import('./pdfText')
+    const result = await pdfToText(bytes, path)
+    return { output: result.text, isError: !result.ok, summary: READ_SKILL_FILE }
   }
 
   // A rule with `split`: one card per change, one after another, then one call with only the approved changes. Denying a
@@ -806,6 +842,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // `lastKnownOfficeTheme` is Office's real theme, read once and cached for the
   // pane's lifetime. C# never sees `currentThemePref` - this file alone decides
   // whether Office's answer gets applied (see `bootstrap.ts.md`).
+  let modelCallsInFlight = 0 // model-list calls running now (see onListModels)
   let currentThemePref: 'light' | 'dark' | 'default' = getSettings().theme
   let lastKnownOfficeTheme: 'light' | 'dark' = 'light'
   function effectiveTheme(pref: 'light' | 'dark' | 'default'): 'light' | 'dark' {
@@ -819,15 +856,15 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return pref === 'default' ? lastKnownOfficeLanguage : pref
   }
 
-  // The Marketplace screen, only when policy.json names a skill server.
+  // The Skills screen: always (Installed works without a server); Browse and Upload only when policy.json names a skill server.
   const skillServer = injectedSkillServer()
   const app = injectedApp()
-  const marketplace = skillServer && app
+  const marketplace = app
     ? (el: HTMLElement) => mountMarketplace(el, {
-        serverUrl: skillServer.url,
+        serverUrl: skillServer?.url,
         app,
-        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills },
-        upload: skillServer.allowUpload
+        host: { install: installSkill, uninstall: uninstallSkill, remove: removeSkill, listInstalled: listInstalledSkills, openFolder: openSkillFolder, readLocal: readLocalSkill, restore: restoreSkill },
+        upload: skillServer?.allowUpload
           ? { pickFolder: pickSkillFolder, pack: packSkill, checkZip: checkSkillZip, markPublished: markSkillPublished, packDropped: packDroppedFolder, whoami: whoAmI }
           : undefined,
         renderMarkdown,
@@ -852,7 +889,6 @@ export function startAddIn(config: AddInConfig): AddInShell {
     onToolRegistrationChange: (registered) => {
       registeredTools = new Set(registered)
     },
-    onCollapseChange: (collapsed) => postCollapse(collapsed),
     // Issue #82: behave as if nothing were selected until the next selection-changed message.
     onDismissSelection: () => { latestSelectionContext = { kind: 'none' } },
     initialSettings: (() => {
@@ -906,7 +942,12 @@ export function startAddIn(config: AddInConfig): AddInShell {
       persistMessage('user', text)
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
       memoryUpdater.add(redactModelKeys(text))
-      loop.run(toModelText(text, skills, loop.messages))
+      startRun(toModelText(text, skills, loop.messages))
+    },
+    // Only refreshes the saved text and the box; the running conversation keeps the guidelines it started with.
+    onReloadDocMessage: () => {
+      reloadDocOnly = true
+      requestDocSettings()
     },
     onNewChat: () => {
       postNewChatDivider()
@@ -922,6 +963,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
       // loop.reset() ends a model run without an onDone, so the stop button would stay up.
       ui.setBusy(false)
       beginConversation()
+      // The prompt is shared by every window of this app; another window may have saved a newer one. The reply
+      // (onDocSettingsLoaded) refreshes the box and starts this conversation again with it.
+      requestDocSettings()
       ui.resetToEmpty()
       showPolicyNotices()
       // The skill list is fixed when the page starts. The host reloads the page only if the skill folders changed (by
@@ -987,6 +1031,18 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // instead of what the user just typed. A one-word prompt, no tools, and a
     // tiny token budget keep this cheap; the first delta proves the round
     // trip works without waiting for a full reply.
+    // The provider's own model list for the form's current values (issue #212). The page's fetch is used, as for chat;
+    // the form's TLS-bypass checkbox applies to this call, and the saved setting is put back afterwards.
+    onListModels: async (request, refresh) => {
+      postTlsBypass(request.skipTlsVerify)
+      modelCallsInFlight++
+      try {
+        return await listModels({ provider: request.provider, apiKey: request.apiKey, baseUrl: request.baseUrl }, { refresh })
+      } finally {
+        // Only the last call still running puts the saved setting back, so an overlapping call is not cut off mid-request.
+        if (--modelCallsInFlight === 0) postTlsBypass(getSettings().skipTlsVerify)
+      }
+    },
     onSettingsTest: (settings) => {
       return new Promise<string>((resolve, reject) => {
         const controller = new AbortController()
@@ -1069,6 +1125,23 @@ export function startAddIn(config: AddInConfig): AddInShell {
     'Your previous reply was cut off by the length limit. Continue exactly where it stopped. ' +
     'Do not repeat what you already wrote and do not re-apply any edits you already made.'
 
+  // What the last model run was started with, so a failed run can be retried. A run that already changed the document is
+  // not offered a retry: replaying it could apply the same edits twice (the loop drops a failed run from its history).
+  let lastRunText = ''
+  let runMutated = false
+  function startRun(text: string): void {
+    lastRunText = text
+    runMutated = false
+    loop.run(text)
+  }
+  // Takes the text of the run that failed, not lastRunText: a later run may have replaced that by the time Retry is clicked.
+  function retryRun(text: string): void {
+    if (loop.busy || directCallRunning) return
+    ui.beginAssistantMessage()
+    ui.setBusy(true)
+    startRun(text)
+  }
+
   function continueRun(): void {
     if (loop.busy) return
     if (directCallRunning) {
@@ -1080,7 +1153,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // Not persisted to ChatStore as a user message - it is machine-generated
     // plumbing, not something the user typed, and would be confusing in
     // restored history.
-    loop.run(CONTINUE_INSTRUCTION)
+    startRun(CONTINUE_INSTRUCTION)
   }
 
   // Only the user's own model API keys are redacted from what they type; tool inputs and results never are.
@@ -1131,7 +1204,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     ui.beginAssistantMessage()
     ui.setBusy(true)
     memoryUpdater.add(redactModelKeys(queued))
-    loop.run(toModelText(queued, skills, loop.messages))
+    startRun(toModelText(queued, skills, loop.messages))
   }
 
   const loop = new AgentLoop({
@@ -1161,6 +1234,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
         activeSteps.set(call.id, currentToolGroup.addStep(call.name, call.input))
       },
       onToolExecuted: (event) => {
+        if (event.execution.mutated) runMutated = true
         activeSteps.get(event.call.id)?.complete({
           output: event.execution.output,
           isError: event.execution.isError,
@@ -1205,7 +1279,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
         const placeholder = `[Error: ${shown}]`
         ui.endAssistantMessage('') // the red error line below is the only live display; the placeholder is for saved history
         persistMessage('assistant', placeholder)
-        ui.showError(shown, category ? error : undefined)
+        const retryText = runMutated ? '' : lastRunText
+        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText) : undefined)
         ui.setBusy(false)
         dispatchQueuedIfAny()
       },
@@ -1232,11 +1307,13 @@ export function startAddIn(config: AddInConfig): AddInShell {
     onDocSettingsLoaded: (systemMessage) => {
       savedDocMessage = systemMessage
       ui.setDocSystemMessage(systemMessage)
+      if (reloadDocOnly) { reloadDocOnly = false; return }
       beginConversation()
     },
     // Fires exactly once per pane lifetime - the one-shot reply to
     // requestOfficeTheme() below (see OfficeAi.Shared/OfficeTheme.cs; there
     // is no later push to handle, by design).
+    onPaneChrome: (frameless) => ui.setFrameless(frameless, requestClosePane),
     onOfficeThemeLoaded: (officeTheme) => {
       lastKnownOfficeTheme = officeTheme
       if (currentThemePref === 'default') ui.setTheme(officeTheme)
@@ -1264,6 +1341,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   requestHistory()
   requestDocSettings()
   requestOfficeTheme()
+  requestPaneChrome()
   requestOfficeLanguage()
   requestPromptContext()
 

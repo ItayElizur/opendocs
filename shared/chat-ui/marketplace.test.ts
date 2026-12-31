@@ -51,6 +51,7 @@ function setup(items: SkillSummary[], installed: InstalledSkillInfo[] = [], uplo
 }
 
 afterEach(() => {
+  localStorage.clear()
   document.body.innerHTML = ''
   vi.useRealTimers()
 })
@@ -356,15 +357,14 @@ describe('Installed', () => {
     t.view.show()
     t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
     await flush()
-    // One card per skill in this app, in group order, each with where it came from.
+    // One card per skill in this app, in section order; the source is the section, not a badge on the card.
     const cards = [...t.el.querySelectorAll<HTMLElement>('.mk-card')]
-    expect(cards.map((c) => [c.querySelector('.mk-name')!.textContent, c.querySelector('.mk-src')!.textContent])).toEqual([
-      ['from-market', 'Marketplace'], ['my-own', 'Yours'], ['by-it', 'IT'],
-    ])
+    expect(cards.map((c) => c.querySelector('.mk-name')!.textContent)).toEqual(['from-market', 'my-own', 'by-it'])
+    expect(t.el.querySelector('.mk-src')).toBeNull()
+    expect([...t.el.querySelectorAll('.mk-sec')].map((b) => b.textContent)).toEqual(['▾From the marketplace1', '▾Your own1', '▾Installed by IT1'])
     expect(cards[1]!.textContent).toContain('Mine, made by hand')
     expect(cards[1]!.textContent).toContain('published, id p9')
-    // A card with something on the server opens it from anywhere on the card; IT's has nothing to open.
-    expect(cards.map((c) => c.dataset.open ?? null)).toEqual(['a1', 'p9', null])
+    expect(cards.map((c) => c.dataset.local)).toEqual(['from-market', 'my-own', 'by-it'])
     t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
     // Clicking the question itself opens nothing; its button uninstalls.
     t.el.querySelector<HTMLElement>('.mk-confirm span')!.click()
@@ -397,7 +397,8 @@ describe('Installed', () => {
     t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.click()
     const yes = t.el.querySelector<HTMLButtonElement>('[data-uninstall="from-market"]')!
     yes.click()
-    expect(t.el.querySelector<HTMLButtonElement>('[data-ask="uninstall:from-market"]')!.disabled).toBe(true)
+    expect(t.el.querySelector('[data-ask="uninstall:from-market"]')).toBeNull() // a spinner stands in for the button
+    expect(t.el.querySelector('.mk-spin')).not.toBeNull()
     // The guard covers a second click that lands on the old button before the re-render.
     yes.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     done()
@@ -706,5 +707,219 @@ describe('makeApi', () => {
     const p = api.categories()
     vi.advanceTimersByTime(TIMEOUT_MS)
     await expect(p).rejects.toMatchObject({ code: 'timeout' })
+  })
+})
+
+describe('Skills screen without a server, and the remembered tab (issue #188)', () => {
+  const own: InstalledSkillInfo = { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null }
+  const market: InstalledSkillInfo = { name: 'recap', app: 'Word', source: 'marketplace', id: 'a1', server: 'https://skills.example', publishedId: null }
+
+  function mountOffline(items: InstalledSkillInfo[], withFolder = true) {
+    const state = { installed: items }
+    const host = {
+      install: vi.fn(), uninstall: vi.fn(async (name: string, apps: InstalledSkillInfo['app'][]) => { state.installed = state.installed.filter((i) => i.name !== name); return { ok: true as const, data: { apps } } }),
+      remove: vi.fn(async (name: string, apps: InstalledSkillInfo['app'][]) => { state.installed = state.installed.filter((i) => i.name !== name); return { ok: true as const, data: { apps } } }),
+      listInstalled: vi.fn(async () => ({ ok: true as const, data: { items: state.installed } })),
+      ...(withFolder ? { openFolder: vi.fn(async (name: string) => ({ ok: true as const, data: { name } })) } : {}),
+    } as unknown as MarketplaceHost & { openFolder: ReturnType<typeof vi.fn> }
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const api = { categories: vi.fn(), list: vi.fn(), get: vi.fn(), archive: vi.fn(), publish: vi.fn() }
+    const view = mountMarketplace(el, { app: 'Word', host, api: api as unknown as MarketplaceApi, onSkillsChanged: vi.fn(), renderMarkdown: (x) => x })
+    return { el, host, api, view }
+  }
+
+  it('has only the Installed tab, lists skills from the host and never calls a server', async () => {
+    const t = mountOffline([own, market])
+    t.view.show()
+    await flush()
+    expect([...t.el.querySelectorAll<HTMLElement>('.mk-tab')].map((b) => b.dataset.tab)).toEqual(['installed'])
+    expect(t.el.querySelector('[data-name], .mk-name')!.textContent).toBe('recap')
+    expect(t.el.querySelector('[data-open]')).toBeNull() // no Detail page to open without a server
+    expect(t.api.list).not.toHaveBeenCalled()
+    expect(t.api.categories).not.toHaveBeenCalled()
+  })
+
+  it('still removes your own skill and opens a skill folder', async () => {
+    const t = mountOffline([own])
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-folder="my-own"]')!.click()
+    expect(t.host.openFolder).toHaveBeenCalledWith('my-own')
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
+    await flush()
+    expect(t.host.remove).toHaveBeenCalledWith('my-own', ['Word'])
+  })
+
+  it('opens on the last tab the user used, and falls back when that tab is gone', async () => {
+    const a = setup([skill('a1', 'one')])
+    a.view.show()
+    await flush()
+    a.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    document.body.innerHTML = ''
+    const b = setup([skill('a1', 'one')])
+    b.view.show()
+    expect(b.el.querySelector('[aria-selected="true"]')!.getAttribute('data-tab')).toBe('installed')
+    document.body.innerHTML = ''
+    localStorage.setItem('opendocs.skills.tab', 'browse')
+    const c = mountOffline([])
+    c.view.show()
+    expect(c.el.querySelector('[aria-selected="true"]')!.getAttribute('data-tab')).toBe('installed')
+  })
+
+  it('says the server is down on Upload and blocks publishing', async () => {
+    const up: UploadHost = { pickFolder: vi.fn(), pack: vi.fn(), checkZip: vi.fn(), markPublished: vi.fn() }
+    const t = setup([], [], up)
+    t.api.list.mockRejectedValue(new ApiError('unreachable', 'down'))
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="upload"]')!.click()
+    // The same screen as Browse, with Retry, instead of the form.
+    expect(t.el.textContent).toContain("Can't reach the skill server")
+    expect(t.el.querySelector('[data-retry]')).not.toBeNull()
+    expect(t.el.querySelector('[data-publish]')).toBeNull()
+  })
+
+  it('sections fold, and the search filters the installed skills by name and description', async () => {
+    const t = setup([], [
+      { name: 'weekly-recap', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+      { name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null },
+    ])
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-sec="own"]')!.click()
+    expect(t.el.querySelector('[data-local="my-own"]')).toBeNull()
+    expect(t.el.querySelector('[data-local="from-market"]')).not.toBeNull()
+    expect(t.el.querySelector('[data-sec="own"]')!.getAttribute('aria-expanded')).toBe('false')
+    t.el.querySelector<HTMLElement>('[data-sec="own"]')!.click()
+    const q = t.el.querySelector<HTMLInputElement>('#mkIQ')!
+    q.focus()
+    q.value = 'made by hand' // matches my-own's description only
+    q.dispatchEvent(new Event('input', { bubbles: true }))
+    expect([...t.el.querySelectorAll('.mk-card')].map((c) => c.querySelector('.mk-name')!.textContent)).toEqual(['my-own'])
+    expect(t.el.querySelector('[data-sec="marketplace"]')).toBeNull() // a section with no match is hidden
+    const q2 = t.el.querySelector<HTMLInputElement>('#mkIQ')! // the box is drawn again after each keystroke
+    expect(document.activeElement).toBe(q2)
+    q2.value = 'zzz'
+    q2.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(t.el.querySelector('.mk-card')).toBeNull()
+    expect(t.el.textContent).toContain('No skills match')
+  })
+
+  it('opens a local Detail page for a skill with no server page, and for a marketplace skill while the server is down', async () => {
+    const t = setup([], [
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+      { name: 'from-market', app: 'Word', source: 'marketplace', id: 'a1', server: 's', publishedId: null },
+    ])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: name + ' does things', argumentHint: '[x]', body: '# Steps\nDo it.', files: [{ path: 'references/a.md', size: 2048 }] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal }).readLocal = readLocal
+    t.api.list.mockRejectedValue(new ApiError('unreachable', 'down'))
+    t.view.show()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-local="from-market"]')!.click() // the server is down: local page, not the server's
+    await flush()
+    expect(readLocal).toHaveBeenCalledWith('from-market')
+    expect(t.api.get).not.toHaveBeenCalled()
+    expect(t.el.textContent).toContain('from-market does things')
+    expect(t.el.textContent).toContain('Installed from the marketplace (id a1)')
+    expect(t.el.querySelector('[data-open]')).toBeNull() // no "View in marketplace" while it is down
+    t.el.querySelector<HTMLElement>('[data-dtab="files"]')!.click()
+    expect(t.el.textContent).toContain('references/a.md')
+    t.el.querySelector<HTMLElement>('[data-localback]')!.click()
+    expect(t.el.querySelector('[data-local="my-own"]')).not.toBeNull()
+    t.el.querySelector<HTMLElement>('[data-local="my-own"]')!.click()
+    await flush()
+    expect(t.el.textContent).toContain('Your own skill')
+    t.el.querySelector<HTMLElement>('[data-ask="remove:my-own"]')!.click()
+    t.el.querySelector<HTMLElement>('[data-remove="my-own"]')!.click()
+    await flush()
+    expect(t.host.remove).toHaveBeenCalledWith('my-own', ['Word'])
+    expect(t.el.querySelector('[data-localback]')).toBeNull() // back on the list once it is gone
+  })
+
+  it('shows Restore previous version for an own skill with versions and refreshes after it', async () => {
+    const items = [{ ...own, versions: 2, changed: true, publishedId: 'p1' }]
+    const state = { items }
+    const restore = vi.fn(async (name: string) => { state.items = [{ ...own, versions: 2, changed: false, publishedId: 'p1' }]; return { ok: true as const, data: { name, undone: false } } })
+    const host = {
+      listInstalled: vi.fn(async () => ({ ok: true as const, data: { items: state.items } })),
+      restore,
+    } as unknown as MarketplaceHost
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const onSkillsChanged = vi.fn()
+    const view = mountMarketplace(el, { app: 'Word', host, onSkillsChanged, renderMarkdown: (x) => x })
+    view.show()
+    await flush()
+    expect(el.textContent).toContain('Changed since published')
+    expect(el.textContent).not.toContain('never published again') // the long text is on the Detail page only
+    expect(el.querySelector<HTMLElement>('[data-restore="my-own"]')!.textContent).toBe('Restore')
+    el.querySelector<HTMLElement>('[data-restore="my-own"]')!.click()
+    await flush()
+    expect(restore).toHaveBeenCalledWith('my-own')
+    expect(onSkillsChanged).toHaveBeenCalled()
+    expect(el.textContent).not.toContain('Changed since published')
+    expect(el.querySelector('[role="status"]')!.textContent).toContain('Restored the previous version of my-own')
+  })
+
+  it('shows the description from the host, and opens an own skill locally first even when it is published', async () => {
+    const t = setup([], [
+      { name: 'fresh', app: 'Word', source: 'own', id: null, server: null, publishedId: 'p9', description: 'Made a moment ago', undo: true, versions: 1 } as never,
+    ])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: 'Made a moment ago', argumentHint: '', body: 'Do it.', files: [] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal; restore: () => void }).readLocal = readLocal
+    ;(t.host as unknown as { restore: () => void }).restore = vi.fn()
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    expect(t.el.textContent).toContain('Made a moment ago')
+    expect(t.el.querySelector('[data-restore="fresh"]')!.textContent).toBe('Undo restore')
+    t.el.querySelector<HTMLElement>('[data-local="fresh"]')!.click()
+    await flush()
+    expect(readLocal).toHaveBeenCalledWith('fresh')
+    expect(t.api.get).not.toHaveBeenCalled()
+    expect(t.el.querySelector('[data-open="p9"]')).not.toBeNull() // the way on to the server's page
+  })
+
+  it('opens the local Detail page for IT and own skills while the server is up', async () => {
+    const t = setup([], [
+      { name: 'it-skill', app: 'Word', source: 'it', id: null, server: null, publishedId: null },
+      { name: 'my-own', app: 'Word', source: 'own', id: null, server: null, publishedId: null },
+    ])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: name + ' does things', argumentHint: '', body: 'Do it.', files: [] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal }).readLocal = readLocal
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    for (const name of ['it-skill', 'my-own']) {
+      t.el.querySelector<HTMLElement>(`[data-local="${name}"]`)!.click()
+      await flush()
+      expect(t.api.get).not.toHaveBeenCalled()
+      expect(readLocal).toHaveBeenCalledWith(name)
+      expect(t.el.textContent).toContain(name + ' does things')
+      t.el.querySelector<HTMLElement>('[data-localback]')!.click()
+    }
+  })
+
+  it('falls back to the local page when the server has no page for an installed skill', async () => {
+    const t = setup([], [{ name: 'gone-skill', app: 'Word', source: 'marketplace', id: 'zz', server: 's', publishedId: null }])
+    const readLocal = vi.fn(async (name: string) => ({ ok: true as const, data: { name, description: name + ' does things', argumentHint: '', body: 'Do it.', files: [] } }))
+    ;(t.host as unknown as { readLocal: typeof readLocal }).readLocal = readLocal
+    t.api.get.mockRejectedValue(new ApiError('not_found', 'no such skill', 404))
+    t.view.show()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-tab="installed"]')!.click()
+    await flush()
+    t.el.querySelector<HTMLElement>('[data-local="gone-skill"]')!.click()
+    await flush()
+    expect(readLocal).toHaveBeenCalledWith('gone-skill')
+    expect(t.el.textContent).toContain('gone-skill does things')
+    expect(t.el.querySelector('[data-localback]')).not.toBeNull()
   })
 })

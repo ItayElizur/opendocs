@@ -47,6 +47,19 @@ replacing the original. Now states the 0-based paragraph range
 explicitly, matching FT-2's addressable wording for Excel/PowerPoint.
 ```
 
+## `defaultDescribeSelection` 'caret' case: "insert here"
+
+```
+Word reports only that the text cursor is in the body with nothing
+selected (TaskPaneHost.OnSelectionChanged: caretInBody). The model gets
+one sentence: for "here" / "at the cursor" pass atCursor:true to
+insert_content or insert_skill_template. The tool reads the live
+selection when it runs, so nothing is counted per caret move (a
+paragraph count cost up to a few hundred ms in a huge document) and the
+position is current. The default placement (the end of the document) is
+unchanged. The scope chip still shows "Whole document".
+```
+
 ## `toSelectionScopeUpdate`
 
 ```

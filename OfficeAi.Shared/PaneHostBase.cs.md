@@ -61,7 +61,7 @@
 // by each subclass on first actual use (never in the constructor -
 // see the constructor comment above). A subclass's override re-checks
 // a still-provisional ("unsaved-...") id on every call and migrates
-// ChatStore/DocSettingsStore onto the real id the moment the document
+// ChatStore onto the real id the moment the document
 // is saved (FT-1 Task 7b) - callers never need to know this happens.
 ```
 

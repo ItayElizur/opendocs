@@ -27,7 +27,7 @@ describe('Outlook item window', () => {
     expect(names.filter((n) => MAILBOX_ACTIONS.includes(n))).toEqual([])
     expect(names).toEqual(expect.arrayContaining(['get_current_item', 'edit_current_body', 'set_current_fields', 'read_main_chat', 'search_emails']))
     expect(new Set(names)).toEqual(new Set([...c.readOnlyTools, ...c.commentOnlyExtraTools]))
-    expect(c.commentOnlyExtraTools).toEqual(['edit_current_body', 'set_current_fields'])
+    expect(c.commentOnlyExtraTools).toEqual(kind === 'mail' ? ['edit_current_body', 'set_current_fields', 'insert_skill_email', 'insert_image', 'add_attachment', 'remove_attachment'] : ['edit_current_body', 'set_current_fields'])
     for (const n of names) expect(c.toolDisplay[n], n).toBeDefined()
     expect(c.modeOverrides.commentOnly.label.en).toBe(kind === 'mail' ? 'Edit this draft' : 'Edit this meeting')
   })

@@ -69,10 +69,14 @@ namespace PowerPointAiAddIn
         // slideIndex -1 paints every slide.
         private static string ApplySlideBackground(int slideIndex, JsonElement input)
         {
-            int oleColor = ColorUtil.HexToOle(input.GetProperty("background").GetString());
+            string value = input.GetProperty("background").GetString();
+            // "master" drops the slide's own background so the theme's shows again.
+            bool toMaster = string.Equals(value, "master", StringComparison.OrdinalIgnoreCase);
+            int oleColor = toMaster ? 0 : ColorUtil.HexToOle(value);
 
             void Apply(PowerPoint.Slide s)
             {
+                if (toMaster) { s.FollowMasterBackground = Microsoft.Office.Core.MsoTriState.msoTrue; return; }
                 s.Background.Fill.ForeColor.RGB = oleColor;
                 s.FollowMasterBackground = Microsoft.Office.Core.MsoTriState.msoFalse;
             }
@@ -80,10 +84,10 @@ namespace PowerPointAiAddIn
             if (slideIndex == -1)
             {
                 foreach (PowerPoint.Slide s in ActivePresentation.Slides) Apply(s);
-                return "Background updated on every slide.";
+                return toMaster ? "Every slide now follows the slide master's background." : "Background updated on every slide.";
             }
             Apply(ResolveSlide(input));
-            return "Slide " + slideIndex + " background updated.";
+            return toMaster ? "Slide " + slideIndex + " now follows the slide master's background." : "Slide " + slideIndex + " background updated.";
         }
 
         private static ToolResult UngroupElement(JsonElement input)

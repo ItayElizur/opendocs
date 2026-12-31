@@ -34,7 +34,7 @@ reasoning before emitting visible text: the provider returned
 finish_reason=length with zero content and the run ended in an unexplained
 empty reply (PP-4). 8192 is comfortably above a long tool-using turn's real
 output while staying well under every supported provider's per-request cap
-- checked against every model in shared/web-src/ai-provider/providers.ts
+- checked against the models the built-in provider lists held when this was written (providers.ts has no model lists now, issue #212)
 (Claude/GPT/Gemini/DeepSeek families all support output limits well above
 8192 via their APIs). Not made user-configurable from Settings: it's a
 footgun with no better default a user could pick, and Settings is already

@@ -30,7 +30,7 @@ append-message, etc.) that are already doing file I/O.
 Once _chatId is set to a saved (non-"unsaved-") id, the guard at
 the top of this method returns it immediately on every later
 call - so a subsequent Save As (which changes _presentation.FullName
-again) does NOT re-key. The conversation and guidelines stay
+again) does NOT re-key. The conversation stays
 with the id first saved to, not the copy. Whether they should
 follow the copy instead has no obviously right answer; changing
 this silently would be worse than this documented quirk.

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.Office.Tools;
 using OfficeAi.Shared;
@@ -15,6 +15,14 @@ namespace WordAiAddIn
         {
             public CustomTaskPane Pane;
             public TaskPaneHost Control;
+            public object Doc;
+            public FramelessPane Frameless; // set instead of Pane when the prototype is on
+
+            public bool Visible
+            {
+                get { return Frameless != null ? Frameless.Visible : Pane.Visible; }
+                set { if (Frameless != null) Frameless.Visible = value; else Pane.Visible = value; }
+            }
         }
 
         // Keyed by the window's Hwnd rather than the Word.Window RCW: reference
@@ -44,8 +52,18 @@ namespace WordAiAddIn
             catch { }
         }
 
+        private void RemovePane(PaneEntry entry)
+        {
+            if (entry.Frameless != null) { entry.Frameless.Dispose(); return; }
+            entry.Pane.Visible = false;
+            this.CustomTaskPanes.Remove(entry.Pane);
+        }
+
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
+            foreach (PaneEntry entry in _panes.Values)
+                if (entry.Frameless != null) try { entry.Frameless.Dispose(); } catch { }
+
             this.Application.WindowActivate -= Application_WindowActivate;
             this.Application.DocumentBeforeClose -= Application_DocumentBeforeClose;
             this.Application.WindowSelectionChange -= Application_WindowSelectionChange;
@@ -80,20 +98,37 @@ namespace WordAiAddIn
         {
             int hwnd = window.Hwnd;
             PaneEntry existing;
-            if (_panes.TryGetValue(hwnd, out existing)) return existing;
+            if (_panes.TryGetValue(hwnd, out existing))
+            {
+                // File > Open from an untouched blank document can reuse the window (same hwnd) for the
+                // opened file; drop a pane whose document is no longer the window's. See ThisAddIn.cs.md.
+                if (OfficeAi.Shared.ComIdentity.SameOrUnknown(existing.Doc, () => window.Document)) return existing;
+                _panes.Remove(hwnd);
+                try { RemovePane(existing); } catch { }
+                try { existing.Control.Dispose(); } catch { }
+            }
 
             // Add returns false if hwnd is already present, so a reentrant call for
             // the same window bails out here (see _paneCreationInProgress above).
             if (!_paneCreationInProgress.Add(hwnd)) return null;
             try
             {
-                TaskPaneHost control = new TaskPaneHost(window.Document, hwnd);
-                CustomTaskPane pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
-                pane.Width = 420;
-                pane.Visible = true;
+                Word.Document doc = window.Document;
+                TaskPaneHost control = new TaskPaneHost(doc, hwnd);
+                PaneEntry entry = new PaneEntry { Control = control, Doc = doc };
+                if (FramelessPane.Enabled) entry.Frameless = FramelessPane.TryCreate(hwnd, control);
+                if (entry.Frameless != null)
+                {
+                    control.Frameless = true;
+                    control.ClosePaneRequested = () => { entry.Visible = false; };
+                }
+                if (entry.Frameless == null)
+                {
+                    entry.Pane = this.CustomTaskPanes.Add(control, PaneTitle(), window);
+                    entry.Pane.Width = 420;
+                }
+                entry.Visible = true;
 
-                PaneEntry entry = new PaneEntry { Pane = pane, Control = control };
-                control.RequestPaneWidth += width => ApplyPaneWidth(pane, width);
                 _panes[hwnd] = entry;
                 return entry;
             }
@@ -103,22 +138,6 @@ namespace WordAiAddIn
             }
         }
 
-        private static void ApplyPaneWidth(CustomTaskPane pane, int width)
-        {
-            try
-            {
-                if (pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionLeft ||
-                    pane.DockPosition == Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight)
-                {
-                    pane.Width = width;
-                }
-            }
-            catch
-            {
-                // Best-effort - a transient COM exception (e.g. pane docked top/bottom)
-                // must not propagate and reveal the debug status label.
-            }
-        }
 
         // Single hook covering every path that produces a window needing a pane:
         // File > Open, File > New, a double-clicked file, View > New Window.
@@ -144,8 +163,7 @@ namespace WordAiAddIn
                     // "save, then immediately close" (no after-save event to hook).
                     entry.Control.FlushChatIdMigration();
                     _panes.Remove(hwnd);
-                    entry.Pane.Visible = false;
-                    this.CustomTaskPanes.Remove(entry.Pane);
+                    RemovePane(entry);
                     entry.Control.Dispose();
                 }
             }
@@ -186,7 +204,7 @@ namespace WordAiAddIn
             try
             {
                 PaneEntry entry = EnsurePaneFor(this.Application.ActiveWindow);
-                if (entry != null) entry.Pane.Visible = !entry.Pane.Visible;
+                if (entry != null) entry.Visible = !entry.Visible;
             }
             catch { }
         }

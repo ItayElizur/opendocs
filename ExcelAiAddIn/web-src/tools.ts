@@ -580,7 +580,7 @@ export const ALL_TOOLS = [
   },
   {
     name: 'read_formats',
-    description: 'Reads only explicitly-formatted cells (bold/italic/underline/strikethrough/font name+size/number format/horizontal+vertical alignment/wrap/text rotation/indent/has-border) in a range, max 200 cells. Cells with entirely default formatting are omitted.',
+    description: 'Reads only explicitly-formatted cells (bold/italic/underline/strikethrough/font name+size/number format/horizontal+vertical alignment/wrap/text rotation/indent/fill colour (hex or none), font colour (hex), and per-edge borders (style/weight/colour)) in a range, max 200 cells. Cells with entirely default formatting are omitted; cells with identical formatting are listed together ("A1, B1: ..."). ALWAYS call this before saying what a cell looks like or copying its look - never guess colours or borders from values.',
     inputSchema: { type: 'object', properties: { sheet: { type: 'string' }, address: { type: 'string' } }, required: ['address'] },
   },
   {
