@@ -178,3 +178,40 @@ export const SKILL_TOOL_DISPLAY = {
     description: { en: 'Reads a reference or template file that belongs to a skill.', he: 'קורא קובץ עזר או תבנית ששייכים למיומנות.' },
   },
 }
+
+// The memory tools (memory.ts, OfficeAi.Shared/MemoryStore.cs). Like the skill tools, bootstrap.ts adds them itself (unless
+// policy.json says "memory": false) and counts them read-only in every mode; they are in no app's entry.ts or tier list.
+export const MEMORY_TOOLS = [
+  {
+    name: 'read_memory',
+    description:
+      "Reads the user's saved long-term memories, numbered. With no topic it returns every topic (the newest entries, cut to a size limit, saying so when it cuts); " +
+      'with a topic it returns all entries of that one. Work out yourself which entries matter for the request, in whatever language they are written.',
+    inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'Optional: people, preferences, work, other, or another topic file. Leave out to read everything.' } } },
+  },
+  {
+    name: 'update_memory',
+    description:
+      "Updates the user's long-term memory from what the user typed in this chat, and returns what was saved or forgotten. " +
+      "Call it once when the user's message holds something lasting to remember, changes a memory, or asks to forget one. " +
+      'topic and fact are only for something the user asks to remember without typing it themselves; otherwise leave them out.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: 'people, preferences, work or other. Only together with fact.' },
+        fact: { type: 'string', description: 'Only when the user asks to remember something they did not type, such as a detail of an email: that one fact, in a short sentence that makes sense on its own.' },
+      },
+    },
+  },
+]
+
+export const MEMORY_TOOL_DISPLAY = {
+  read_memory: {
+    label: { en: 'Read memory', he: 'קריאת זיכרון' },
+    description: { en: 'Reads one topic of what the assistant remembers.', he: 'קורא נושא אחד ממה שהעוזר זוכר.' },
+  },
+  update_memory: {
+    label: { en: 'Update memory', he: 'עדכון הזיכרון' },
+    description: { en: 'Saves or forgets facts, from what you typed or asked to remember.', he: 'שומר או מוחק עובדות, לפי מה שהקלדת או ביקשת לזכור.' },
+  },
+}

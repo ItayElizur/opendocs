@@ -18,6 +18,8 @@ import {
   injectedDisabledModes,
   injectedApprovals,
   injectedSkills,
+  injectedMemory,
+  openMemoryFolder,
   injectedSkillServer,
   uninstallSkill,
   removeSkill,
@@ -41,7 +43,8 @@ import {
 import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
-import { SAVE_SKILL_DISPLAY, SAVE_SKILL_TOOL, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SAVE_SKILL_DISPLAY, SAVE_SKILL_TOOL, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
+import { MEMORY_WRITE_TOOLS, memoryPrompt, MemoryUpdater, UPDATE_MEMORY } from './memory'
 import { catalogPrompt, loadSkill, LOAD_SKILL, READ_SKILL_FILE, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
@@ -574,9 +577,17 @@ export function startAddIn(config: AddInConfig): AddInShell {
   const skillTools = skills.length > 0 ? SKILL_TOOLS : []
   // save_skill (writes the user's own skills) exists only when the app has the create-skill skill.
   const saveSkillTools = skills.some((s) => s.name === 'create-skill') ? [SAVE_SKILL_TOOL] : []
-  const tools = [...config.tools, ...skillTools, ...saveSkillTools]
-  const toolDisplay: Record<string, ToolDisplayInfo> = { ...config.toolDisplay, ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}), ...(saveSkillTools.length > 0 ? SAVE_SKILL_DISPLAY : {}) }
-  const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name)]
+  // Memory (MemoryStore.cs) is the same: its tools are added here, unless policy.json says "memory": false, and count as read-only.
+  const memory = injectedMemory()
+  const memoryTools = memory.enabled ? MEMORY_TOOLS : []
+  const tools = [...config.tools, ...skillTools, ...saveSkillTools, ...memoryTools]
+  const toolDisplay: Record<string, ToolDisplayInfo> = {
+    ...config.toolDisplay,
+    ...(skills.length > 0 ? SKILL_TOOL_DISPLAY : {}),
+    ...(saveSkillTools.length > 0 ? SAVE_SKILL_DISPLAY : {}),
+    ...(memory.enabled ? MEMORY_TOOL_DISPLAY : {}),
+  }
+  const readOnlyTools = [...config.readOnlyTools, ...skillTools.map((t) => t.name), ...memoryTools.map((t) => t.name)]
 
   const readOnlySet = new Set(readOnlyTools)
 
@@ -661,6 +672,31 @@ export function startAddIn(config: AddInConfig): AddInShell {
     activeDocMessage = savedDocMessage
   }
 
+  // Gets what the user typed in this chat, and nothing else: not loop.messages (see memory.ts.md).
+  const memoryUpdater = new MemoryUpdater(memory.topics)
+
+  // The card for a fact the user asked to remember but did not type. Like every card, Full autonomy does not show it.
+  function approveMemory(fact: string, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false)
+    if (editingMode === 'fullAutonomy') return Promise.resolve(true)
+    return ui.confirmAction({ title: ui.translate('confirmMemoryTitle'), rows: [{ label: ui.translate('confirmField_memory'), value: fact }] }, signal)
+  }
+
+  /** One model call with no tools and no chat history, for the memory writer. */
+  function askModel(system: string, text: string, signal?: AbortSignal): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let reply = ''
+      const handle = makeTransport().stream({ system, messages: [{ role: 'user', text }], tools: [] }, {
+        onDelta: (d) => { reply += d },
+        onToolCall: () => {},
+        // A stopped call also ends here, with half a reply: nothing may be written from it.
+        onDone: () => (signal?.aborted ? reject(new Error('Stopped; memory was not changed.')) : resolve(reply)),
+        onError: (e) => reject(new Error(e)),
+      })
+      signal?.addEventListener('abort', () => handle.cancel(), { once: true })
+    })
+  }
+
   const toolset: Toolset = {
     systemPrompt: config.systemPrompt,
     // Live getter (not a fixed array): AgentLoop.startTurn() reads
@@ -691,6 +727,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // with its name and simple arguments. A typed "!" call (runDirectCall) skips this: the user wrote the call themselves.
   async function executeConfirmed(call: AgentToolCall, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return runTool(call, signal)
+    // The model may name the app's write tools although it is not offered them (an email can tell it to).
+    if (MEMORY_WRITE_TOOLS.includes(call.name)) return { output: `${call.name} is not available. Use ${UPDATE_MEMORY}.`, isError: true, summary: call.name }
+    if (call.name === UPDATE_MEMORY) return runTool(call, signal)
     if (needsApproval(call.name)) {
       const rule = config.confirmActions?.find((r) => r.name === call.name && (r.when?.(call.input) ?? true))
       const lang = effectiveLang(currentLangPref)
@@ -726,10 +765,16 @@ export function startAddIn(config: AddInConfig): AddInShell {
   }
 
   // load_skill is answered from the catalog this page already holds, and so is a skill's .pdf (its text is read by pdf.js
-  // here, from bytes the app sends after checking the path); every other tool runs in the app.
+  // here, from bytes the app sends after checking the path); update_memory is answered by the memory writer (memory.ts). Every
+  // other tool runs in the app.
   function runTool(call: { name: string; input: Record<string, unknown> }, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
     if (call.name === READ_SKILL_FILE && typeof call.input.path === 'string' && /\.pdf$/i.test(call.input.path.trim())) return readSkillPdfText(String(call.input.skill ?? ''), call.input.path.trim())
+    if (call.name === UPDATE_MEMORY) {
+      return memoryUpdater
+        .update(call.input, { ask: (system, text) => askModel(system, text, signal), call: callDotNetTool, approve: (fact) => approveMemory(fact, signal) })
+        .then((r) => ({ ...r, summary: UPDATE_MEMORY }))
+    }
     const prepare = config.prepareCalls?.[call.name]
     // Stop pressed while the page was still preparing: nothing is sent to the app.
     if (prepare) return prepare(call.input, signal).then((p) => ('error' in p ? { output: p.error, isError: true, summary: call.name } : signal?.aborted ? { output: DECLINED_TEXT, isError: true, summary: call.name } : callDotNetTool(call.name, p.input)))
@@ -833,6 +878,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     marketplace,
     starters: config.starters,
     tools: toolDisplayList,
+    memory: memory.enabled ? { openFolder: openMemoryFolder } : undefined,
     skills: skills.filter((s) => s.userInvocable).map(({ name, description, argumentHint }) => ({ name, description, argumentHint })),
     scopeUnit: config.scopeUnit,
     modes: allModes,
@@ -895,7 +941,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
       ui.setBusy(true)
       persistMessage('user', text)
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
-      startRun(toModelText(text, skills, loop.messages))
+      startRun(toModelText(text, skills, loop.messages), text)
     },
     // Only refreshes the saved text and the box; the running conversation keeps the guidelines it started with.
     onReloadDocMessage: () => {
@@ -905,6 +951,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     onNewChat: () => {
       postNewChatDivider()
       loop.reset()
+      memoryUpdater.reset()
       // A message queued behind the old conversation's run must not fire into the new one.
       pendingQueuedText = null
       if (directCallRunning) {
@@ -1080,18 +1127,24 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // What the last model run was started with, so a failed run can be retried. A run that already changed the document is
   // not offered a retry: replaying it could apply the same edits twice (the loop drops a failed run from its history).
   let lastRunText = ''
+  let lastRunTyped = ''
   let runMutated = false
-  function startRun(text: string): void {
+  // `typed` is the user's own message behind this run, which memory is judged by; a continued reply still belongs to the last one.
+  function startRun(text: string, typed?: string): void {
     lastRunText = text
+    if (typed !== undefined) {
+      lastRunTyped = typed
+      memoryUpdater.add(redactModelKeys(typed))
+    }
     runMutated = false
     loop.run(text)
   }
-  // Takes the text of the run that failed, not lastRunText: a later run may have replaced that by the time Retry is clicked.
-  function retryRun(text: string): void {
+  // Takes the texts of the run that failed, not lastRunText and lastRunTyped: a later run may have replaced them by the time Retry is clicked.
+  function retryRun(text: string, typed: string): void {
     if (loop.busy || directCallRunning) return
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    startRun(text)
+    startRun(text, typed)
   }
 
   function continueRun(): void {
@@ -1155,7 +1208,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     pendingQueuedText = null
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    startRun(toModelText(queued, skills, loop.messages))
+    startRun(toModelText(queued, skills, loop.messages), queued)
   }
 
   const loop = new AgentLoop({
@@ -1167,7 +1220,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // only changes at conversation-start boundaries - see beginConversation()
     // above - and is labeled explicitly as user-supplied so the model treats
     // it as standing instructions from the user, not as system policy.
-    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills),
+    systemSuffix: () => '\n\n' + todayContextLine() + (promptContext ? '\n\n' + promptContext : '') + (activeDocMessage ? '\n\nDocument guidelines from the user:\n' + activeDocMessage : '') + catalogPrompt(skills) + memoryPrompt(memory),
     events: {
       onText: (text) => {
         textStreamedSinceGroup = true
@@ -1231,7 +1284,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
         ui.endAssistantMessage('') // the red error line below is the only live display; the placeholder is for saved history
         persistMessage('assistant', placeholder)
         const retryText = runMutated ? '' : lastRunText
-        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText) : undefined)
+        const retryTyped = lastRunTyped
+        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText, retryTyped) : undefined)
         ui.setBusy(false)
         dispatchQueuedIfAny()
       },
@@ -1245,6 +1299,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
       const restored: Array<{ role: 'user' | 'assistant'; text: string }> = []
       for (const m of messages) restored.push({ role: m.role, text: m.role === 'user' ? toModelText(m.text, skills, restored as AgentMessage[]) : m.text })
       loop.restore(restored)
+      memoryUpdater.reset(messages.filter((m) => m.role === 'user').map((m) => redactModelKeys(m.text)))
     },
     onSelectionChanged: (raw) => {
       latestSelectionContext = toSelectionContext(raw)

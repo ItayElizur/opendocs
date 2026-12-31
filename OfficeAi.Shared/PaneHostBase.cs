@@ -204,6 +204,10 @@ namespace OfficeAi.Shared
                 return SkillCatalog.ReadSkillFileAsync(SkillCatalog.For(_appDataFolderName), input);
             }
             if (name == SaveSkillToolName) return Task.FromResult(SaveSkill(input));
+            // Same for the memory tools: every mode, in no tier set (the page asks when it must); refused when policy.json says "memory": false.
+            // save_memory and forget_memory come only from the page's memory writer; the page refuses them from the chat model (memory.ts).
+            if (MemoryStore.IsTool(name))
+                return Task.FromResult(MemoryStore.Execute(DataPaths.Memory(), ModePolicy.MemoryEnabled(), ModePolicy.AppOf(_appDataFolderName), name, input));
             return ExecuteTool(name, input);
         }
 
@@ -402,6 +406,15 @@ namespace OfficeAi.Shared
                     if (_mode != null && !ModePolicy.Blocks(_disabledModes, _mode)) SetEditingMode(_mode.Value);
                     break;
                 // The page lost keyboard focus (to another program, or to the document): see StartFocusReturnWatch.
+                case "memory-open-folder":
+                    if (!ModePolicy.MemoryEnabled()) break;
+                    try
+                    {
+                        System.IO.Directory.CreateDirectory(DataPaths.Memory());
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DataPaths.Memory()) { UseShellExecute = true });
+                    }
+                    catch (Exception ex) { DebugLog.WriteException("memory-open-folder", ex); }
+                    break;
                 case "pane-blur":
                     StartFocusReturnWatch();
                     break;
