@@ -1,4 +1,8 @@
-# Memory test suite
+# Memory test suite (archived)
+
+**This branch is an archive and is not meant to be merged.** It holds the model tests behind the memory design of issue #159 and PR #166, next to the code they were last run against. The add-ins' own unit tests are on the normal branches.
+
+To test a later version of memory, bring the suite into that branch with `git checkout research/159-memory-eval -- tools/memory-eval`, run it, and do not commit it there.
 
 Runs short chats against real models and checks what ends up in memory. Run it after changing the memory prompts or tools (`shared/web-src/app-shell/memory.ts`, `sharedTools.ts`). It calls paid APIs, so it is not part of CI. Needs Node 22.18 or later.
 
