@@ -429,8 +429,7 @@ export function injectedSkillServer(): SkillServer | null {
 export function injectedMemory(): MemoryInfo {
   const m = (globalThis as { __opendocsMemory?: unknown }).__opendocsMemory as Record<string, unknown> | null | undefined
   if (!m || m.enabled !== true || !Array.isArray(m.topics)) return { enabled: false, topics: [] }
-  const topics = m.topics.filter((t): t is { name: string; count: number } => typeof t?.name === 'string' && typeof t?.count === 'number')
-  return { enabled: true, topics }
+  return { enabled: true, topics: m.topics.filter((t): t is string => typeof t === 'string') }
 }
 
 /** The settings screen's "Open memory folder": the host creates the folder if needed and opens it in Explorer. */

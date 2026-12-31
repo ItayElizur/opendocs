@@ -52,7 +52,7 @@ async function runCase(model, solution, scenario) {
   const store = makeStore(scenario.memory)
   const before = store.all()
   const ctx = {
-    store, typed: [], asked: [], updater: solution.Updater && new solution.Updater(), outsideRun: false, outsideChat: false,
+    store, typed: [], asked: [], updater: solution.Updater && new solution.Updater(['people', 'preferences', 'work', 'other']), outsideRun: false, outsideChat: false,
     ask: async (system, text) => { const c = openChat(model, system, []); c.user(text); return (await c.send()).text },
   }
   const chat = openChat(model, SYSTEM + solution.prompt(store.counts()), [...APP_TOOLS, ...solution.tools])

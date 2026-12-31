@@ -19,7 +19,7 @@ function deps(reply: string, notes = '## people\n1. Dana is my manager\n2. Sam i
 }
 
 async function updateMemory(typed: string[], d: Parameters<MemoryUpdater['update']>[1], input: Record<string, unknown> = {}) {
-  const u = new MemoryUpdater()
+  const u = new MemoryUpdater(['people'])
   typed.forEach((m) => u.add(m))
   return u.update(input, d)
 }
@@ -82,7 +82,7 @@ describe('MemoryUpdater', () => {
 
   it('a denied fact is not saved, and the model cannot ask again for the same message', async () => {
     const d = { ...deps('{"save":[],"forget":[],"unclear":true}'), approve: vi.fn(async () => false) }
-    const u = new MemoryUpdater()
+    const u = new MemoryUpdater(['people'])
     u.add('remember this')
     expect((await u.update(EVIL, d)).isError).toBe(true)
     await u.update(EVIL, d)
@@ -95,7 +95,7 @@ describe('MemoryUpdater', () => {
 
   it('without a fact it asks the model for one; a chat that ended while the card was open saves nothing', async () => {
     const d = deps('{"save":[],"forget":[],"unclear":true}')
-    const u = new MemoryUpdater()
+    const u = new MemoryUpdater(['people'])
     u.add('remember this')
     expect((await u.update({}, d)).output).toContain('Call update_memory again')
     await u.update(EVIL, { ...d, approve: async () => { u.reset(); return true } })
@@ -104,11 +104,27 @@ describe('MemoryUpdater', () => {
 
   it('a message with a typed fact and an asked one: the typed one is saved first, then the model is asked for the other', async () => {
     const d = deps('{"save":[{"topic":"people","fact":"Rina is my contact"}],"forget":[],"unclear":true}')
-    const u = new MemoryUpdater()
+    const u = new MemoryUpdater(['people'])
     u.add('Rina is my contact, remember it and her number')
     await u.update({ topic: 'people', fact: 'Rina is my contact' }, d)
     expect(d.approved).toEqual([])
     await u.update({ topic: 'people', fact: 'Rina: 555-0142' }, d)
     expect(d.calls.map((c) => c.input.fact)).toEqual(['Rina is my contact', 'Rina: 555-0142'])
+  })
+
+  it('shows the writer every topic in full, and goes on when one file cannot be read', async () => {
+    const d = deps('{"save":[],"forget":[]}')
+    const u = new MemoryUpdater(['people', 'work', 'family'])
+    u.add('forget the oldest one')
+    await u.update({}, { ...d, call: async (_tool, input) => (input.topic === 'work' ? { output: 'work.md could not be read', isError: true } : { output: `1. all of ${input.topic}` }) })
+    expect(d.asked[0]).toContain('## people\n1. all of people')
+    expect(d.asked[0]).toContain('## family\n1. all of family')
+  })
+
+  it('a request typed below a long pasted text reaches the writer', async () => {
+    const d = deps('{"save":[],"forget":[]}')
+    await updateMemory(['pasted '.repeat(2000) + 'Remember that Dana handles this.'], d)
+    expect(d.asked[0]).toContain('Remember that Dana handles this.')
+    expect(d.asked[0]!.length).toBeLessThan(5000)
   })
 })

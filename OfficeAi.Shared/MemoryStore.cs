@@ -76,11 +76,10 @@ namespace OfficeAi.Shared
             return names.Select(n => new KeyValuePair<string, int>(n, Load(root, n).Entries.Count)).ToList();
         }
 
-        /// <summary>The page's window.__opendocsMemory: { enabled, topics: [{ name, count }] }.</summary>
+        /// <summary>The page's window.__opendocsMemory: { enabled, topics: [name] }. No entry counts: the page reads this once, so they would go stale.</summary>
         public static string PageJson(string root, bool enabled)
         {
-            var topics = new List<object>();
-            if (enabled) foreach (var t in List(root)) topics.Add(new { name = t.Key, count = t.Value });
+            var topics = enabled ? List(root).Select(t => t.Key).ToArray() : new string[0];
             return JsonSerializer.Serialize(new { enabled, topics });
         }
 

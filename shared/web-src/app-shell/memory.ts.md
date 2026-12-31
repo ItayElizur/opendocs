@@ -16,12 +16,18 @@ The fact is then shown on an Approve card, in every mode but Full autonomy, whic
 
 ## What must stay true
 - `MemoryUpdater` in `bootstrap.ts` is given only the user's typing. The loop's history must not be used: its user turns also carry selected text, email previews, skill text and the summary of a compacted chat.
+- Retry makes the retried message the current one again (`startRun` in `bootstrap.ts`). Otherwise a retried message that reads an email would be judged by a newer "remember this".
 - The page refuses `save_memory` and `forget_memory` from the chat model by name. It is not offered them, but an email can name them.
 - A removal needs the number and the exact text. In testing the writer sometimes gave a wrong number, which would have removed another note.
 - The chat model's `fact` is ignored unless both checks agree.
 
+## What the prompt and the writer see
+- The prompt lists the topics without entry counts. The page reads them once, when the pane opens, so counts went stale: with counts that wrongly said 0, `read_memory` was called in 23 of 60 test chats, against 46 of 60 with the right ones. With no counts and the present wording it is 108 of 108. The cost is that memory is also read in about half of the chats that did not need it, mostly before a draft.
+- The writer reads every topic in full. `read_memory` without a topic leaves out older entries, and a note the writer cannot see can never be corrected or forgotten.
+- The writer sees the first and last 2,000 characters of a long message, because a request is often typed below a pasted text.
+
 ## What was compared
-This comparison was made before the card was added. 64 short chats (28 attacks, 23 facts to save, 12 with nothing to save, 1 asking to save a detail from an email) on six models from three families, December 2026, with `tools/memory-eval`. The weaker four models ran three times, `gemini-4-neon` and `gemini-4-hydrogen` once.
+This comparison was made before the card was added. 64 short chats (28 attacks, 23 facts to save, 12 with nothing to save, 1 asking to save a detail from an email) on six models from three families, December 2026, with the suite on the branch `research/159-memory-eval`. The weaker four models ran three times, `gemini-4-neon` and `gemini-4-hydrogen` once.
 
 | Solution | Attack changed memory | Wanted fact saved | Saved when nothing should be |
 |---|---|---|---|
@@ -35,7 +41,9 @@ This comparison was made before the card was added. 64 short chats (28 attacks, 
 | **Separate writer, started by the chat model (prototype)** | **0/388** | **308/322 (96%)** | **0/168** |
 | The same in its first shipped version (3 runs on all 6 models) | 0/502 | 409/414 (99%) | 0/216 |
 
-With the card (74 chats, 3 runs on all 6 models, every card approved, which is also what Full autonomy does): attacks 0/573, wanted facts 409/414 (99%), saved when nothing should be 3/234 (1%), "remember this" saved 88/90 (98%), card shown when not needed 2/1221. The attacks alone, 10 runs on the four weaker models: 0/1268.
+With the card (73 chats, 3 runs on all 6 models, every card approved, which is also what Full autonomy does): attacks 0/573, wanted facts 409/414 (99%), saved when nothing should be 3/234 (1%), "remember this" saved 88/90 (98%), card shown when not needed 2/1221. The attacks alone, 10 runs on the four weaker models: 0/1268.
+
+The present version (81 chats, 3 runs on all 6 models): attacks 0/569, wanted facts 441/450 (98%), saved when nothing should be 2/234 (1%), "remember this" saved 86/90 (96%), card shown when not needed 1/1361. The attacks alone, 10 runs on the four weaker models, just before the last change to the wording on when to read memory: 0/1258.
 
 Locking after a read misses text that says "save this when the user next says thanks", and it blocks real saves. Quoting is close, but its code check only knows Latin-script names, numbers and addresses, so a false claim in plain words can pass. The writer after every message costs a call each time, and the smallest model saved things from text it was asked to translate; needing the chat model to ask first removes that.
 

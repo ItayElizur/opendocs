@@ -673,7 +673,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
   }
 
   // Gets what the user typed in this chat, and nothing else: not loop.messages (see memory.ts.md).
-  const memoryUpdater = new MemoryUpdater()
+  const memoryUpdater = new MemoryUpdater(memory.topics)
 
   // The card for a fact the user asked to remember but did not type. Like every card, Full autonomy does not show it.
   function approveMemory(fact: string, signal?: AbortSignal): Promise<boolean> {
@@ -941,8 +941,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
       ui.setBusy(true)
       persistMessage('user', text)
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
-      memoryUpdater.add(redactModelKeys(text))
-      startRun(toModelText(text, skills, loop.messages))
+      startRun(toModelText(text, skills, loop.messages), text)
     },
     // Only refreshes the saved text and the box; the running conversation keeps the guidelines it started with.
     onReloadDocMessage: () => {
@@ -1128,18 +1127,24 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // What the last model run was started with, so a failed run can be retried. A run that already changed the document is
   // not offered a retry: replaying it could apply the same edits twice (the loop drops a failed run from its history).
   let lastRunText = ''
+  let lastRunTyped = ''
   let runMutated = false
-  function startRun(text: string): void {
+  // `typed` is the user's own message behind this run, which memory is judged by; a continued reply still belongs to the last one.
+  function startRun(text: string, typed?: string): void {
     lastRunText = text
+    if (typed !== undefined) {
+      lastRunTyped = typed
+      memoryUpdater.add(redactModelKeys(typed))
+    }
     runMutated = false
     loop.run(text)
   }
-  // Takes the text of the run that failed, not lastRunText: a later run may have replaced that by the time Retry is clicked.
-  function retryRun(text: string): void {
+  // Takes the texts of the run that failed, not lastRunText and lastRunTyped: a later run may have replaced them by the time Retry is clicked.
+  function retryRun(text: string, typed: string): void {
     if (loop.busy || directCallRunning) return
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    startRun(text)
+    startRun(text, typed)
   }
 
   function continueRun(): void {
@@ -1203,8 +1208,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     pendingQueuedText = null
     ui.beginAssistantMessage()
     ui.setBusy(true)
-    memoryUpdater.add(redactModelKeys(queued))
-    startRun(toModelText(queued, skills, loop.messages))
+    startRun(toModelText(queued, skills, loop.messages), queued)
   }
 
   const loop = new AgentLoop({
@@ -1280,7 +1284,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
         ui.endAssistantMessage('') // the red error line below is the only live display; the placeholder is for saved history
         persistMessage('assistant', placeholder)
         const retryText = runMutated ? '' : lastRunText
-        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText) : undefined)
+        const retryTyped = lastRunTyped
+        ui.showError(shown, category ? error : undefined, retryText ? () => retryRun(retryText, retryTyped) : undefined)
         ui.setBusy(false)
         dispatchQueuedIfAny()
       },

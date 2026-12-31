@@ -184,6 +184,6 @@ public class MemoryStoreTests : IDisposable
         }
         Assert.False(Directory.Exists(_root));
         Assert.Equal("{\"enabled\":false,\"topics\":[]}", MemoryStore.PageJson(_root, false));
-        Assert.StartsWith("{\"enabled\":true,\"topics\":[{\"name\":\"people\",\"count\":0}", MemoryStore.PageJson(_root, true));
+        Assert.StartsWith("{\"enabled\":true,\"topics\":[\"people\",\"preferences\"", MemoryStore.PageJson(_root, true));
     }
 }
