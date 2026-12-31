@@ -39,7 +39,7 @@ import { getSettings, makeTransport, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
-import { memoryPrompt } from './memory'
+import { MEMORY_WRITE_TOOLS, memoryPrompt, updateMemory, UPDATE_MEMORY } from './memory'
 import { catalogPrompt, loadSkill, LOAD_SKILL, toModelText } from './skills'
 
 /** An action the assistant must get an Approve from the user for before it runs; the first matching rule wins. */
@@ -652,6 +652,31 @@ export function startAddIn(config: AddInConfig): AddInShell {
     activeDocMessage = savedDocMessage
   }
 
+  // What the user typed in this chat, and nothing else: memory is written from this list, not from loop.messages, whose user
+  // turns also hold selected text, email previews and summaries (see memory.ts.md).
+  let typedByUser: string[] = []
+  // One update per user message: a model that calls update_memory again gets the same result.
+  let memoryUpdate: Promise<ToolExecution> | null = null
+  function noteTyped(text: string): void {
+    typedByUser.push(redactModelKeys(text))
+    memoryUpdate = null
+  }
+
+  /** One model call with no tools and no chat history, for the memory writer. */
+  function askModel(system: string, text: string, signal?: AbortSignal): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let reply = ''
+      const handle = makeTransport().stream({ system, messages: [{ role: 'user', text }], tools: [] }, {
+        onDelta: (d) => { reply += d },
+        onToolCall: () => {},
+        // A stopped call also ends here, with half a reply: nothing may be written from it.
+        onDone: () => (signal?.aborted ? reject(new Error('Stopped; memory was not changed.')) : resolve(reply)),
+        onError: (e) => reject(new Error(e)),
+      })
+      signal?.addEventListener('abort', () => handle.cancel(), { once: true })
+    })
+  }
+
   const toolset: Toolset = {
     systemPrompt: config.systemPrompt,
     // Live getter (not a fixed array): AgentLoop.startTurn() reads
@@ -682,6 +707,9 @@ export function startAddIn(config: AddInConfig): AddInShell {
   // with its name and simple arguments. A typed "!" call (runDirectCall) skips this: the user wrote the call themselves.
   async function executeConfirmed(call: AgentToolCall, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return runTool(call)
+    // The model may name the app's write tools although it is not offered them (an email can tell it to).
+    if (MEMORY_WRITE_TOOLS.includes(call.name)) return { output: `${call.name} is not available. Use ${UPDATE_MEMORY}.`, isError: true, summary: call.name }
+    if (call.name === UPDATE_MEMORY) return runTool(call, signal)
     if (needsApproval(call.name)) {
       const rule = config.confirmActions?.find((r) => r.name === call.name && (r.when?.(call.input) ?? true))
       const lang = effectiveLang(currentLangPref)
@@ -716,9 +744,19 @@ export function startAddIn(config: AddInConfig): AddInShell {
     return runTool(call)
   }
 
-  // load_skill is answered from the catalog this page already holds; every other tool runs in the app.
-  function runTool(call: { name: string; input: Record<string, unknown> }): Promise<ToolExecution> {
+  // load_skill is answered from the catalog this page already holds, and update_memory by the memory writer (memory.ts);
+  // every other tool runs in the app.
+  function runTool(call: { name: string; input: Record<string, unknown> }, signal?: AbortSignal): Promise<ToolExecution> {
     if (call.name === LOAD_SKILL) return Promise.resolve({ ...loadSkill(skills, call.input.name), summary: LOAD_SKILL })
+    if (call.name === UPDATE_MEMORY) {
+      memoryUpdate ??= updateMemory(typedByUser, { ask: (system, text) => askModel(system, text, signal), call: callDotNetTool })
+        .catch((e: unknown) => ({ output: e instanceof Error ? e.message : String(e), isError: true }))
+        .then((r) => {
+          if (r.isError) memoryUpdate = null // a failed update may be tried again
+          return { ...r, summary: UPDATE_MEMORY }
+        })
+      return memoryUpdate
+    }
     return callDotNetTool(call.name, call.input)
   }
 
@@ -871,11 +909,14 @@ export function startAddIn(config: AddInConfig): AddInShell {
       ui.setBusy(true)
       persistMessage('user', text)
       // A typed "/skill args" is saved and shown as typed; only the model gets the skill's text (see skills.ts).
+      noteTyped(text)
       loop.run(toModelText(text, skills, loop.messages))
     },
     onNewChat: () => {
       postNewChatDivider()
       loop.reset()
+      typedByUser = []
+      memoryUpdate = null
       // A message queued behind the old conversation's run must not fire into the new one.
       pendingQueuedText = null
       if (directCallRunning) {
@@ -1094,6 +1135,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
     pendingQueuedText = null
     ui.beginAssistantMessage()
     ui.setBusy(true)
+    noteTyped(queued)
     loop.run(toModelText(queued, skills, loop.messages))
   }
 
@@ -1182,6 +1224,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
       const restored: Array<{ role: 'user' | 'assistant'; text: string }> = []
       for (const m of messages) restored.push({ role: m.role, text: m.role === 'user' ? toModelText(m.text, skills, restored as AgentMessage[]) : m.text })
       loop.restore(restored)
+      typedByUser = messages.filter((m) => m.role === 'user').map((m) => redactModelKeys(m.text))
     },
     onSelectionChanged: (raw) => {
       latestSelectionContext = toSelectionContext(raw)

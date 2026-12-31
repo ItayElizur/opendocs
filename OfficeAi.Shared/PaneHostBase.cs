@@ -184,6 +184,7 @@ namespace OfficeAi.Shared
             // Read-only and the same in every app, so it is answered here and is in no app's tier set (see SkillCatalog).
             if (name == SkillCatalog.ReadToolName) return Task.FromResult(SkillCatalog.ReadSkillFile(SkillCatalog.For(_appDataFolderName), input));
             // Same for the memory tools: every mode, no Approve card, in no tier set; refused when policy.json says "memory": false.
+            // save_memory and forget_memory come only from the page's memory writer; the page refuses them from the chat model (memory.ts).
             if (MemoryStore.IsTool(name))
                 return Task.FromResult(MemoryStore.Execute(DataPaths.Memory(), ModePolicy.MemoryEnabled(), ModePolicy.AppOf(_appDataFolderName), name, input));
             return ExecuteTool(name, input);

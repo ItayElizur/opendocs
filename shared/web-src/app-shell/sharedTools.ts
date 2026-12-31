@@ -110,33 +110,11 @@ export const MEMORY_TOOLS = [
     inputSchema: { type: 'object', properties: { topic: { type: 'string', description: 'Optional: people, preferences, work, other, or another topic file. Leave out to read everything.' } } },
   },
   {
-    name: 'save_memory',
+    name: 'update_memory',
     description:
-      'Saves one short, stable fact to long-term memory (people, preferences, work or other). One fact per call, one line, written so it makes sense on its own. ' +
-      'Follow the memory rules in the system prompt, and tell the user what you saved.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        topic: { type: 'string', description: 'people, preferences, work or other.' },
-        fact: { type: 'string', description: 'The fact, at most 1000 characters.' },
-      },
-      required: ['topic', 'fact'],
-    },
-  },
-  {
-    name: 'forget_memory',
-    description:
-      'Removes one memory. Give the topic, the entry number and its exact text as read_memory showed it; ' +
-      'if the entry has changed since, nothing is removed.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        topic: { type: 'string', description: 'The topic the entry is in.' },
-        number: { type: 'integer', description: "The entry's number." },
-        text: { type: 'string', description: "The entry's exact text." },
-      },
-      required: ['topic', 'number', 'text'],
-    },
+      "Updates the user's long-term memory from what the user typed in this chat, and returns what was saved or forgotten. " +
+      "Call it once when the user's message holds something lasting to remember, changes a memory, or asks to forget one.",
+    inputSchema: { type: 'object', properties: {} },
   },
 ]
 
@@ -145,12 +123,8 @@ export const MEMORY_TOOL_DISPLAY = {
     label: { en: 'Read memory', he: 'קריאת זיכרון' },
     description: { en: 'Reads one topic of what the assistant remembers.', he: 'קורא נושא אחד ממה שהעוזר זוכר.' },
   },
-  save_memory: {
-    label: { en: 'Remember', he: 'שמירה בזיכרון' },
-    description: { en: 'Saves a fact to the assistant\'s memory on this computer.', he: 'שומר עובדה בזיכרון של העוזר במחשב הזה.' },
-  },
-  forget_memory: {
-    label: { en: 'Forget', he: 'מחיקה מהזיכרון' },
-    description: { en: 'Removes one fact from the assistant\'s memory.', he: 'מסיר עובדה אחת מהזיכרון של העוזר.' },
+  update_memory: {
+    label: { en: 'Update memory', he: 'עדכון הזיכרון' },
+    description: { en: 'Saves or forgets facts, only from what you typed in the chat.', he: 'שומר או מוחק עובדות, רק לפי מה שהקלדת בצ׳אט.' },
   },
 }
