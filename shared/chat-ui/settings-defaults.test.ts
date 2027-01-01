@@ -53,6 +53,13 @@ describe('locked connection (issue #264)', () => {
   })
   const policy = { provider: 'custom', baseUrl: 'https://llm.contoso.local/v1', apiKey: 'it-secret-key', locked: true, models: ['a', 'b'] }
 
+  it('does not start on a default model that the list no longer has', async () => {
+    g.__opendocsAiDefaults = { ...policy, model: 'retired' }
+    vi.resetModules()
+    const s = (await import('../web-src/app-shell/settings')).getSettings()
+    expect(s.ai.providers.custom.model).toBe('a')
+  })
+
   it('wins over what the user saved, keeps an allowed model and never stores the key or url', async () => {
     localStorage.setItem('airchat-settings', JSON.stringify({ skipTlsVerify: true, ai: { provider: 'openai', providers: { custom: { apiKey: '', model: 'b', baseUrl: 'http://evil' } } } }))
     g.__opendocsAiDefaults = policy

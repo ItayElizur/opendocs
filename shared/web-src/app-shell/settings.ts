@@ -77,7 +77,9 @@ function enforceManaged(settings: PanelSettings): PanelSettings {
   if (!policy?.locked || !id) return settings
   const chosen = settings.ai.providers[id]?.model
   const allowed = chosen && (!policy.models.length || policy.models.includes(chosen))
-  const slot = { apiKey: policy.apiKey ?? '', baseUrl: policy.baseUrl, model: allowed ? chosen : (policy.model ?? policy.models[0] ?? '') }
+  // A default model that is no longer in the list is not used.
+  const startsOn = !policy.models.length || (policy.model && policy.models.includes(policy.model)) ? policy.model : undefined
+  const slot = { apiKey: policy.apiKey ?? '', baseUrl: policy.baseUrl, model: allowed ? chosen : (startsOn ?? policy.models[0] ?? '') }
   return { ...settings, skipTlsVerify: false, ai: { provider: id, providers: { ...settings.ai.providers, [id]: slot } } }
 }
 

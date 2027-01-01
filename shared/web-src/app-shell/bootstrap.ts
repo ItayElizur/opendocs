@@ -883,7 +883,10 @@ export function startAddIn(config: AddInConfig): AddInShell {
   }
   function withoutKey(e: unknown): Error {
     const message = e instanceof Error ? e.message : String(e)
-    return new Error(managed ? redactModelKeys(message) : message)
+    // Any length: redactModelKeys skips short strings, and a gateway token may be short.
+    const s = getSettings()
+    const key = managed ? s.ai.providers[s.ai.provider].apiKey : ''
+    return new Error(key ? message.split(key).join('***') : message)
   }
 
   const root = document.getElementById('root')!
@@ -1018,7 +1021,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
         reasoningEffort: settings.reasoningEffort ?? current.reasoningEffort,
         developerTools: settings.developerTools ?? current.developerTools,
       })
-      postTlsBypass(settings.skipTlsVerify)
+      postTlsBypass(getSettings().skipTlsVerify)
       // Folded into setSettings() above and applied immediately, same as theme,
       // so Save's effect (including picking 'default') is visible without
       // waiting for anything async (see `bootstrap.ts.md`).

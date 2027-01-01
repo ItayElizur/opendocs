@@ -86,6 +86,9 @@ foreach ($app in $Apps) {
 }
 # The AI connection users start with; the key itself is never printed.
 $ai = $rules.AiDefaults
+if ($ai -and $ai.Locked -and $ai.Provider -eq 'custom' -and -not $ai.BaseUrl) {
+    throw "$PolicyFile locks the AI connection, but the locked aiDefaults block is wrong or has no baseUrl, so it would connect to nothing. Check provider, baseUrl and models."
+}
 if ($ai) {
     Write-Host ("  AI defaults: {0}, url {1}, model {2}, key {3}" -f $ai.Provider, $(if ($ai.BaseUrl) { $ai.BaseUrl } else { "the provider's own" }),
         $(if ($ai.Model) { $ai.Model } else { "the provider's default" }), $(if ($ai.ApiKey) { 'set (readable by every user of the computer)' } else { 'none (each user enters their own)' }))
