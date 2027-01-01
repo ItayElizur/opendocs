@@ -44,6 +44,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
 }))
 
 vi.mock('../web-src/app-shell/settings', () => ({
+  managedConnection: () => null,
   MAX_TOKENS: 8192,
   getSettings: () => ({
     ai: { provider: 'anthropic', providers: { anthropic: { apiKey: 'k', model: 'm' } } },

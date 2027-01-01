@@ -47,6 +47,7 @@ vi.mock('../web-src/app-shell/bridge', () => ({
 }))
 
 vi.mock('../web-src/app-shell/settings', () => ({
+  managedConnection: () => null,
   MAX_TOKENS: 8192,
   getSettings: () => ({
     ai: { provider: 'anthropic', providers: { anthropic: { apiKey: MODEL_KEY, model: 'claude-sonnet-5' } } },

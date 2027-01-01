@@ -1,5 +1,5 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
-import { classifyError, streamForProvider, type AiProviderConfig, listModels } from '@officeai/ai-provider'
+import { classifyError, streamForProvider, type AiProviderConfig, type AiProviderId, listModels } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
@@ -40,7 +40,7 @@ import {
   saveDocSettings,
   type RawSelectionPayload,
 } from './bridge'
-import { getSettings, makeTransport, setSettings } from './settings'
+import { getSettings, makeTransport, managedConnection, setSettings } from './settings'
 import { directResultText } from './directResult'
 import { mergeInputs } from './mergeInputs'
 import { MEMORY_TOOLS, MEMORY_TOOL_DISPLAY, SAVE_SKILL_DISPLAY, SAVE_SKILL_TOOL, SKILL_TOOLS, SKILL_TOOL_DISPLAY } from './sharedTools'
@@ -873,6 +873,19 @@ export function startAddIn(config: AddInConfig): AddInShell {
       })
     : undefined
 
+  // A locked connection (policy.json): the page never receives the URL or key, so its requests are filled in here.
+  const managed = managedConnection()
+  function connectionFor<T extends { provider: AiProviderId; apiKey: string; baseUrl: string; skipTlsVerify: boolean }>(request: T): T {
+    if (!managed) return request
+    const s = getSettings()
+    const slot = s.ai.providers[s.ai.provider]
+    return { ...request, provider: s.ai.provider, apiKey: slot.apiKey, baseUrl: slot.baseUrl ?? '', skipTlsVerify: false }
+  }
+  function withoutKey(e: unknown): Error {
+    const message = e instanceof Error ? e.message : String(e)
+    return new Error(managed ? redactModelKeys(message) : message)
+  }
+
   const root = document.getElementById('root')!
   const ui = mountChatUI(root, {
     marketplace,
@@ -896,11 +909,8 @@ export function startAddIn(config: AddInConfig): AddInShell {
       const slot = s.ai.providers[s.ai.provider]
       return {
         provider: s.ai.provider,
-        apiKey: slot.apiKey,
         model: slot.model,
-        baseUrl: slot.baseUrl,
-        skipTlsVerify: s.skipTlsVerify,
-        providers: s.ai.providers,
+        ...(managed ? { managed: true } : { apiKey: slot.apiKey, baseUrl: slot.baseUrl, skipTlsVerify: s.skipTlsVerify, providers: s.ai.providers }),
         theme: s.theme,
         lang: s.lang,
         reasoningEffort: s.reasoningEffort,
@@ -1038,17 +1048,22 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // trip works without waiting for a full reply.
     // The provider's own model list for the form's current values (issue #212). The page's fetch is used, as for chat;
     // the form's TLS-bypass checkbox applies to this call, and the saved setting is put back afterwards.
-    onListModels: async (request, refresh) => {
+    onListModels: async (form, refresh) => {
+      if (managed?.models.length) return managed.models
+      const request = connectionFor(form)
       postTlsBypass(request.skipTlsVerify)
       modelCallsInFlight++
       try {
         return await listModels({ provider: request.provider, apiKey: request.apiKey, baseUrl: request.baseUrl }, { refresh })
+      } catch (e) {
+        throw withoutKey(e)
       } finally {
         // Only the last call still running puts the saved setting back, so an overlapping call is not cut off mid-request.
         if (--modelCallsInFlight === 0) postTlsBypass(getSettings().skipTlsVerify)
       }
     },
-    onSettingsTest: (settings) => {
+    onSettingsTest: (form) => {
+      const settings = connectionFor(form)
       return new Promise<string>((resolve, reject) => {
         const controller = new AbortController()
         const config: AiProviderConfig = { apiKey: settings.apiKey, model: settings.model, baseUrl: settings.baseUrl }
@@ -1078,7 +1093,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
             // An abort triggered by our own success path above rejects too -
             // do not surface that as a failure.
             if (gotDelta) return
-            reject(e instanceof Error ? e : new Error(String(e)))
+            reject(withoutKey(e))
           })
       })
     },

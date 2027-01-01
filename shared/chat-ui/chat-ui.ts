@@ -94,6 +94,8 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   summaryToolsOn:       { en: 'Developer tools on', he: 'כלי מפתחים פעילים' },
   summaryToolsOff:      { en: 'Developer tools off', he: 'כלי מפתחים כבויים' },
   summaryTools:         { en: 'Tools: {n}', he: 'כלים: {n}' },
+  managedNote:          { en: 'Your organization manages this connection. You can choose the model from the chat.', he: 'החיבור מנוהל על ידי הארגון. את המודל אפשר לבחור מהצ׳אט.' },
+  managedSummary:       { en: 'Managed by your organization', he: 'מנוהל על ידי הארגון' },
   modelMenu:            { en: 'Model', he: 'מודל' },
   modelNone:            { en: 'No models listed. Set one in Settings.', he: 'אין מודלים ברשימה. אפשר להגדיר מודל בהגדרות.' },
   backToChat:           { en: 'Back to conversation', he: 'חזרה לשיחה' },
@@ -286,6 +288,8 @@ export interface ToolDisplayEntry {
 }
 
 export interface InitialSettings {
+  /** The administrator locked the connection: the fields are hidden and left empty, and the host fills them in. */
+  managed?: boolean
   provider?: AiProviderId
   apiKey?: string
   model?: string
@@ -830,7 +834,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         <h3 class="ai-settings-heading" data-t="settingsScreenTitle">Settings</h3>
         <details class="ai-acc" data-acc="connection" open>
           <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionConnection"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
-          <div class="ai-settings-panel" id="settingsPanel">
+          <div class="ai-settings-panel${options.initialSettings?.managed ? ' managed' : ''}" id="settingsPanel">
+          ${options.initialSettings?.managed ? '<p class="ai-settings-section-note" data-t="managedNote"></p>' : ''}
           <div class="ai-field"><label data-t="settingsProvider">Provider</label><select class="ai-settings-provider"></select></div>
           <div class="ai-field ai-field-baseurl"><label data-t="settingsBaseUrl">API Base URL</label><input data-field="baseUrl" type="text" /></div>
           <div class="ai-field"><label data-t="settingsApiKey">API Key</label><div class="ai-secret"><input data-field="apiKey" type="password" /><button type="button" class="ai-secret-toggle" data-secret-toggle data-t-title="showApiKey" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line class="ai-secret-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button></div></div>
@@ -1031,6 +1036,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const modelStatusEl = root.querySelector<HTMLDivElement>('.ai-model-status')!
   // The model the form holds, kept while the control is rebuilt (loading, loaded, failed) so Save never drops it.
   let chosenModel = ''
+  const managed = options.initialSettings?.managed === true
   let modelRequest = 0 // a later request makes an earlier answer stale
   type ModelView = { kind: 'idle' | 'needs' | 'loading' } | { kind: 'ready' | 'typing'; list: string[] } | { kind: 'failed'; why: string }
   let lastModelView: ModelView = { kind: 'idle' }
@@ -1101,7 +1107,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
   async function loadModels(refresh: boolean): Promise<void> {
     const request = ++modelRequest
-    if (!options.onListModels) return
+    if (!options.onListModels || managed) return // managed: the model control is hidden
     if (!modelInputsReady()) { showModel({ kind: 'needs' }); return }
     showModel({ kind: 'loading' })
     try {
@@ -2345,7 +2351,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     modelBtn.setAttribute('aria-expanded', 'true')
     const needsUrl = AI_PROVIDERS.find((p) => p.id === saved.provider)?.needsBaseUrl === true
     if (!options.onListModels) return fillModelMenu([], '')
-    if (!(needsUrl ? saved.baseUrl : saved.apiKey).trim()) return fillModelMenu([], t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey'))
+    if (!managed && !(needsUrl ? saved.baseUrl : saved.apiKey).trim()) return fillModelMenu([], t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey'))
     fillModelMenu([], t('modelLoading'))
     const { model: _model, ...connection } = saved
     try {
@@ -2382,7 +2388,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     const chosen = (id: string): string => root.querySelector(`#${id} button.active`)?.textContent ?? ''
     const provider = AI_PROVIDERS.find((p) => p.id === providerSelect.value)?.label ?? ''
     const summaries: Record<string, string> = {
-      connection: [provider, chosenModel].filter(Boolean).join(' · '),
+      connection: [managed ? t('managedSummary') : provider, chosenModel].filter(Boolean).join(' · '),
       behaviour: chosen('reasoningToggle'),
       editing: [modeBtn.hidden ? '' : modeBtnLabel.textContent, t('summaryTools').replace('{n}', String(registeredToolNames.filter((n) => availableToolNames.includes(n)).length))].filter(Boolean).join(' · '),
       guidelines: t(docMessageInput.value.trim() ? 'summarySet' : 'summaryNotSet'),

@@ -46,6 +46,8 @@
   // user of this computer, so use one only for a key you would share anyway (an internal gateway); otherwise leave it out.
   // An unknown provider, or a baseUrl that is not http(s) or not with "custom", only drops this section; it never
   // switches modes off.
+  // "locked": true stops users changing anything but the model ("models": the ones they may pick). Locking hides the key
+  // on screen only: anyone who can read this file can read it.
   // "aiDefaults": { "provider": "custom", "baseUrl": "https://llm.example.local/v1", "model": "qwen3-32b" }
   "aiDefaults": null
 }

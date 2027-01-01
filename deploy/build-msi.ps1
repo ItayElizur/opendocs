@@ -89,6 +89,7 @@ $ai = $rules.AiDefaults
 if ($ai) {
     Write-Host ("  AI defaults: {0}, url {1}, model {2}, key {3}" -f $ai.Provider, $(if ($ai.BaseUrl) { $ai.BaseUrl } else { "the provider's own" }),
         $(if ($ai.Model) { $ai.Model } else { "the provider's default" }), $(if ($ai.ApiKey) { 'set (readable by every user of the computer)' } else { 'none (each user enters their own)' }))
+    if ($ai.Locked) { Write-Host ("  Connection LOCKED; models: {0}. Users can still read the key from policy.json." -f $(if ($ai.Models.Count) { $ai.Models -join ', ' } else { "the server's list" })) }
 }
 else { Write-Host "  AI defaults: none (users set up the connection in Settings)" }
 

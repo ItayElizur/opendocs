@@ -2360,3 +2360,17 @@ describe('composer model button', () => {
     expect(onListModels).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'http://x/v1' }), false)
   })
 })
+
+describe('managed connection', () => {
+  it('shows the note instead of the fields, and the model menu still lists and switches', async () => {
+    const onModelChange = vi.fn()
+    const { root } = setup({ initialSettings: { managed: true, provider: 'custom', model: 'a' }, onModelChange, onListModels: async () => ['a', 'b'] })
+    expect(root.querySelector('#settingsPanel')!.classList.contains('managed')).toBe(true)
+    expect(root.querySelector<HTMLInputElement>('[data-field="apiKey"]')!.value).toBe('')
+    expect(root.querySelector('#settingsPanel')!.textContent).toContain('Your organization manages this connection')
+    root.querySelector<HTMLButtonElement>('.ai-model-btn')!.click()
+    await new Promise((r) => setTimeout(r, 0))
+    root.querySelectorAll<HTMLButtonElement>('.ai-model-menu-item')[1]!.click()
+    expect(onModelChange).toHaveBeenCalledWith('custom', 'b')
+  })
+})
