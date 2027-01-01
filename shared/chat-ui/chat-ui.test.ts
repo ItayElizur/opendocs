@@ -2338,6 +2338,13 @@ describe('composer model button', () => {
     expect(root.querySelector('.ai-model-menu-note')!.textContent).toContain('nope')
   })
 
+  it('says so when there is no model to list', async () => {
+    const { root } = setup({ initialSettings: { ...initialSettings, model: '' }, onListModels: async () => [] })
+    root.querySelector<HTMLButtonElement>('.ai-model-btn')!.click()
+    await flush()
+    expect(root.querySelector('.ai-model-menu-note')!.textContent).toContain('No models listed')
+  })
+
   it('ignores unsaved form values that were discarded', async () => {
     const onListModels = vi.fn(async () => ['a'])
     const { root } = setup({ initialSettings, onListModels })

@@ -95,6 +95,7 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   summaryToolsOff:      { en: 'Developer tools off', he: 'כלי מפתחים כבויים' },
   summaryTools:         { en: 'Tools: {n}', he: 'כלים: {n}' },
   modelMenu:            { en: 'Model', he: 'מודל' },
+  modelNone:            { en: 'No models listed. Set one in Settings.', he: 'אין מודלים ברשימה. אפשר להגדיר מודל בהגדרות.' },
   backToChat:           { en: 'Back to conversation', he: 'חזרה לשיחה' },
   settingsScreenTitle:  { en: 'Settings', he: 'הגדרות' },
   sectionLanguage:      { en: 'Language', he: 'שפה' },
@@ -2328,6 +2329,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       item.addEventListener('click', () => pickModel(name))
       return item
     }))
+    if (!names.length && !note) note = t('modelNone')
     if (note) {
       const line = document.createElement('div')
       line.className = 'ai-model-menu-note'
