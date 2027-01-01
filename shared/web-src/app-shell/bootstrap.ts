@@ -981,6 +981,12 @@ export function startAddIn(config: AddInConfig): AddInShell {
       postMode(mode)
       ui.setToolScope(availableForMode(), availableForMode())
     },
+    onModelChange: (provider, model) => {
+      const current = getSettings()
+      const slot = current.ai.providers[provider]
+      // makeTransport reads the settings per request, so the next message uses it.
+      setSettings({ ...current, ai: { provider: current.ai.provider, providers: { ...current.ai.providers, [provider]: { ...slot, model } } } })
+    },
     onSettingsSave: (settings) => {
       const current = getSettings()
       const providers = {
@@ -998,7 +1004,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
         lang: settings.lang,
         // Only present when saved from the full settings view (same gating
         // as docSystemMessage/registeredTools below) - fall back to the
-        // current value so a quick-dropdown save never wipes it out.
+        // current value when the payload omits them.
         reasoningEffort: settings.reasoningEffort ?? current.reasoningEffort,
         developerTools: settings.developerTools ?? current.developerTools,
       })

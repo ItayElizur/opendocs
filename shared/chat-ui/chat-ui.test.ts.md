@@ -2,28 +2,6 @@
 
 Comments moved here verbatim per the repo-wide comment cleanup sweep. Each heading names the test/section the comment originally sat above; the current file keeps a short trimmed summary in place.
 
-## 'More settings' hides itself once inside the settings view
-
-```
-The "More settings" button makes no sense once already inside the
-settings view it opens - this only checks the `hidden` IDL attribute
-the code sets, which jsdom does not render; it does NOT catch a CSS
-rule silently overriding [hidden]'s effect (confirmed repro: a
-`display: block` rule on this exact button did exactly that - see the
-fix in chat-ui.css). Real visual verification needs a real browser.
-```
-
-## 'the gear button toggles the quick settings dropdown open and closed in chat view'
-
-```
-Regression test: a duplicate click listener on this button (one from
-before FT-1, one from FT-1 itself) each toggled .open independently,
-so every click cancelled itself out and the button appeared totally
-unresponsive - confirmed by real-world testing, not caught by any
-existing test since the ones above interact with the panel's fields
-directly without ever asserting the dropdown's own open/closed state.
-```
-
 ## Up/Down-arrow recall section banner
 
 ```

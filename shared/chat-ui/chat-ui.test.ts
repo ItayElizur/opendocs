@@ -80,7 +80,7 @@ describe('mountChatUI', () => {
     expect(eye.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('opening the settings dropdown hides a shown API key again', () => {
+  it('opening the settings view hides a shown API key again', () => {
     const { root } = setup()
     const input = root.querySelector<HTMLInputElement>('[data-field="apiKey"]')!
     root.querySelector<HTMLButtonElement>('[data-secret-toggle]')!.click()
@@ -102,7 +102,7 @@ describe('mountChatUI', () => {
     }
   })
 
-  it('clicking outside the open mode menu closes it, same as the settings dropdown', () => {
+  it('clicking outside the open mode menu closes it', () => {
     const { root } = setup()
     root.querySelector<HTMLButtonElement>('.ai-mode-btn')!.click()
     expect(root.querySelector('#modeMenu')!.classList.contains('open')).toBe(true)
@@ -127,7 +127,7 @@ describe('mountChatUI', () => {
     baseUrlInput.value = 'http://localhost:9000/v1'
     baseUrlInput.dispatchEvent(new Event('input'))
     expect(onSettingsSave).not.toHaveBeenCalled()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'http://localhost:9000/v1' }))
   })
 
@@ -137,7 +137,7 @@ describe('mountChatUI', () => {
     const checkbox = root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!
     expect(checkbox.checked).toBe(false)
     checkbox.checked = true
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ skipTlsVerify: true }))
   })
 
@@ -218,7 +218,7 @@ describe('mountChatUI', () => {
     await settle()
     expect(q<HTMLElement>('.ai-model-status').textContent).toBe('1 models loaded.')
     root.querySelector<HTMLButtonElement>('#langToggle [data-lang="he"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(q<HTMLElement>('.ai-model-status').textContent).toBe('1 מודלים נטענו.')
   })
 
@@ -508,7 +508,7 @@ describe('mountChatUI', () => {
 
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
 
     expect(chat.scrollTop).toBe(123)
   })
@@ -520,7 +520,7 @@ describe('mountChatUI', () => {
 
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
 
     expect(root.querySelector('.ai-history-sep')!.textContent).toBe('שיחה קודמת')
   })
@@ -612,7 +612,7 @@ describe('mountChatUI', () => {
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
     // Not yet applied - Hebrew string should not appear until Save.
     expect(root.querySelector('[data-t="panelTitle"]')!.textContent).toBe('OpenDocs')
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(root.querySelector('[data-t="panelTitle"]')!.textContent).toBe('אופן דוקס')
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ lang: 'he' }))
   })
@@ -643,7 +643,7 @@ describe('mountChatUI', () => {
     // Switch to Hebrew via Settings -> Save (language only takes effect on Save).
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(root.querySelector('.ai-dock')!.getAttribute('dir')).toBe('rtl')
 
     // Send a Hebrew user message.
@@ -672,7 +672,7 @@ describe('mountChatUI', () => {
     // characters correctly regardless of the container's base direction).
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="en"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(root.querySelector('.ai-dock')!.getAttribute('dir')).toBe('ltr')
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe(hebrewQuestion)
   })
@@ -684,7 +684,7 @@ describe('mountChatUI', () => {
 
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     // dir="auto" only ever looks at the value, never the placeholder, so an
     // empty box switched to Hebrew must be pinned to rtl explicitly or the
     // Hebrew placeholder text renders left-to-right.
@@ -937,7 +937,7 @@ describe('mountChatUI', () => {
 
   // ---- FT-1: full settings view ----
 
-  it('More settings opens the settings view and the conversation button returns to chat; the header keeps its buttons', () => {
+  it('the gear opens the settings view and the conversation button returns to chat; the header keeps its buttons', () => {
     const { root } = setup()
     expect(root.querySelector('#settingsView')!.classList.contains('open')).toBe(false)
     const gear = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
@@ -947,29 +947,23 @@ describe('mountChatUI', () => {
     expect([gear.title, chat.title]).toEqual(['Settings', 'Conversation'])
     expect([chat.getAttribute('aria-current'), gear.getAttribute('aria-current'), plus.hidden]).toEqual(['page', null, false])
 
-    const moreSettingsBtn = root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!
-    moreSettingsBtn.click()
+    gear.click()
     expect(panel.classList.contains('settings-open')).toBe(true)
     // The gear stays the gear (no icon swap), marked as the current screen; + is for the chat only.
     expect([gear.title, gear.innerHTML]).toEqual(['Settings', '⚙'])
     expect([chat.getAttribute('aria-current'), gear.getAttribute('aria-current'), plus.hidden]).toEqual([null, 'page', true])
-    // Checks only the `hidden` IDL attribute; jsdom doesn't render CSS, so this
-    // can't catch a stylesheet rule overriding [hidden] (see `chat-ui.test.ts.md`).
-    expect(moreSettingsBtn.hidden).toBe(true)
-
     gear.click()
     expect(panel.classList.contains('settings-open')).toBe(true)
 
     chat.click()
     expect(panel.classList.contains('settings-open')).toBe(false)
     expect([chat.getAttribute('aria-current'), gear.getAttribute('aria-current'), plus.hidden]).toEqual(['page', null, false])
-    expect(moreSettingsBtn.hidden).toBe(false)
   })
 
   it('leaving the settings view through the conversation button asks about unsaved changes', () => {
     const { root } = setup()
     const panel = root.querySelector('.ai-panel')!
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
     expect(root.querySelector<HTMLElement>('#discardBar')!.hidden).toBe(false)
@@ -999,14 +993,14 @@ describe('mountChatUI', () => {
   it('from the settings view, the marketplace button opens the marketplace after the unsaved-changes guard', () => {
     const { root } = setup({ marketplace: () => ({ show() {}, setLang() {} }) })
     const panel = root.querySelector('.ai-panel')!
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')!.click()
     expect(root.querySelector<HTMLElement>('#discardBar')!.hidden).toBe(false)
     root.querySelector<HTMLButtonElement>('#discardYes')!.click()
     expect([panel.classList.contains('settings-open'), panel.classList.contains('market-open')]).toEqual([false, true])
     // Keep editing, then Back, goes to the chat, not to a marketplace asked for earlier.
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-theme-choice="light"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-t-title="marketplace"]')!.click()
     root.querySelector<HTMLButtonElement>('#discardKeep')!.click()
@@ -1038,27 +1032,13 @@ describe('mountChatUI', () => {
     handle.addUserMessage('still here')
     root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('still here')
-    expect(root.querySelector<HTMLElement>('#settingsPanel')!.classList.contains('open')).toBe(false)
-  })
-
-  it('the gear button toggles the quick settings dropdown open and closed in chat view', () => {
-    // Regression test: a duplicate click listener on this button once made every
-    // click cancel itself out (see `chat-ui.test.ts.md`) - this asserts the
-    // dropdown's own open/closed state directly.
-    const { root } = setup()
-    const gear = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
-    const panel = root.querySelector<HTMLElement>('#settingsPanel')!
-    expect(panel.classList.contains('open')).toBe(false)
-    gear.click()
-    expect(panel.classList.contains('open')).toBe(true)
-    gear.click()
-    expect(panel.classList.contains('open')).toBe(false)
+    expect(root.querySelector('.ai-panel')!.classList.contains('settings-open')).toBe(false)
   })
 
   it('chat messages stay in the DOM after opening and closing the settings view', () => {
     const { root, handle } = setup()
     handle.addUserMessage('remember this')
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
     root.querySelector<HTMLButtonElement>('[data-t-title="conversation"]')!.click()
     expect(root.querySelector('.ai-msg-user')!.textContent).toBe('remember this')
@@ -1076,7 +1056,7 @@ describe('mountChatUI', () => {
   it('the tools list renders one row per tool with localized labels that relocalize on language switch', () => {
     const { root, handle } = setup()
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     const rows = root.querySelectorAll<HTMLElement>('.ai-tool-row')
     expect(rows.length).toBe(2)
     expect(root.querySelector('.ai-tool-row[data-tool="get_document_context"] .ai-tool-label')!.textContent).toBe('Read document')
@@ -1092,7 +1072,7 @@ describe('mountChatUI', () => {
   it('out-of-scope tools render disabled with a hint, while in-scope tools can be toggled', () => {
     const { root, handle } = setup()
     handle.setToolScope(['get_document_context'], ['get_document_context'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
 
     const inScopeRow = root.querySelector<HTMLElement>('.ai-tool-row[data-tool="get_document_context"]')!
     const outOfScopeRow = root.querySelector<HTMLElement>('.ai-tool-row[data-tool="apply_commands"]')!
@@ -1109,7 +1089,7 @@ describe('mountChatUI', () => {
   it('setToolScope re-renders the list and reflects the newly passed registration, clearing any prior toggle state', () => {
     const { root, handle, onToolRegistrationChange } = setup()
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector<HTMLInputElement>('.ai-tool-row[data-tool="apply_commands"] .ai-tool-toggle')!.checked).toBe(true)
 
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context'])
@@ -1121,7 +1101,7 @@ describe('mountChatUI', () => {
   it('tool groups start closed, show their counts, and stay open across a re-render', () => {
     const { root, handle } = setup({ tools: [...TEST_TOOLS, { name: 'delete_page', label: { en: 'Delete', he: 'מחק' }, description: { en: '', he: '' } }] })
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     const available = (): HTMLDetailsElement => root.querySelector<HTMLDetailsElement>('[data-group="available"]')!
     const outOfScope = (): HTMLDetailsElement => root.querySelector<HTMLDetailsElement>('[data-group="outOfScope"]')!
 
@@ -1150,7 +1130,7 @@ describe('mountChatUI', () => {
     const active = (group: string): string => root.querySelector<HTMLButtonElement>(`#${group} button.active`)!.textContent!
     const bar = (): HTMLElement => root.querySelector<HTMLElement>('#discardBar')!
     const view = (): HTMLElement => root.querySelector<HTMLElement>('.ai-panel')!
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-reasoning-choice="high"]')!.click()
@@ -1167,14 +1147,14 @@ describe('mountChatUI', () => {
     root.querySelector<HTMLButtonElement>('#settingsViewBack')!.click()
     root.querySelector<HTMLButtonElement>('#discardYes')!.click()
     expect(view().classList.contains('settings-open')).toBe(false)
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(bar().hidden).toBe(true)
     expect(active('langToggle')).toBe('Default')
     expect(active('themeToggle')).toBe('Default')
     expect(active('reasoningToggle')).toBe('Default')
 
     root.querySelector<HTMLButtonElement>('#settingsViewBack')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-settings-panel .ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ lang: 'default', theme: 'default' }))
     confirm.mockRestore()
   })
@@ -1184,7 +1164,7 @@ describe('mountChatUI', () => {
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
     const field = (sel: string): HTMLInputElement => root.querySelector<HTMLInputElement>(sel)!
     const type = (sel: string, value: string): void => { field(sel).value = value; field(sel).dispatchEvent(new Event('input', { bubbles: true })) }
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     const keyBefore = field('[data-field="apiKey"]').value
 
     type('[data-field="apiKey"]', 'sk-typed-then-discarded')
@@ -1201,7 +1181,7 @@ describe('mountChatUI', () => {
     expect(field('[data-field="developerTools"]').checked).toBe(false)
     expect(onToolRegistrationChange).toHaveBeenLastCalledWith(['get_document_context', 'apply_commands'])
 
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(field('.ai-tool-row[data-tool="apply_commands"] .ai-tool-toggle').checked).toBe(true)
     type('#docMessageInput', 'Keep me.')
     root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
@@ -1214,7 +1194,7 @@ describe('mountChatUI', () => {
     const field = (sel: string): HTMLInputElement => root.querySelector<HTMLInputElement>(sel)!
     const type = (sel: string, value: string): void => { field(sel).value = value; field(sel).dispatchEvent(new Event('input', { bubbles: true })) }
     const provider = root.querySelector<HTMLSelectElement>('.ai-settings-provider')!
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     provider.value = 'custom'
     provider.dispatchEvent(new Event('change', { bubbles: true }))
     root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
@@ -1247,7 +1227,7 @@ describe('mountChatUI', () => {
     ui = handle
     const selected = (): string => root.querySelector<HTMLElement>('.ai-scope-option.selected')!.dataset.mode!
     handle.setToolScope(['get_document_context', 'apply_commands'], ['apply_commands'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     const before = selected()
 
     root.querySelector<HTMLElement>('.ai-scope-option[data-mode="readOnly"]')!.click()
@@ -1270,14 +1250,14 @@ describe('mountChatUI', () => {
   it('the out of scope group stays, with (0), when every tool is available', () => {
     const { root, handle } = setup()
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('[data-group="outOfScope"] summary')!.textContent).toBe('Out of scope (0)')
   })
 
   it('the reload button next to the app guidelines asks the host to reload them', () => {
     const onReloadDocMessage = vi.fn()
     const { root } = setup({ onReloadDocMessage })
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('#docReloadBtn')!.click()
     expect(onReloadDocMessage).toHaveBeenCalledTimes(1)
   })
@@ -1285,7 +1265,7 @@ describe('mountChatUI', () => {
   it('Save fires onSettingsSave once with docSystemMessage and registeredTools; field input alone does not fire it', () => {
     const { root, handle, onSettingsSave } = setup()
     handle.setToolScope(['get_document_context', 'apply_commands'], ['get_document_context', 'apply_commands'])
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     const docMessage = root.querySelector<HTMLTextAreaElement>('#docMessageInput')!
     docMessage.value = 'Always cite sources.'
     docMessage.dispatchEvent(new Event('input'))
@@ -1300,7 +1280,7 @@ describe('mountChatUI', () => {
 
   it('clicking a reasoning effort option updates .active and reports it on Save from the full view', () => {
     const { root, onSettingsSave } = setup()
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('[data-reasoning-choice="default"]')!.classList.contains('active')).toBe(true)
 
     root.querySelector<HTMLButtonElement>('[data-reasoning-choice="xhigh"]')!.click()
@@ -1312,7 +1292,7 @@ describe('mountChatUI', () => {
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'xhigh' }))
   })
 
-  it('reasoningEffort is seeded from initialSettings and omitted from the quick-dropdown Save payload', () => {
+  it('reasoningEffort is seeded from initialSettings and saved back', () => {
     const root = document.createElement('div')
     document.body.appendChild(root)
     const onSettingsSave = vi.fn()
@@ -1321,25 +1301,15 @@ describe('mountChatUI', () => {
       starters: [],
       initialSettings: { reasoningEffort: 'high' },
     })
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('[data-reasoning-choice="high"]')!.classList.contains('active')).toBe(true)
     root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'high' }))
-
-    onSettingsSave.mockClear()
-    // Save above left dirty=false but inSettingsView=true - one click backs out
-    // to the chat view, a second re-opens the quick dropdown (settingsBtn does
-    // double duty, see chat-ui.ts's comment on that handler).
-    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
-    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
-    const payload = onSettingsSave.mock.calls[0]![0]
-    expect(payload.reasoningEffort).toBeUndefined()
   })
 
   it('clicking a theme option updates .active but does not call onSettingsSave until Save is clicked', () => {
     const { root, onSettingsSave } = setup()
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('[data-theme-choice="default"]')!.classList.contains('active')).toBe(true)
 
     root.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
@@ -1359,7 +1329,7 @@ describe('mountChatUI', () => {
       starters: [],
       initialSettings: { theme: 'light' },
     })
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     expect(root.querySelector('[data-theme-choice="light"]')!.classList.contains('active')).toBe(true)
     expect(root.querySelector('[data-theme-choice="default"]')!.classList.contains('active')).toBe(false)
   })
@@ -1377,7 +1347,7 @@ describe('mountChatUI', () => {
     const { root, handle, onSettingsSave } = setup()
     const malicious = '<img src=x onerror=alert(1)>'
     handle.setDocSystemMessage(malicious)
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     const docMessage = root.querySelector<HTMLTextAreaElement>('#docMessageInput')!
     expect(docMessage.value).toBe(malicious)
     expect(docMessage.querySelector('img')).toBeNull()
@@ -1388,7 +1358,7 @@ describe('mountChatUI', () => {
 
   it('selecting a mode from the settings view updates the composer mode label and fires onModeChange exactly once', () => {
     const { root, onModeChange } = setup()
-    root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!.click()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLElement>('.ai-scope-control [data-mode="trackChanges"]')!.click()
 
     expect(onModeChange).toHaveBeenCalledTimes(1)
@@ -1707,7 +1677,7 @@ describe('mountChatUI', () => {
 
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
     root.querySelector<HTMLButtonElement>('[data-lang="he"]')!.click()
-    root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
 
     expect(root.querySelector('#scopeHintLabel')!.textContent).toBe('עמודה B · 200 שורות עם נתונים')
 
@@ -2306,5 +2276,80 @@ describe('Escape stops the run', () => {
     void handle.confirmAction({ title: 'a', rows: [] })
     press(root.querySelector('.ai-confirm-approve')!)
     expect(onStop).not.toHaveBeenCalled()
+  })
+})
+
+describe('settings sections', () => {
+  const section = (root: HTMLElement, key: string): HTMLDetailsElement => root.querySelector(`.ai-acc[data-acc="${key}"]`)!
+  const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0)) // <details> fires toggle asynchronously
+
+  it('opening one section closes the other', async () => {
+    const { root } = setup()
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
+    await tick() // the markup's own open section reports itself first
+    expect(section(root, 'connection').open).toBe(true)
+    section(root, 'appearance').open = true
+    await tick()
+    expect(Array.from(root.querySelectorAll<HTMLDetailsElement>('.ai-acc')).filter((d) => d.open)).toEqual([section(root, 'appearance')])
+  })
+
+  it('every setting sits inside a section, and unsaved values survive closing it', async () => {
+    const { root, onSettingsSave } = setup()
+    const view = root.querySelector('#settingsView')!
+    const loose = Array.from(view.querySelectorAll('input, select, textarea')).filter((el) => !el.closest('.ai-acc'))
+    expect(loose).toEqual([])
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
+    root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!.value = 'http://x/v1'
+    section(root, 'advanced').open = true
+    await tick()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
+    expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'http://x/v1' }))
+  })
+})
+
+describe('composer model button', () => {
+  const initialSettings = { provider: 'custom', baseUrl: 'http://x/v1', apiKey: 'k', model: 'a' } as const
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+  const items = (root: HTMLElement): string[] => Array.from(root.querySelectorAll('.ai-model-menu-item'), (el) => el.textContent!)
+
+  it('lists the models of the saved connection and switches to the picked one', async () => {
+    const onModelChange = vi.fn()
+    const { root, onSettingsSave } = setup({ initialSettings, onModelChange, onListModels: async () => ['a', 'b'] })
+    const button = root.querySelector<HTMLButtonElement>('.ai-model-btn')!
+    expect(button.textContent).toContain('a')
+    button.click()
+    await flush()
+    expect(items(root)).toEqual(['a', 'b'])
+    root.querySelectorAll<HTMLButtonElement>('.ai-model-menu-item')[1]!.click()
+    expect(onModelChange).toHaveBeenCalledWith('custom', 'b')
+    expect(button.textContent).toContain('b')
+    expect(root.querySelector<HTMLElement>('#modelMenu')!.hidden).toBe(true)
+    // The settings form follows, so a later Save keeps the choice.
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
+    expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ model: 'b' }))
+  })
+
+  it('keeps the current model and says why when the list cannot be loaded', async () => {
+    const { root } = setup({ initialSettings, onListModels: async () => { throw new Error('nope') } })
+    root.querySelector<HTMLButtonElement>('.ai-model-btn')!.click()
+    await flush()
+    expect(items(root)).toEqual(['a'])
+    expect(root.querySelector('.ai-model-menu-note')!.textContent).toContain('nope')
+  })
+
+  it('ignores unsaved form values that were discarded', async () => {
+    const onListModels = vi.fn(async () => ['a'])
+    const { root } = setup({ initialSettings, onListModels })
+    root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
+    const url = root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!
+    url.value = 'http://typed/v1'
+    url.dispatchEvent(new Event('input', { bubbles: true }))
+    root.querySelector<HTMLButtonElement>('#settingsViewBack')!.click()
+    root.querySelector<HTMLButtonElement>('#discardYes')!.click()
+    onListModels.mockClear()
+    root.querySelector<HTMLButtonElement>('.ai-model-btn')!.click()
+    await flush()
+    expect(onListModels).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'http://x/v1' }), false)
   })
 })
