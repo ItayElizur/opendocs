@@ -34,7 +34,6 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
   closeBanner:          { en: 'Close', he: 'סגור' },
   loadingSkills:        { en: 'Loading your skills…', he: 'טוען את הכישורים שלך…' },
-  settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
   settingsBaseUrl:      { en: 'API Base URL', he: 'כתובת בסיס API' },
   settingsApiKey:       { en: 'API Key', he: 'מפתח API' },
   showApiKey:           { en: 'Show API key', he: 'הצג מפתח API' },
@@ -82,10 +81,24 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   testConnection:       { en: 'Test connection', he: 'בדוק חיבור' },
   testTesting:          { en: 'Testing...', he: 'בודק...' },
   testSuccess:          { en: 'Connection OK.', he: 'החיבור תקין.' },
-  moreSettings:         { en: 'More settings', he: 'הגדרות נוספות' },
+  sectionConnection:    { en: 'Connection', he: 'חיבור' },
+  sectionBehaviour:     { en: 'Model behaviour', he: 'התנהגות המודל' },
+  sectionEditing:       { en: 'Editing and tools', he: 'עריכה וכלים' },
+  sectionGuidelines:    { en: 'Document guidelines', he: 'הנחיות למסמך' },
+  sectionGuidelinesMemory: { en: 'Guidelines and memory', he: 'הנחיות וזיכרון' },
+  sectionAppearance:    { en: 'Appearance and language', he: 'מראה ושפה' },
+  sectionAdvanced:      { en: 'Advanced', he: 'מתקדם' },
+  summarySet:           { en: 'Set', he: 'הוגדר' },
+  summaryNotSet:        { en: 'Not set', he: 'לא הוגדר' },
+  summaryToolsOn:       { en: 'Developer tools on', he: 'כלי מפתחים פעילים' },
+  summaryToolsOff:      { en: 'Developer tools off', he: 'כלי מפתחים כבויים' },
+  summaryTools:         { en: 'Tools: {n}', he: 'כלים: {n}' },
+  managedNote:          { en: 'Your organization manages this connection. You can choose the model here or from the chat.', he: 'החיבור מנוהל על ידי הארגון. את המודל אפשר לבחור כאן או מהצ׳אט.' },
+  managedSummary:       { en: 'Managed by your organization', he: 'מנוהל על ידי הארגון' },
+  modelMenu:            { en: 'Model', he: 'מודל' },
+  modelNone:            { en: 'No models listed. Set one in Settings.', he: 'אין מודלים ברשימה. אפשר להגדיר מודל בהגדרות.' },
   backToChat:           { en: 'Back to conversation', he: 'חזרה לשיחה' },
   settingsScreenTitle:  { en: 'Settings', he: 'הגדרות' },
-  sectionConnection:    { en: 'Connection', he: 'חיבור' },
   sectionLanguage:      { en: 'Language', he: 'שפה' },
   sectionScope:         { en: 'Edit scope', he: 'היקף עריכה' },
   sectionTools:         { en: 'Tools', he: 'כלים' },
@@ -250,7 +263,7 @@ export interface SettingsSavePayload {
   lang: LangPref
   /** 'light'/'dark'/'default', Save-gated like every other field here - see chat-ui.ts's Theme section. */
   theme: 'light' | 'dark' | 'default'
-  /** only present when saved from the full settings view (FT-1), not the quick dropdown */
+  /** only present when saved from the settings view */
   docSystemMessage?: string
   /** only present when saved from the full settings view (FT-1) - registration itself already took effect live via onToolRegistrationChange; this is an echo for symmetry with the other fields */
   registeredTools?: string[]
@@ -274,6 +287,8 @@ export interface ToolDisplayEntry {
 }
 
 export interface InitialSettings {
+  /** The administrator locked the connection: the fields are hidden and left empty, and the host fills them in. */
+  managed?: boolean
   provider?: AiProviderId
   apiKey?: string
   model?: string
@@ -309,6 +324,8 @@ export interface ChatUIOptions {
   onReloadDocMessage?: () => void
   onModeChange: (mode: EditingMode) => void
   onSettingsSave: (settings: SettingsSavePayload) => void
+  /** The composer's model button picked another model of the saved provider; the host persists it. */
+  onModelChange?: (provider: AiProviderId, model: string) => void
   /** Tries connecting with the form's current (unsaved) values; resolves with a short success message, rejects with the error text. */
   onSettingsTest?: (settings: SettingsSavePayload) => Promise<string>
   /** The provider's own model list for the form's current (unsaved) values (issue #212). `refresh` skips the host's cache. Rejects with a short reason. Omit it and the model field stays a plain text box. */
@@ -404,7 +421,7 @@ export interface ChatUIHandle {
   setToolScope(available: string[], registered: string[]): void
   /** populates the app-guidelines textarea once the async load-doc-settings round trip resolves. */
   setDocSystemMessage(message: string): void
-  /** Opens the full settings view programmatically (FT-1 Task 1) - the "More settings" button already does this; exposed for completeness. */
+  /** Opens the settings view programmatically, as the gear button does. */
   openSettings(): void
   /**
    * Paints the already-resolved binary theme - the host (bootstrap.ts) has
@@ -808,12 +825,21 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <span class="ai-header-sep" hidden></span>
           <button class="ai-header-btn ai-close-pane" data-t-title="closePane" hidden>&#10005;</button>
         </div>
-        <div class="ai-settings-panel" id="settingsPanel">
-          <h4 data-t="settingsTitle">OpenDocs Settings</h4>
+      </div>
+      <div class="ai-banner" id="skillsBanner" role="status" hidden><span class="ai-banner-text" data-t="skillsChanged"></span><button type="button" class="ai-banner-x" data-t-title="closeBanner">&times;</button></div>
+      <div class="ai-chat"></div>
+      <div class="ai-chip-dock" id="chipDock" hidden></div>
+      <div class="ai-settings-view" id="settingsView">
+        <div class="ai-settings-body">
+        <h3 class="ai-settings-heading" data-t="settingsScreenTitle">Settings</h3>
+        <details class="ai-acc" data-acc="connection">
+          <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionConnection"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
+          <div class="ai-settings-panel${options.initialSettings?.managed ? ' managed' : ''}" id="settingsPanel">
+          ${options.initialSettings?.managed ? '<p class="ai-settings-section-note" data-t="managedNote"></p>' : ''}
           <div class="ai-field"><label data-t="settingsProvider">Provider</label><select class="ai-settings-provider"></select></div>
           <div class="ai-field ai-field-baseurl"><label data-t="settingsBaseUrl">API Base URL</label><input data-field="baseUrl" type="text" /></div>
           <div class="ai-field"><label data-t="settingsApiKey">API Key</label><div class="ai-secret"><input data-field="apiKey" type="password" /><button type="button" class="ai-secret-toggle" data-secret-toggle data-t-title="showApiKey" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line class="ai-secret-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button></div></div>
-          <div class="ai-field">
+          <div class="ai-field ai-field-model">
             <label data-t="settingsModel">Model name</label>
             <div class="ai-model-row">
               <select class="ai-settings-model-select" hidden></select>
@@ -825,19 +851,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <div class="ai-field ai-field-checkbox">
             <label><input type="checkbox" data-field="skipTlsVerify" /> <span data-t="settingsSkipTls">Skip TLS certificate verification (insecure - testing only)</span></label>
           </div>
-          <button class="ai-more-settings-btn" id="moreSettingsBtn" type="button" data-t="moreSettings">More settings</button>
-          <div class="ai-settings-test-result" id="settingsTestResult"></div>
-          <div class="ai-settings-actions">
-            <button class="ai-btn-secondary" data-t="testConnection" type="button">Test connection</button>
-            <button class="ai-btn-primary" data-t="save">Save</button>
+          <button class="ai-btn-secondary ai-test-btn" data-t="testConnection" type="button">Test connection</button>
+          <div class="ai-settings-test-result" id="settingsTestResult" role="status"></div>
           </div>
-        </div>
-      </div>
-      <div class="ai-banner" id="skillsBanner" role="status" hidden><span class="ai-banner-text" data-t="skillsChanged"></span><button type="button" class="ai-banner-x" data-t-title="closeBanner">&times;</button></div>
-      <div class="ai-chat"></div>
-      <div class="ai-chip-dock" id="chipDock" hidden></div>
-      <div class="ai-settings-view" id="settingsView">
-        <div class="ai-settings-section" id="connectionSlot"></div>
+        </details>
+        <details class="ai-acc" data-acc="behaviour">
+          <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionBehaviour"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
         <div class="ai-settings-section">
           <h4 data-t="sectionReasoning">Reasoning effort</h4>
           <p class="ai-settings-section-note" data-t="reasoningNote">Not every model supports every tier - unsupported choices are ignored by the model, not an error.</p>
@@ -850,6 +869,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
             <button data-reasoning-choice="xhigh" data-t="reasoningXHigh">Extra high</button>
           </div>
         </div>
+        </details>
+        <details class="ai-acc" data-acc="editing">
+          <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionEditing"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
         <div class="ai-settings-section">
           <h4 data-t="sectionScope">Edit scope</h4>
           <p class="ai-settings-section-note" data-t="scopeNote">Applies immediately and resets tool registration below.</p>
@@ -859,6 +881,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <h4><span data-t="sectionTools">Tools</span> <span class="ai-tools-count" id="toolsCount"></span></h4>
           <div class="ai-tools-list" id="toolsList"></div>
         </div>
+        </details>
+        <details class="ai-acc" data-acc="guidelines">
+          <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="${options.memory ? 'sectionGuidelinesMemory' : 'sectionGuidelines'}"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
         <div class="ai-settings-section">
           <h4 class="ai-doc-heading"><span data-t="sectionDocMessage">App guidelines</span> <button type="button" class="ai-header-btn" id="docReloadBtn" data-t-title="reloadDocMessage" aria-label="Reload">&#8635;</button></h4>
           <textarea class="ai-doc-message" id="docMessageInput" data-t-placeholder="docMessagePlaceholder" maxlength="8192"></textarea>
@@ -869,6 +894,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <p class="ai-settings-section-note" data-t="memoryNote">The assistant can remember facts you tell it, as notes you can read and edit in a folder. Memories are stored only on this computer, but the ones the assistant reads are sent to your AI provider with the conversation.</p>
           <button class="ai-btn-secondary" id="openMemoryFolder" data-t="openMemoryFolder" type="button">Open memory folder</button>
         </div>` : ''}
+        </details>
+        <details class="ai-acc" data-acc="appearance">
+          <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionAppearance"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
         <div class="ai-settings-section">
           <h4 data-t="settingsLanguage">Language</h4>
           <p class="ai-settings-section-note" data-t="langDefaultNote">Default follows Office's own display language, checked once when the panel opens.</p>
@@ -887,10 +915,15 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
             <button class="active" data-theme-choice="default" data-t="themeDefault">Default</button>
           </div>
         </div>
+        </details>
+        <details class="ai-acc" data-acc="advanced">
+          <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionAdvanced"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
         <div class="ai-settings-section">
           <h4 data-t="sectionDeveloper">Developer tools</h4>
           <p class="ai-settings-section-note" data-t="developerToolsNote">Type ! at the start of a message to run any tool directly, without the model. The editing mode still limits which tools run.</p>
           <label class="ai-checkbox-row"><input type="checkbox" data-field="developerTools" /> <span data-t="developerToolsLabel" data-bang>Enable the ! tool palette</span></label>
+        </div>
+        </details>
         </div>
         <div class="ai-settings-view-actions">
           <div class="ai-discard-bar" id="discardBar" role="alert" hidden>
@@ -918,6 +951,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
             <div style="position: relative;">
               <button class="ai-mode-btn"><span class="dot"></span><span id="modeBtnLabel">Full autonomy</span></button>
               <div class="ai-mode-menu" id="modeMenu">${modeMenuItemsHtml(menuModes, defaultMode, disabledModes)}</div>
+            </div>
+            <div class="ai-model-picker">
+              <button class="ai-model-btn" type="button" aria-haspopup="true" aria-expanded="false"><span class="ai-model-btn-label" dir="ltr"></span><span aria-hidden="true">&#9662;</span></button>
+              <div class="ai-model-menu" id="modelMenu" hidden></div>
             </div>
             <div class="ai-send-group">
               <button class="ai-stop-btn" data-t-title="stop" hidden>&#9632;</button>
@@ -949,7 +986,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // Closing it only hides the reminder: the next New chat still loads the changed skills (the host checks the folders).
   const skillsBanner = root.querySelector<HTMLDivElement>('#skillsBanner')!
   skillsBanner.querySelector('.ai-banner-x')!.addEventListener('click', () => { skillsBanner.hidden = true })
-  const settingsPanel = root.querySelector<HTMLDivElement>('#settingsPanel')!
   const modeBtn = root.querySelector<HTMLButtonElement>('.ai-mode-btn')!
   const modeMenu = root.querySelector<HTMLDivElement>('#modeMenu')!
   const modeBtnLabel = root.querySelector<HTMLSpanElement>('#modeBtnLabel')!
@@ -972,7 +1008,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const apiKeyToggle = root.querySelector<HTMLButtonElement>('[data-secret-toggle]')!
 
   // The eye button next to the API key: shows or hides it. The key goes back to hidden whenever the settings are
-  // saved or the settings dropdown is opened again.
+  // saved or the settings view is opened again.
   function setApiKeyVisible(visible: boolean): void {
     apiKeyInput.type = visible ? 'text' : 'password'
     apiKeyToggle.setAttribute('aria-pressed', String(visible))
@@ -1001,6 +1037,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const modelStatusEl = root.querySelector<HTMLDivElement>('.ai-model-status')!
   // The model the form holds, kept while the control is rebuilt (loading, loaded, failed) so Save never drops it.
   let chosenModel = ''
+  const managed = options.initialSettings?.managed === true
   let modelRequest = 0 // a later request makes an earlier answer stale
   type ModelView = { kind: 'idle' | 'needs' | 'loading' } | { kind: 'ready' | 'typing'; list: string[] } | { kind: 'failed'; why: string }
   let lastModelView: ModelView = { kind: 'idle' }
@@ -1009,6 +1046,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const OTHER_MODEL = '__other__' // the dropdown's last entry: the user types a name the list does not have
 
   function modelInputsReady(): boolean {
+    if (managed) return true // the host fills in the url and key
     const meta = AI_PROVIDERS.find((p) => p.id === providerSelect.value) ?? AI_PROVIDERS[0]!
     return (meta.needsBaseUrl ? baseUrlInput.value : apiKeyInput.value).trim() !== ''
   }
@@ -1037,7 +1075,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     }
     modelRefreshBtn.hidden = false
     modelRefreshBtn.disabled = view.kind === 'needs' || view.kind === 'loading'
-    if (view.kind === 'failed') {
+    // Managed: only listed names, never a typed one (the host would reject one outside the policy's list).
+    if (view.kind === 'failed' && !managed) {
       useModelSelect(false)
       modelInput.value = chosenModel
       modelStatusEl.classList.add('error')
@@ -1062,9 +1101,12 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // A model already saved (or set by policy.json's aiDefaults) stays selectable even when the list lacks it.
     if (chosenModel && !names.includes(chosenModel)) names.push(chosenModel)
     const placeholder = view.kind === 'needs' ? t(needsUrl ? 'modelNeedUrl' : 'modelNeedKey') : view.kind === 'loading' ? t('modelLoading') : t('modelChoose')
-    modelSelect.innerHTML = '<option value="">' + escapeHtml(placeholder) + '</option>' + names.map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + '</option>').join('') + (view.kind === 'ready' ? '<option value="' + OTHER_MODEL + '">' + escapeHtml(t('modelOther')) + '</option>' : '')
+    modelSelect.innerHTML = '<option value="">' + escapeHtml(placeholder) + '</option>' + names.map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + '</option>').join('') + (view.kind === 'ready' && !managed ? '<option value="' + OTHER_MODEL + '">' + escapeHtml(t('modelOther')) + '</option>' : '')
     modelSelect.value = chosenModel
-    if (view.kind === 'needs') modelStatusEl.textContent = t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey')
+    if (view.kind === 'failed') {
+      modelStatusEl.classList.add('error')
+      modelStatusEl.textContent = t('modelFailed').replace('{why}', view.why)
+    } else if (view.kind === 'needs') modelStatusEl.textContent = t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey')
     else if (view.kind === 'loading') modelStatusEl.textContent = t('modelLoading')
     else if (view.kind === 'ready') modelStatusEl.textContent = t('modelLoaded').replace('{n}', String(view.list.length))
   }
@@ -1348,6 +1390,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // STRINGS, so applyStrings() alone cannot relocalize them - re-render.
     renderToolsList()
     renderPalette()
+    showModelButton()
+    refreshSummaries()
     const existingEmpty = chatEl.querySelector('.ai-chat-empty')
     if (existingEmpty) {
       existingEmpty.remove()
@@ -1902,26 +1946,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       markDirty()
     })
   })
-  root.querySelector<HTMLButtonElement>('.ai-btn-primary')!.addEventListener('click', () => {
-    // An explicit en/he choice is applied immediately, same as before -
-    // this component can resolve that on its own. 'default' is the one
-    // value it can't self-apply (no access to Office's UI language), so
-    // that case is left to the host (bootstrap.ts), which resolves it and
-    // calls the public setLang() right back, same as theme's existing flow.
-    if (pendingLang !== 'default') setLang(pendingLang)
-    options.onSettingsSave({
-      provider: providerSelect.value as AiProviderId,
-      baseUrl: root.querySelector<HTMLInputElement>('[data-field="baseUrl"]')!.value,
-      apiKey: root.querySelector<HTMLInputElement>('[data-field="apiKey"]')!.value,
-      model: root.querySelector<HTMLInputElement>('[data-field="model"]')!.value,
-      skipTlsVerify: root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked,
-      lang: pendingLang,
-      theme: pendingTheme,
-    })
-    settingsPanel.classList.remove('open')
-    setApiKeyVisible(false)
-  })
-
   const testBtn = root.querySelector<HTMLButtonElement>('[data-t="testConnection"]')!
   const testResultEl = root.querySelector<HTMLDivElement>('#settingsTestResult')!
   if (!options.onSettingsTest) {
@@ -2059,6 +2083,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     }
     showCounts(registeredSet)
     applyStrings()
+    refreshSummaries()
 
     toolsListEl.querySelectorAll<HTMLInputElement>('.ai-tool-toggle').forEach((cb) => {
       cb.addEventListener('change', () => {
@@ -2085,11 +2110,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
   // ---- FT-1: view switching (Task 1) + doc system message (Task 8) + save
   // semantics (Task 9). ----
-  const settingsPanelHomeParent = settingsPanel.parentElement!
   const settingsView = root.querySelector<HTMLDivElement>('#settingsView')!
-  const connectionSlot = root.querySelector<HTMLDivElement>('#connectionSlot')!
-  const moreSettingsBtn = root.querySelector<HTMLButtonElement>('#moreSettingsBtn')!
-  const panelInnerSaveBtn = settingsPanel.querySelector<HTMLButtonElement>('.ai-settings-actions .ai-btn-primary')!
   const settingsViewSaveBtn = root.querySelector<HTMLButtonElement>('#settingsViewSave')!
   const settingsSavedNote = root.querySelector<HTMLDivElement>('#settingsSavedNote')!
   const docMessageInput = root.querySelector<HTMLTextAreaElement>('#docMessageInput')!
@@ -2147,24 +2168,18 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   settingsView.addEventListener('change', markDirty)
 
   function openSettingsView(): void {
-    settingsPanel.classList.remove('open') // in case it was showing as a dropdown
-    moreSettingsBtn.hidden = true
-    panelInnerSaveBtn.hidden = true // the view has its own consolidated Save below
-    settingsPanel.classList.add('inline')
-    connectionSlot.appendChild(settingsPanel)
+    setApiKeyVisible(false)
     rememberSettingsView()
     inSettingsView = true
+    settingsView.querySelectorAll('details').forEach((d) => { d.open = false })
     showScreen('settings')
+    refreshSummaries()
     dirty = false
     settingsSavedNote.classList.remove('visible')
     if (options.onListModels) void loadModels(false)
   }
 
   function closeSettingsView(): void {
-    settingsPanel.classList.remove('inline')
-    settingsPanelHomeParent.appendChild(settingsPanel)
-    moreSettingsBtn.hidden = false
-    panelInnerSaveBtn.hidden = false
     inSettingsView = false
     showScreen(screenAfterSettings)
     screenAfterSettings = 'chat'
@@ -2185,10 +2200,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     if (screen === 'market') marketView?.show()
   }
 
-  moreSettingsBtn.addEventListener('click', () => openSettingsView())
-
-  // The gear opens/closes the quick dropdown; in the settings view it is the highlighted current screen and does
-  // nothing. The conversation button leaves the settings view, through the same unsaved-changes guard as its Back.
+  // The gear opens the settings view; there it is the highlighted current screen and does nothing. The conversation button leaves the settings view, through the same unsaved-changes guard as its Back.
   // Task 9 Step 3: the unsaved-changes guard is a bar inside the view; a native confirm() is wider than the pane.
   const discardBar = root.querySelector<HTMLDivElement>('#discardBar')!
   const discardKeepBtn = root.querySelector<HTMLButtonElement>('#discardKeep')!
@@ -2210,7 +2222,6 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   root.querySelector<HTMLButtonElement>('#discardYes')!.addEventListener('click', discardAndClose)
   // From the settings view, chat and marketplace go through the unsaved-changes guard; from elsewhere they just switch.
   function goTo(screen: 'chat' | 'market'): void {
-    settingsPanel.classList.remove('open')
     if (inSettingsView) {
       screenAfterSettings = screen
       leaveSettingsView()
@@ -2221,11 +2232,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   chatBtn.addEventListener('click', () => goTo('chat'))
   marketBtn?.addEventListener('click', () => goTo('market'))
   settingsBtn.addEventListener('click', () => {
-    if (!inSettingsView) {
-      settingsPanel.classList.toggle('open')
-      setApiKeyVisible(false)
-      if (settingsPanel.classList.contains('open') && options.onListModels) void loadModels(false)
-    }
+    if (!inSettingsView) openSettingsView()
   })
   root.querySelector<HTMLButtonElement>('#settingsViewBack')!.addEventListener('click', () => goTo('chat'))
 
@@ -2245,25 +2252,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     return () => outside
   }
 
-  const isSettingsMouseDownOutside = trackMouseDownOutside(settingsPanel, settingsBtn)
-
-  // Closes the quick settings dropdown on an outside click - only the dropdown
-  // ('open' class); the full inline settings view has its own back/close
-  // affordance and unsaved-changes guard, so it's untouched here (see
-  // `chat-ui.ts.md`).
-  document.addEventListener('click', (e) => {
-    if (!settingsPanel.classList.contains('open')) return
-    if (!isSettingsMouseDownOutside()) return
-    const target = e.target as Node
-    if (settingsPanel.contains(target) || settingsBtn.contains(target)) return
-    settingsPanel.classList.remove('open')
-  })
-
   const isModeMouseDownOutside = trackMouseDownOutside(modeMenu, modeBtn)
 
-  // Same outside-click-to-close behavior as the settings dropdown above -
-  // the mode menu had no equivalent handler (bug report: clicking outside it
-  // left it open, unlike Settings).
+  // A click outside closes the mode menu.
   document.addEventListener('click', (e) => {
     if (!modeMenu.classList.contains('open')) return
     if (!isModeMouseDownOutside()) return
@@ -2273,7 +2264,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   })
 
   settingsViewSaveBtn.addEventListener('click', () => {
-    // See the quick-dropdown Save handler's comment above - same reasoning.
+    // An explicit en/he choice is applied here; 'default' needs Office's UI language, so the host (bootstrap.ts)
+    // resolves it and calls setLang() back.
     if (pendingLang !== 'default') setLang(pendingLang)
     options.onSettingsSave({
       provider: providerSelect.value as AiProviderId,
@@ -2288,6 +2280,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       reasoningEffort: pendingReasoningEffort,
       developerTools: developerToolsBox.checked,
     })
+    setApiKeyVisible(false)
+    rememberSaved()
     developerTools = developerToolsBox.checked
     renderPalette()
     rememberSettingsView()
@@ -2296,6 +2290,126 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     settingsSavedNote.classList.add('visible')
     window.setTimeout(() => settingsSavedNote.classList.remove('visible'), 2000)
   })
+
+  // ---- Composer model button. It shows and changes the SAVED connection, never the form's unsaved values. ----
+  const modelBtn = root.querySelector<HTMLButtonElement>('.ai-model-btn')!
+  const modelMenu = root.querySelector<HTMLDivElement>('#modelMenu')!
+  function formConnection() {
+    return {
+      provider: providerSelect.value as AiProviderId,
+      baseUrl: baseUrlInput.value,
+      apiKey: apiKeyInput.value,
+      skipTlsVerify: root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked,
+    }
+  }
+  let saved = { ...formConnection(), model: chosenModel }
+  function rememberSaved(): void {
+    const form = formConnection()
+    // An empty model box keeps the previous model, as the host's Save does.
+    const model = chosenModel || (rememberedProviders.get(form.provider)?.model ?? '')
+    saved = { ...form, model }
+    rememberedProviders.set(form.provider, { apiKey: form.apiKey, model, baseUrl: form.baseUrl })
+    showModelButton()
+  }
+  function showModelButton(): void {
+    const name = saved.model || t('modelChoose')
+    modelBtn.querySelector('.ai-model-btn-label')!.textContent = name
+    modelBtn.title = t('modelMenu') + ': ' + name
+    modelBtn.setAttribute('aria-label', modelBtn.title)
+  }
+  function closeModelMenu(): void {
+    modelMenu.hidden = true
+    modelBtn.setAttribute('aria-expanded', 'false')
+  }
+  function pickModel(model: string): void {
+    saved = { ...saved, model }
+    rememberedProviders.set(saved.provider, { apiKey: saved.apiKey, model, baseUrl: saved.baseUrl })
+    chosenModel = model
+    showModel(lastModelView)
+    showModelButton()
+    closeModelMenu()
+    options.onModelChange?.(saved.provider, model)
+  }
+  function fillModelMenu(list: string[], note: string): void {
+    const names = saved.model && !list.includes(saved.model) ? [saved.model, ...list] : list
+    modelMenu.replaceChildren(...names.map((name) => {
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.className = 'ai-model-menu-item' + (name === saved.model ? ' selected' : '')
+      item.setAttribute('aria-pressed', String(name === saved.model))
+      item.dir = 'ltr'
+      item.textContent = name
+      item.addEventListener('click', () => pickModel(name))
+      return item
+    }))
+    if (!names.length && !note) note = t('modelNone')
+    if (note) {
+      const line = document.createElement('div')
+      line.className = 'ai-model-menu-note'
+      line.setAttribute('role', 'status')
+      line.textContent = note
+      modelMenu.append(line)
+    }
+  }
+  let menuRequest = 0
+  async function openModelMenu(): Promise<void> {
+    const request = ++menuRequest
+    modelMenu.hidden = false
+    modelBtn.setAttribute('aria-expanded', 'true')
+    const needsUrl = AI_PROVIDERS.find((p) => p.id === saved.provider)?.needsBaseUrl === true
+    if (!options.onListModels) return fillModelMenu([], '')
+    if (!managed && !(needsUrl ? saved.baseUrl : saved.apiKey).trim()) return fillModelMenu([], t(needsUrl ? 'modelStatusNeedUrl' : 'modelStatusNeedKey'))
+    fillModelMenu([], t('modelLoading'))
+    const { model: _model, ...connection } = saved
+    try {
+      const list = await options.onListModels(connection, false)
+      if (request === menuRequest) fillModelMenu(list, '')
+    } catch (e) {
+      if (request === menuRequest) fillModelMenu([], t('modelFailed').replace('{why}', e instanceof Error ? e.message : String(e)))
+    }
+  }
+  modelBtn.addEventListener('click', () => { if (modelMenu.hidden) void openModelMenu(); else closeModelMenu() })
+  const isModelMouseDownOutside = trackMouseDownOutside(modelMenu, modelBtn)
+  document.addEventListener('click', (e) => {
+    const target = e.target as Node
+    // An item removes itself from the menu before this runs, so a detached target is not "outside".
+    if (modelMenu.hidden || !target.isConnected || !isModelMouseDownOutside()) return
+    if (!modelMenu.contains(target) && !modelBtn.contains(target)) closeModelMenu()
+  })
+  modelMenu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeModelMenu(); modelBtn.focus() }
+  })
+
+  showModelButton()
+
+  // ---- Settings sections: one open at a time. Each closed header shows what is set inside. ----
+  const sections = Array.from(settingsView.querySelectorAll<HTMLDetailsElement>('.ai-acc'))
+  for (const section of sections) {
+    section.addEventListener('toggle', () => {
+      if (!section.open) {
+        section.querySelectorAll('details').forEach((d) => { d.open = false })
+        return
+      }
+      for (const other of sections) if (other !== section) other.open = false
+      // After the slide: until then the section has no height and the one above is still closing.
+      setTimeout(() => { if (section.open) section.scrollIntoView?.({ block: 'nearest' }) }, 220)
+    })
+  }
+  function refreshSummaries(): void {
+    const chosen = (id: string): string => root.querySelector(`#${id} button.active`)?.textContent ?? ''
+    const provider = AI_PROVIDERS.find((p) => p.id === providerSelect.value)?.label ?? ''
+    const summaries: Record<string, string> = {
+      connection: [managed ? t('managedSummary') : provider, chosenModel].filter(Boolean).join(' · '),
+      behaviour: chosen('reasoningToggle'),
+      editing: [modeBtn.hidden ? '' : modeBtnLabel.textContent, t('summaryTools').replace('{n}', String(registeredToolNames.filter((n) => availableToolNames.includes(n)).length))].filter(Boolean).join(' · '),
+      guidelines: t(docMessageInput.value.trim() ? 'summarySet' : 'summaryNotSet'),
+      appearance: [chosen('themeToggle'), chosen('langToggle')].join(' · '),
+      advanced: t(developerToolsBox.checked ? 'summaryToolsOn' : 'summaryToolsOff'),
+    }
+    for (const section of sections) section.querySelector('.ai-acc-sum')!.textContent = summaries[section.dataset.acc!] ?? ''
+  }
+  // Bubbling: the controls' own handlers have already run.
+  for (const type of ['click', 'input', 'change']) settingsView.addEventListener(type, refreshSummaries)
 
   function renderMessage(role: 'user' | 'assistant', text: string): HTMLDivElement {
     const existingEmpty = chatEl.querySelector('.ai-chat-empty')
@@ -2675,6 +2789,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     },
     setDocSystemMessage(message) {
       docMessageInput.value = message
+      refreshSummaries()
       if (savedFields.has(docMessageInput)) savedFields.set(docMessageInput, { value: message, checked: false })
     },
     openSettings() {

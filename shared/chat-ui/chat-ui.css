@@ -73,7 +73,18 @@
   }
 
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  /* The pane is an app, not a web page: the page never scrolls, and a list at its end bounces by itself and keeps
+     the scroll. Never set overscroll-behavior: none on html or body: Edge then stops every inner list bouncing too.
+     The page takes the theme's background (the theme attribute sits on .ai-dock). */
+  /* Only the pane's own lists. Never "*": anything with overflow set (the guidelines box, a clipped one-line label)
+     would then swallow the scroll instead of passing it to the list around it. */
+  .ai-chat, .ai-settings-body, .ai-market-view, .ai-model-menu, .ai-palette-list, .ai-palette-sig, .ai-textarea { overscroll-behavior: contain; }
+  html { background: var(--color-bg-page); }
+  html:has(.ai-dock[data-theme='dark']) { --color-bg-page: #1e1e1e; color-scheme: dark; }
+  /* Thin themed scrollbars everywhere instead of the native ones with arrow buttons. */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 3px; }
 
   .ai-dock {
     width: 100%; height: 100%; flex-shrink: 0;
@@ -155,25 +166,12 @@
   /* No fade: the restored transcript renders at full, identical opacity to
      live messages, distinguished only by the divider above. */
 
-  /* ---- settings dropdown. Anchored
-     under the gear icon, same pattern/positioning as a hypothetical history
-     dropdown would use - not a centered modal dialog. Anchored to the
-     physical right (not inset-inline-end) to match the header's fixed,
-     non-mirroring layout - the gear icon always sits on the physical right. */
-  .ai-settings-panel {
-    position: absolute; top: 44px; right: 12px; width: 280px;
-    background: var(--color-bg-page); border: 1px solid var(--color-border-default);
-    border-radius: var(--radius-12); box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
-    display: none; z-index: 20; padding: 14px;
-  }
-  .ai-settings-panel.open { display: block; }
-  /* The panel sits inside the header, which is pinned ltr, so it takes the language's direction back here.
-     The URL, key and model boxes stay ltr: they hold Latin text in either language. The key's whole box is ltr,
-     so its eye button and the room kept for it stay on the same side. */
-  [dir='rtl'] .ai-settings-panel { direction: rtl; }
+  /* ---- Connection fields (the Connection section of the settings view). The URL, key and model boxes stay ltr:
+     they hold Latin text in either language. The key's whole box is ltr, so its eye button and the room kept for it
+     stay on the same side. */
   .ai-settings-panel input[type="text"], .ai-settings-panel .ai-secret { direction: ltr; }
-  .ai-settings-panel h4 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--color-text-tertiary); }
   .ai-field { margin-bottom: 12px; }
+  .ai-settings-panel.managed > .ai-field:not(.ai-field-model) { display: none; }
   .ai-field label { display: block; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
   .ai-field input, .ai-field select {
     width: 100%; padding: 7px 10px; border-radius: var(--radius-8);
@@ -196,13 +194,14 @@
   .ai-model-refresh { display: flex; align-items: center; padding: 6px; border: 1px solid var(--color-border, #98a2b3); border-radius: var(--radius-8); background: none; color: var(--color-text-secondary); cursor: pointer; }
   .ai-model-refresh:hover:not(:disabled) { color: var(--color-text-primary); }
   .ai-model-refresh:disabled { opacity: .5; cursor: default; }
-  /* The model list: a long list opens as a popup of about 7 rows with its own scrollbar, not down the whole pane.
+  /* The model list: a long list opens as a popup of about 5 rows with its own scrollbar, not down the whole pane.
      Needs Chromium's customizable select (appearance: base-select); a WebView2 without it shows the native popup. */
   .ai-settings-model-select, .ai-settings-model-select::picker(select) { appearance: base-select; }
   .ai-settings-model-select::picker(select) {
-    box-sizing: border-box; max-block-size: 240px; overflow-y: auto; padding: 2px;
+    box-sizing: border-box; max-block-size: 172px; overflow-y: auto; padding: 2px;
     border: 1px solid var(--color-border-strong); border-radius: var(--radius-8);
     background: var(--color-bg-page); color: var(--color-text-primary);
+    scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent;
   }
   .ai-settings-model-select option { padding: 5px 8px; line-height: 20px; font-size: 13px; border-radius: 4px; }
   .ai-settings-model-select option:hover, .ai-settings-model-select option:focus-visible { background: var(--color-bg-subtle); }
@@ -226,7 +225,7 @@
   .ai-settings-test-result { font-size: 12px; margin-top: 10px; min-height: 1em; }
   .ai-settings-test-result.success { color: var(--docs-ok-ink); }
   .ai-settings-test-result.error { color: var(--docs-ai-error); }
-  .ai-settings-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
+  .ai-test-btn.ai-btn-secondary { border: 1px solid var(--color-border-strong); color: var(--color-text-primary); }
   .ai-btn-primary, .ai-btn-secondary {
     padding: 7px 14px; border-radius: var(--radius-8); font-size: 13px; cursor: pointer; border: none;
   }
@@ -237,9 +236,8 @@
 
   /* FT-1: full settings view. Replaces .ai-chat + .ai-composer (both hidden
      via .settings-open below) rather than a separate window - same pane,
-     different view. Reuses the .ai-chat shape (flex:1; overflow-y:auto) so
-     scrolling behaves identically. */
-  .ai-settings-view { display: none; flex: 1; overflow-y: auto; padding: 16px; }
+     different view. */
+  .ai-settings-view { display: none; flex: 1; min-height: 0; }
 
   /* A reminder above the chat, outside the conversation (e.g. "skills changed, start a new chat"); closable. */
   .ai-banner {
@@ -254,7 +252,9 @@
     font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: var(--radius-6);
   }
   .ai-banner-x:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
-  .ai-panel.settings-open .ai-settings-view { display: block; }
+  .ai-panel.settings-open .ai-settings-view { display: flex; flex-direction: column; }
+  /* Only this part scrolls; Back/Save sit under it. */
+  .ai-settings-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; }
   .ai-panel.settings-open .ai-chat,
   .ai-panel.settings-open .ai-banner,
   .ai-panel.settings-open .ai-composer,
@@ -403,33 +403,31 @@
   .mk-success b { display: block; font-size: 15px; margin-bottom: 4px; }
   .mk-after { margin-top: 12px; }
 
-  .ai-more-settings-btn {
-    display: block; width: 100%; margin-top: 10px; padding: 7px 0; border: none; background: none;
-    color: var(--color-brand-secondary); font-size: 12px; cursor: pointer; text-align: center;
+  .ai-settings-heading { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+  .ai-acc { border: 1px solid var(--color-border-default); border-radius: var(--radius-12); margin-bottom: 8px; }
+  .ai-acc > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 7px 12px; cursor: pointer; list-style: none; user-select: none; }
+  .ai-acc > summary::-webkit-details-marker { display: none; }
+  .ai-acc > summary::after { content: ''; width: 6px; height: 6px; margin-inline-start: auto; flex-shrink: 0; border: solid var(--color-text-secondary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .ai-acc[open] > summary::after { transform: rotate(225deg); }
+  .ai-acc > summary:focus-visible { outline: 2px solid var(--docs-brand-ring); outline-offset: 1px; border-radius: var(--radius-12); }
+  .ai-acc-head { display: block; min-width: 0; }
+  .ai-acc-title { display: block; font-size: 13px; font-weight: 600; }
+  .ai-acc-sum { display: block; font-size: 11px; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ai-acc > :not(summary) { margin-inline: 12px; }
+  .ai-acc > .ai-settings-panel { padding-bottom: 12px; }
+  /* Sections and tool groups slide: 200ms open, 150ms close. A WebView2 older than Chromium 131 drops these rules and snaps. */
+  @media (prefers-reduced-motion: no-preference) {
+    .ai-acc, .ai-tools-group { interpolate-size: allow-keywords; }
+    .ai-acc::details-content, .ai-tools-group::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size 150ms ease-out, opacity 150ms ease-out, content-visibility 150ms allow-discrete; }
+    .ai-acc[open]::details-content, .ai-tools-group[open]::details-content { block-size: auto; opacity: 1; transition-duration: 200ms; }
+    .ai-acc > summary::after { transition: transform 150ms ease-out; }
+    .ai-acc[open] > summary::after { transition-duration: 200ms; }
   }
-  .ai-more-settings-btn:hover { text-decoration: underline; }
-  /* This class's own `display: block` above has the same specificity as the
-     browser's built-in [hidden] rule, so element.hidden = true alone did
-     nothing here (confirmed repro: the button stayed visible inside the
-     settings view, where it makes no sense since the user is already there).
-     A compound selector has strictly higher specificity than the plain class
-     rule, so this wins regardless of source order without needing !important. */
-  .ai-more-settings-btn[hidden] { display: none; }
-
-  .ai-settings-section { margin-bottom: 24px; }
+  .ai-settings-section { margin-bottom: 20px; }
   /* Heading at the start, reload button at the end: flex follows the page direction, so Hebrew mirrors it. */
   .ai-settings-section h4.ai-doc-heading { display: flex; align-items: center; justify-content: space-between; }
   .ai-settings-section h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--color-text-tertiary); }
   .ai-settings-section-note { margin: 0 0 10px; font-size: 11px; color: var(--color-text-tertiary); }
-
-  /* Relocated #settingsPanel, shown inline inside a section rather than as an
-     absolutely-positioned dropdown - same element, same PP-6 logic, just a
-     different container/position (Task 2: "do not build the connection
-     section twice"). */
-  .ai-settings-panel.inline {
-    position: static; width: auto; border: none; box-shadow: none; padding: 0; display: block;
-  }
-  .ai-settings-panel.inline h4 { display: none; } /* the section already has its own h4 title via sectionConnection - avoid a duplicate */
 
   .ai-scope-control { display: flex; flex-direction: column; gap: 6px; }
   .ai-scope-option {
@@ -457,13 +455,17 @@
   .ai-tools-count { font-weight: 400; color: var(--color-text-tertiary); }
 
   .ai-doc-message {
-    display: block; width: 100%; min-height: 90px; resize: vertical; padding: 8px 10px;
+    /* No resize handle: in Edge it stops the Settings list around it from bouncing. The box grows with all its text. */
+    display: block; width: 100%; min-height: 90px; field-sizing: content; resize: none; padding: 8px 10px;
     border-radius: var(--radius-8); border: 1px solid var(--color-border-default);
     font-size: 13px; font-family: inherit; background: var(--color-bg-page); color: var(--color-text-primary);
   }
   .ai-doc-message:focus { outline: none; border-color: var(--docs-brand-ring); }
+  /* With the cursor in a text field, Edge stopped the list around it from bouncing; a layer of its own avoids that. */
+  :is(.ai-settings-body, .ai-market-view) :is(input:not([type='checkbox']), textarea) { will-change: transform; }
 
-  .ai-settings-view-actions { position: relative; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 8px; }
+  /* Save stays in reach at the bottom of the view, whichever section is open. */
+  .ai-settings-view-actions { position: relative; flex-shrink: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--color-border-default); background: var(--color-bg-page); }
   #settingsViewBack { margin-inline-end: auto; }
   .ai-settings-saved-note { font-size: 12px; color: var(--docs-ok-ink); opacity: 0; transition: opacity 150ms; }
   .ai-settings-saved-note.visible { opacity: 1; }
@@ -479,7 +481,7 @@
   .ai-discard-buttons { display: flex; gap: 8px; margin-inline-start: auto; }
   /* Keep editing is the main button, over where Save sits, so a habitual click keeps the changes; Discard is quiet red. */
   .ai-discard-yes { color: var(--color-danger, #c0392b); }
-  .ai-discard-bar[hidden] { display: none; } /* same specificity pitfall as .ai-more-settings-btn[hidden] */
+  .ai-discard-bar[hidden] { display: none; } /* its own display:flex would otherwise beat [hidden] */
 
   /* ---- empty state ---- */
   .ai-chat-empty {
@@ -522,7 +524,7 @@
     scrollbar-width: none;
   }
   .ai-chip-dock::-webkit-scrollbar { display: none; }
-  /* Same specificity pitfall as .ai-more-settings-btn above: this class's own
+  /* Specificity pitfall: this class's own
      `display: flex` matches the plain [hidden] rule's specificity, so the
      `hidden` IDL property alone would not hide it without this override. */
   .ai-chip-dock[hidden] { display: none; }
@@ -862,6 +864,18 @@
      auto margin onto this always-present wrapper instead, so the push-right
      behavior no longer depends on which of its children happen to be
      visible. */
+  .ai-model-picker { position: relative; min-width: 0; }
+  .ai-model-btn { display: flex; align-items: center; gap: 6px; max-width: 180px; padding: 4px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-30); background: none; color: var(--color-text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+  .ai-model-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ai-model-menu { position: absolute; bottom: 32px; inset-inline-start: -60px; width: 240px; max-height: 196px; overflow-y: auto; padding: 4px; background: var(--color-bg-page); border: 1px solid var(--color-border-default); border-radius: var(--radius-12); box-shadow: 0 10px 30px rgb(0 0 0 / 18%); z-index: 25; }
+  .ai-model-menu::-webkit-scrollbar-track { margin-block: 8px; }
+  .ai-model-menu[hidden] { display: none; }
+  /* Every mode off by policy: the model button is then first in the row, so the menu must not reach past the pane's edge. */
+  .ai-input-footer:has(.ai-mode-btn[hidden]) .ai-model-menu { inset-inline-start: 0; }
+  .ai-model-menu-item { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-8); background: none; color: var(--color-text-secondary); font: inherit; font-size: 13px; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+  .ai-model-menu-item:hover { background: var(--color-bg-subtle); }
+  .ai-model-menu-item.selected { color: var(--color-text-primary); font-weight: 600; background: var(--docs-brand-ghost); }
+  .ai-model-menu-note { padding: 6px 10px; font-size: 11px; color: var(--color-text-tertiary); }
   .ai-send-group { margin-inline-start: auto; display: flex; align-items: center; gap: 6px; }
 
   .ai-send-btn {
