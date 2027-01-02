@@ -63,6 +63,26 @@ function startingSettings(): AiSettings {
   return defaults
 }
 
+/** The administrator's locked connection (policy.json aiDefaults with "locked": true), or null. */
+export function managedConnection(): { models: string[] } | null {
+  const policy = injectedAiDefaults()
+  return policy?.locked ? { models: policy.models } : null
+}
+
+// With a locked connection, provider, url, key and TLS checking come from the policy whatever was saved or is being
+// saved; the user's only choice is the model, among the policy's list when it has one (see `settings.ts.md`).
+function enforceManaged(settings: PanelSettings): PanelSettings {
+  const policy = injectedAiDefaults()
+  const id = AI_PROVIDERS.find((p) => p.id === policy?.provider)?.id
+  if (!policy?.locked || !id) return settings
+  const chosen = settings.ai.providers[id]?.model
+  const allowed = chosen && (!policy.models.length || policy.models.includes(chosen))
+  // A default model that is no longer in the list is not used.
+  const startsOn = !policy.models.length || (policy.model && policy.models.includes(policy.model)) ? policy.model : undefined
+  const slot = { apiKey: policy.apiKey ?? '', baseUrl: policy.baseUrl, model: allowed ? chosen : (startsOn ?? policy.models[0] ?? '') }
+  return { ...settings, skipTlsVerify: false, ai: { provider: id, providers: { ...settings.ai.providers, [id]: slot } } }
+}
+
 const VALID_THEMES = ['light', 'dark', 'default'] as const
 const VALID_LANGS = ['en', 'he', 'default'] as const
 const VALID_REASONING_EFFORTS = ['default', 'off', 'low', 'medium', 'high', 'xhigh'] as const
@@ -120,11 +140,14 @@ function persistSettings(settings: PanelSettings): void {
     if (slot.apiKey) keys[id] = slot.apiKey
     slot.apiKey = ''
   }
+  const managed = !!managedConnection()
+  if (managed) toStore.ai.providers[toStore.ai.provider].baseUrl = ''
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(toStore))
-  saveSecrets(keys)
+  // The policy's key is never copied to the user's store, and the user's own stored keys are left as they are.
+  if (!managed) saveSecrets(keys)
 }
 
-let currentSettings: PanelSettings = loadSettings()
+let currentSettings: PanelSettings = enforceManaged(loadSettings())
 
 // Per-turn output budget (see `settings.ts.md` for why 8192 and not smaller/configurable).
 export const MAX_TOKENS = 8192
@@ -140,7 +163,7 @@ export function getSettings(): PanelSettings {
 }
 
 export function setSettings(settings: PanelSettings): void {
-  currentSettings = settings
+  currentSettings = enforceManaged(settings)
   persistSettings(currentSettings)
 }
 
@@ -165,7 +188,11 @@ export function makeTransport(): AgentTransport {
         signal: controller.signal,
       })
         .then(() => callbacks.onDone())
-        .catch((e: unknown) => callbacks.onError(e instanceof Error ? e.message : String(e)))
+        .catch((e: unknown) => {
+          const message = e instanceof Error ? e.message : String(e)
+          // A server may echo the key in its error; the managed one is not for the user to see.
+          callbacks.onError(managedConnection() && slot.apiKey ? message.split(slot.apiKey).join('***') : message)
+        })
       return { cancel: () => controller.abort() }
     },
   }

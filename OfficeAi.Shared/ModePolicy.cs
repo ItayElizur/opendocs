@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace OfficeAi.Shared
@@ -12,6 +13,7 @@ namespace OfficeAi.Shared
     //                     read-only; Full autonomy never asks). Enforced by the page only; see ModePolicy.cs.md.
     // And for all apps: skillServer - the organization's skill marketplace ({ url, allowUpload });
     //   aiDefaults - the AI connection a user starts with ({ provider, baseUrl, model, apiKey });
+    //     with "locked": true the user cannot change the connection, only the model (from "models" when given);
     //   memory - false turns long-term memory off (MemoryStore).
     // A wrong app or mode name, or a broken file, switches every mode off in every app rather than silently leaving
     // one open. Tool names are not checked: a name the app does not have is ignored (the administrator's to get right).
@@ -48,6 +50,10 @@ namespace OfficeAi.Shared
             public string BaseUrl;
             public string Model;
             public string ApiKey;
+            /// <summary>The user cannot change the connection. Not secrecy: policy.json is readable by every user.</summary>
+            public bool Locked;
+            /// <summary>With Locked: the models the user may pick. Empty: whatever the server lists.</summary>
+            public string[] Models = new string[0];
         }
 
         public sealed class SkillServerPolicy
@@ -100,10 +106,10 @@ namespace OfficeAi.Shared
             return Policy.Value.AiDefaults;
         }
 
-        /// <summary>The page's window.__opendocsAiDefaults: {"provider":...,"baseUrl":...,"model":...,"apiKey":...} or null.</summary>
+        /// <summary>The page's window.__opendocsAiDefaults: {"provider","baseUrl","model","apiKey","locked","models"} or null.</summary>
         public static string AiDefaultsJson(AiDefaultsPolicy d)
         {
-            return d == null ? "null" : JsonSerializer.Serialize(new { provider = d.Provider, baseUrl = d.BaseUrl, model = d.Model, apiKey = d.ApiKey });
+            return d == null ? "null" : JsonSerializer.Serialize(new { provider = d.Provider, baseUrl = d.BaseUrl, model = d.Model, apiKey = d.ApiKey, locked = d.Locked, models = d.Models });
         }
 
         internal static string AppOf(string addIn)
@@ -226,16 +232,27 @@ namespace OfficeAi.Shared
         private static AiDefaultsPolicy ReadAiDefaults(JsonElement e)
         {
             if (e.ValueKind == JsonValueKind.Null) return null;
+            JsonElement flag, list;
+            // Anything but false locks: reading a typo as "unlocked" would be the unsafe direction.
+            bool locked = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("locked", out flag) && flag.ValueKind != JsonValueKind.False;
+            string[] models = new string[0];
+            bool modelsOk = true;
+            if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("models", out list) && list.ValueKind != JsonValueKind.Null)
+            {
+                modelsOk = list.ValueKind == JsonValueKind.Array && list.EnumerateArray().All(i => i.ValueKind == JsonValueKind.String && i.GetString().Trim().Length > 0);
+                if (modelsOk) models = list.EnumerateArray().Select(i => i.GetString().Trim()).Distinct().ToArray();
+            }
             string provider = e.ValueKind == JsonValueKind.Object ? Match(AiProviders, Text(e, "provider") ?? "") : null;
             string baseUrl = e.ValueKind == JsonValueKind.Object ? Text(e, "baseUrl") : null;
             Uri uri;
-            if (provider == null || (baseUrl != null && (provider != "custom" || !(Uri.TryCreate(baseUrl, UriKind.Absolute, out uri) &&
+            if (provider == null || (locked && !modelsOk) || (baseUrl != null && (provider != "custom" || !(Uri.TryCreate(baseUrl, UriKind.Absolute, out uri) &&
                 (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)))))
             {
                 DebugLog.Write("ModePolicy: aiDefaults ignored, it needs a known \"provider\", and a \"baseUrl\" only with \"custom\" and only http(s)");
-                return null;
+                // A broken locked section stays locked, with nothing to connect to, rather than handing the user the fields.
+                return locked ? new AiDefaultsPolicy { Provider = "custom", Locked = true } : null;
             }
-            return new AiDefaultsPolicy { Provider = provider, BaseUrl = baseUrl?.TrimEnd('/'), Model = Text(e, "model"), ApiKey = Text(e, "apiKey") };
+            return new AiDefaultsPolicy { Provider = provider, BaseUrl = baseUrl?.TrimEnd('/'), Model = Text(e, "model"), ApiKey = Text(e, "apiKey"), Locked = locked, Models = models };
         }
 
         // A trimmed, non-empty string property, or null.

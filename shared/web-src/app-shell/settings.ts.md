@@ -48,3 +48,10 @@ growing in PP-6/FT-1.
 (`OfficeAi.Shared/SecretStore.cs`) and injects them into the page before its scripts run as `window.__opendocsSecrets`
 (`WebViewBridgeHost`), which `loadSettings` reads. A key still in `localStorage` from an older build is moved over the first time
 the settings load. If the secrets file is lost, the keys are simply blank and the user enters them again.
+
+## Locked connection (#264)
+
+`enforceManaged` runs on load and on every save, so neither a saved setting nor the settings form can change the
+provider, URL, key or TLS checking. The page's form is not given the URL or key; `bootstrap.ts` fills them in for the
+model list and Test connection. This hides the key, it does not protect it (`policy.json` is readable by all users);
+the owner accepted that while there is no gateway. See `docs/it-deployment.md`.

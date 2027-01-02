@@ -171,6 +171,7 @@
      stay on the same side. */
   .ai-settings-panel input[type="text"], .ai-settings-panel .ai-secret { direction: ltr; }
   .ai-field { margin-bottom: 12px; }
+  .ai-settings-panel.managed > .ai-field:not(.ai-field-model) { display: none; }
   .ai-field label { display: block; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
   .ai-field input, .ai-field select {
     width: 100%; padding: 7px 10px; border-radius: var(--radius-8);
