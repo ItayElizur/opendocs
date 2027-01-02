@@ -10,7 +10,7 @@ import {
   type ReasoningEffort,
 } from '@officeai/ai-provider'
 
-// Connection settings are user-editable via the panel's Settings dropdown
+// Connection settings are user-editable via the panel's Settings view
 // (onSettingsSave, see bootstrap.ts) and persisted in this WebView2 profile's
 // own localStorage - each app has its own separate WebView2 user-data folder
 // (see WebViewBridgeHost's userDataFolder), so one shared key here never
@@ -30,7 +30,7 @@ export interface PanelSettings {
   /** 'en'/'he' are explicit overrides; 'default' follows Office's own UI display
    * language, read once at pane startup. Same save-gating as theme (see `settings.ts.md`). */
   lang: 'en' | 'he' | 'default'
-  /** Global, not per-provider - see chat-ui.ts's "More settings" reasoning section. 'default' omits the param entirely (today's behavior). */
+  /** Global, not per-provider - see chat-ui.ts's reasoning effort setting. 'default' omits the param entirely (today's behavior). */
   reasoningEffort: ReasoningEffort
   /** Opt-in "!" direct tool-call palette in the message box; see chat-ui.ts's Developer tools section. */
   developerTools: boolean

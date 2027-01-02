@@ -1241,7 +1241,7 @@ describe('mountChatUI', () => {
     expect(onToolRegistrationChange).toHaveBeenLastCalledWith(['apply_commands'])
   })
 
-  it('language is chosen in the full settings view, not in quick settings', () => {
+  it('language is chosen in the settings view, once', () => {
     const { root } = setup()
     expect(root.querySelector('#settingsView #langToggle')).not.toBeNull()
     expect(root.querySelectorAll('#langToggle').length).toBe(1)
