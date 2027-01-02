@@ -182,11 +182,11 @@
   .ai-model-refresh { display: flex; align-items: center; padding: 6px; border: 1px solid var(--color-border, #98a2b3); border-radius: var(--radius-8); background: none; color: var(--color-text-secondary); cursor: pointer; }
   .ai-model-refresh:hover:not(:disabled) { color: var(--color-text-primary); }
   .ai-model-refresh:disabled { opacity: .5; cursor: default; }
-  /* The model list: a long list opens as a popup of about 7 rows with its own scrollbar, not down the whole pane.
+  /* The model list: a long list opens as a popup of about 5 rows with its own scrollbar, not down the whole pane.
      Needs Chromium's customizable select (appearance: base-select); a WebView2 without it shows the native popup. */
   .ai-settings-model-select, .ai-settings-model-select::picker(select) { appearance: base-select; }
   .ai-settings-model-select::picker(select) {
-    box-sizing: border-box; max-block-size: 240px; overflow-y: auto; padding: 2px;
+    box-sizing: border-box; max-block-size: 172px; overflow-y: auto; padding: 2px;
     border: 1px solid var(--color-border-strong); border-radius: var(--radius-8);
     background: var(--color-bg-page); color: var(--color-text-primary);
   }
@@ -844,7 +844,12 @@
   .ai-model-picker { position: relative; min-width: 0; }
   .ai-model-btn { display: flex; align-items: center; gap: 6px; max-width: 180px; padding: 4px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-30); background: none; color: var(--color-text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
   .ai-model-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ai-model-menu { position: absolute; bottom: 32px; inset-inline-start: -60px; width: 240px; max-height: 260px; overflow-y: auto; padding: 4px; background: var(--color-bg-page); border: 1px solid var(--color-border-default); border-radius: var(--radius-12); box-shadow: 0 10px 30px rgb(0 0 0 / 18%); z-index: 25; }
+  .ai-model-menu { position: absolute; bottom: 32px; inset-inline-start: -60px; width: 240px; max-height: 196px; overflow-y: auto; padding: 4px; background: var(--color-bg-page); border: 1px solid var(--color-border-default); border-radius: var(--radius-12); box-shadow: 0 10px 30px rgb(0 0 0 / 18%); z-index: 25; }
+  /* A thin themed bar instead of the native one with arrow buttons. */
+  .ai-settings-model-select::picker(select) { scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+  .ai-model-menu::-webkit-scrollbar { width: 6px; }
+  .ai-model-menu::-webkit-scrollbar-track { margin-block: 8px; }
+  .ai-model-menu::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 3px; }
   .ai-model-menu[hidden] { display: none; }
   /* Every mode off by policy: the model button is then first in the row, so the menu must not reach past the pane's edge. */
   .ai-input-footer:has(.ai-mode-btn[hidden]) .ai-model-menu { inset-inline-start: 0; }
