@@ -457,13 +457,14 @@
   .ai-tools-count { font-weight: 400; color: var(--color-text-tertiary); }
 
   .ai-doc-message {
-    /* No resize handle and no max-height: in Edge a handle or a scrollbar of its own stops the Settings list around it
-       from bouncing. The box grows with all its text and Settings does the scrolling. */
+    /* No resize handle: in Edge it stops the Settings list around it from bouncing. The box grows with all its text. */
     display: block; width: 100%; min-height: 90px; field-sizing: content; resize: none; padding: 8px 10px;
     border-radius: var(--radius-8); border: 1px solid var(--color-border-default);
     font-size: 13px; font-family: inherit; background: var(--color-bg-page); color: var(--color-text-primary);
   }
   .ai-doc-message:focus { outline: none; border-color: var(--docs-brand-ring); }
+  /* With the cursor in a text field, Edge stopped the list around it from bouncing; a layer of its own avoids that. */
+  :is(.ai-settings-body, .ai-market-view) :is(input:not([type='checkbox']), textarea) { will-change: transform; }
 
   /* Save stays in reach at the bottom of the view, whichever section is open. */
   .ai-settings-view-actions { position: relative; flex-shrink: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--color-border-default); background: var(--color-bg-page); }
