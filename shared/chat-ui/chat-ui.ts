@@ -831,6 +831,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       <div class="ai-chat"></div>
       <div class="ai-chip-dock" id="chipDock" hidden></div>
       <div class="ai-settings-view" id="settingsView">
+        <div class="ai-settings-body">
         <h3 class="ai-settings-heading" data-t="settingsScreenTitle">Settings</h3>
         <details class="ai-acc" data-acc="connection">
           <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionConnection"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
@@ -924,6 +925,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
           <label class="ai-checkbox-row"><input type="checkbox" data-field="developerTools" /> <span data-t="developerToolsLabel" data-bang>Enable the ! tool palette</span></label>
         </div>
         </details>
+        </div>
         <div class="ai-settings-view-actions">
           <div class="ai-discard-bar" id="discardBar" role="alert" hidden>
             <span data-t="discardChangesConfirm">Discard unsaved changes?</span>
