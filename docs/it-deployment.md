@@ -272,7 +272,7 @@ already connected:
 ### Locking the connection
 
 Add `"locked": true` and users can no longer change the provider, URL, key or TLS checking. Settings says the
-connection is managed, and the button next to the editing mode switches between your models:
+connection is managed; users switch between your models in Settings or with the button next to the editing mode:
 
 ```jsonc
 "aiDefaults": { "provider": "custom", "baseUrl": "https://llm.example.local/v1", "apiKey": "...",
