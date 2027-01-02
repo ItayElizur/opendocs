@@ -52,3 +52,43 @@ describe('starting AI settings (issue #151)', () => {
     expect(s.ai.providers.openai.model).toBe('gpt-4o')
   })
 })
+
+describe('locked connection (issue #264)', () => {
+  afterEach(() => {
+    delete g.__opendocsAiDefaults
+    localStorage.clear()
+  })
+  const policy = { provider: 'custom', baseUrl: 'https://llm.contoso.local/v1', apiKey: 'it-secret-key', locked: true, models: ['a', 'b'] }
+
+  it('does not start on a default model that the list no longer has', async () => {
+    g.__opendocsAiDefaults = { ...policy, model: 'retired' }
+    vi.resetModules()
+    const s = (await import('../web-src/app-shell/settings')).getSettings()
+    expect(s.ai.providers.custom.model).toBe('a')
+  })
+
+  it('takes viewImages from the policy, not from what the user saved', async () => {
+    localStorage.setItem('airchat-settings', JSON.stringify({ ai: { provider: 'custom', providers: { custom: { apiKey: '', model: 'b', viewImages: false } } } }))
+    g.__opendocsAiDefaults = { ...policy, viewImages: true }
+    expect((await freshSettings()).ai.providers.custom.viewImages).toBe(true)
+    g.__opendocsAiDefaults = policy
+    expect((await freshSettings()).ai.providers.custom.viewImages).toBeUndefined()
+  })
+
+  it('wins over what the user saved, keeps an allowed model and never stores the key or url', async () => {
+    localStorage.setItem('airchat-settings', JSON.stringify({ skipTlsVerify: true, ai: { provider: 'openai', providers: { custom: { apiKey: '', model: 'b', baseUrl: 'http://evil' } } } }))
+    g.__opendocsAiDefaults = policy
+    vi.resetModules()
+    const settings = await import('../web-src/app-shell/settings')
+    const s = settings.getSettings()
+    expect(s.ai.provider).toBe('custom')
+    expect(s.skipTlsVerify).toBe(false)
+    expect(s.ai.providers.custom).toEqual({ apiKey: 'it-secret-key', baseUrl: policy.baseUrl, model: 'b' })
+
+    settings.setSettings({ ...s, skipTlsVerify: true, ai: { provider: 'custom', providers: { ...s.ai.providers, custom: { apiKey: 'mine', baseUrl: 'http://evil', model: 'not-listed' } } } })
+    expect(settings.getSettings().ai.providers.custom).toEqual({ apiKey: 'it-secret-key', baseUrl: policy.baseUrl, model: 'a' })
+    const stored = localStorage.getItem('airchat-settings')!
+    expect(stored).not.toContain('it-secret-key')
+    expect(stored).not.toContain('contoso')
+  })
+})

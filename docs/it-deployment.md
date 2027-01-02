@@ -269,8 +269,31 @@ already connected:
 - **An `apiKey` here is readable by every user of the computer**, because `policy.json` sits in Program Files. Use it
   only for a key everyone would share anyway (an internal gateway). Otherwise leave it out and each user enters their
   own, which is stored encrypted for them.
-- An unknown provider, or a `baseUrl` that isn't http(s) or isn't with `custom`, drops only this section: users start with the add-in's own
+- An unknown provider, or a `baseUrl` that isn't http(s) or isn't with `custom`, drops only this section (but see locking below): users start with the add-in's own
   defaults, and no mode is switched off. `build-msi.ps1` prints the AI defaults it builds in, but never the key.
+
+### Locking the connection
+
+Add `"locked": true` and users can no longer change the provider, URL, key or TLS checking. Settings says the
+connection is managed; users switch between your models in Settings or with the button next to the editing mode:
+
+```jsonc
+"aiDefaults": { "provider": "custom", "baseUrl": "https://llm.example.local/v1", "apiKey": "...",
+                "locked": true, "models": ["qwen3-32b", "llama-3.3-70b"] }
+```
+
+- `models` is optional. Without it users pick from whatever the server lists. `model` sets the one they start with
+  (otherwise the first of `models`).
+- `viewImages` is locked too and covers every model users can pick, so set it to `true` only when all of them accept images.
+- The policy applies over anything a user saved before, and a rotated key reaches everyone after an Office restart.
+- A locked section with a mistake stays locked and connects to nothing. A file that can't be parsed at all switches
+  every mode off, as above.
+- A version of OpenDocs without this feature ignores `locked` and treats the section as starting values.
+
+**Known risk: locking hides the key, it does not protect it.** `policy.json` is readable by every user of the
+computer, and the key is also in the memory of the panel, which runs as the user. Anyone who wants it can get it.
+This is accepted while there is no server to hold the key. Use a key that has a spending limit, is only good for this
+service and is easy to replace. An AI gateway with single sign-on is the planned fix.
 
 ### The skill marketplace (`skillServer`)
 

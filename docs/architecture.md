@@ -17,7 +17,8 @@ default of 30. Provider/model/key selection, the settings screen, and the transp
 once in `shared/web-src/app-shell/` (`getSettings` / `makeTransport` / `onSettingsSave`,
 persisted in WebView `localStorage`, except the API keys, which the host keeps DPAPI-encrypted: see `settings.ts.md`), shared by all four add-ins including Outlook —
 `makeTransport` routes via `streamForProvider` to whichever provider the user picks in
-the settings dropdown, with a "Test connection" button. `streamForProvider`
+the Connection section of the settings screen (which also has a "Test connection" button), and switches model with the
+button next to the editing mode in the composer. The settings screen groups everything into sections, one open at a time. `streamForProvider`
 (`ai-provider/stream.ts`) streams one model turn through the Vercel AI SDK (`ai`,
 `@ai-sdk/anthropic`, `@ai-sdk/google`, and `@ai-sdk/openai-compatible` for
 openai/deepseek/custom, pinned in `shared/package.json`), with no SDK retries and no SDK

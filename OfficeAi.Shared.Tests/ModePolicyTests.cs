@@ -103,12 +103,28 @@ public class ModePolicyTests
         var only = ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"anthropic\" } }").AiDefaults;
         Assert.Equal("anthropic", only.Provider);
         Assert.Null(only.BaseUrl);
-        Assert.Equal("{\"provider\":\"custom\",\"baseUrl\":\"https://llm.contoso.local/v1\",\"model\":\"qwen3\",\"apiKey\":null,\"viewImages\":null}", ModePolicy.AiDefaultsJson(d));
+        Assert.Equal("{\"provider\":\"custom\",\"baseUrl\":\"https://llm.contoso.local/v1\",\"model\":\"qwen3\",\"apiKey\":null,\"viewImages\":null,\"locked\":false,\"models\":[]}", ModePolicy.AiDefaultsJson(d));
         Assert.Equal("null", ModePolicy.AiDefaultsJson(null));
         Assert.Null(d.ViewImages);
         Assert.True(ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"custom\", \"viewImages\": true } }").AiDefaults.ViewImages);
         Assert.False(ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"openai\", \"viewImages\": false } }").AiDefaults.ViewImages);
         Assert.Null(ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"custom\", \"viewImages\": \"yes\" } }").AiDefaults.ViewImages); // not a JSON true or false: the page's default
+    }
+
+    [Fact]
+    public void AiDefaults_Locked_KeepsTheModelList_AndABrokenOneStaysLocked()
+    {
+        var d = ModePolicy.Parse("{ \"aiDefaults\": { \"provider\": \"custom\", \"baseUrl\": \"https://llm.contoso.local/v1\", \"locked\": true, \"models\": [\"a\", \" b \", \"a\"] } }").AiDefaults;
+        Assert.True(d.Locked);
+        Assert.Equal(new[] { "a", "b" }, d.Models);
+
+        foreach (var bad in new[] { "\"provider\": \"nope\", \"locked\": true", "\"provider\": \"custom\", \"locked\": \"yes\", \"models\": \"a\"" })
+        {
+            var broken = ModePolicy.Parse("{ \"aiDefaults\": { " + bad + " } }").AiDefaults;
+            Assert.True(broken.Locked);
+            Assert.Null(broken.BaseUrl);
+            Assert.Null(broken.ApiKey);
+        }
     }
 
     // The provider ids exist in C# (what policy.json may name) and in TypeScript (what the page knows); they must agree.

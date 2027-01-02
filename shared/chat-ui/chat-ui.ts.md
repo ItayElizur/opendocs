@@ -139,33 +139,19 @@ layer just always relays "user hit send with this text".
 ## Settings button click handler (single-handler note)
 
 ```
-Note: the settings button's click handler lives further down (FT-1,
-"one handler, not two rebound listeners") - it opens/closes this dropdown
-in chat view and does nothing in the settings view, where it is the
-highlighted current screen (#134: the header's separate conversation button
-is the way back; the gear no longer turns into it). A second listener was briefly wired here too; removed - two listeners on
-the same button each toggling .open cancelled each other out on every
-click (confirmed repro: the button appeared completely unresponsive).
+The gear opens the settings view and does nothing once there, where it is the highlighted current screen (#134: the
+header's conversation button is the way back). Keep it to one listener: two listeners on this button once cancelled
+each other out and it appeared unresponsive.
 ```
 
 ## `trackMouseDownOutside`
 
 ```
 Shared by every dismiss-on-outside-click popup (PR review, 2026-10-02:
-settings dropdown and mode menu had copy-pasted this identical
+a settings popup and the mode menu had copy-pasted this identical
 tracking block, which is exactly how the mode menu went without the
 fix for a while in the first place) - a future popup gets this by
 calling the helper, not by copy-pasting another block.
-```
-
-## Settings dropdown outside-click handler
-
-```
-Post-hoc addition (2026-08-24, user-requested): closes the quick
-settings dropdown on an outside click - only applies to the dropdown
-('open' class); the full inline settings VIEW has its own back/close
-affordance (settingsBtn above) and unsaved-changes guard, so it is
-deliberately untouched here.
 ```
 
 ## `setBusy` handler (textarea/send-button enablement)

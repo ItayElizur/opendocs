@@ -10,7 +10,7 @@ import {
   type ReasoningEffort,
 } from '@officeai/ai-provider'
 
-// Connection settings are user-editable via the panel's Settings dropdown
+// Connection settings are user-editable via the panel's Settings view
 // (onSettingsSave, see bootstrap.ts) and persisted in this WebView2 profile's
 // own localStorage - each app has its own separate WebView2 user-data folder
 // (see WebViewBridgeHost's userDataFolder), so one shared key here never
@@ -30,7 +30,7 @@ export interface PanelSettings {
   /** 'en'/'he' are explicit overrides; 'default' follows Office's own UI display
    * language, read once at pane startup. Same save-gating as theme (see `settings.ts.md`). */
   lang: 'en' | 'he' | 'default'
-  /** Global, not per-provider - see chat-ui.ts's "More settings" reasoning section. 'default' omits the param entirely (today's behavior). */
+  /** Global, not per-provider - see chat-ui.ts's reasoning effort setting. 'default' omits the param entirely (today's behavior). */
   reasoningEffort: ReasoningEffort
   /** Opt-in "!" direct tool-call palette in the message box; see chat-ui.ts's Developer tools section. */
   developerTools: boolean
@@ -62,6 +62,26 @@ function startingSettings(): AiSettings {
   if (policy.apiKey) slot.apiKey = policy.apiKey
   if (policy.viewImages !== undefined) slot.viewImages = policy.viewImages
   return defaults
+}
+
+/** The administrator's locked connection (policy.json aiDefaults with "locked": true), or null. */
+export function managedConnection(): { models: string[] } | null {
+  const policy = injectedAiDefaults()
+  return policy?.locked ? { models: policy.models } : null
+}
+
+// With a locked connection, provider, url, key and TLS checking come from the policy whatever was saved or is being
+// saved; the user's only choice is the model, among the policy's list when it has one (see `settings.ts.md`).
+function enforceManaged(settings: PanelSettings): PanelSettings {
+  const policy = injectedAiDefaults()
+  const id = AI_PROVIDERS.find((p) => p.id === policy?.provider)?.id
+  if (!policy?.locked || !id) return settings
+  const chosen = settings.ai.providers[id]?.model
+  const allowed = chosen && (!policy.models.length || policy.models.includes(chosen))
+  // A default model that is no longer in the list is not used.
+  const startsOn = !policy.models.length || (policy.model && policy.models.includes(policy.model)) ? policy.model : undefined
+  const slot = { apiKey: policy.apiKey ?? '', baseUrl: policy.baseUrl, model: allowed ? chosen : (startsOn ?? policy.models[0] ?? ''), viewImages: policy.viewImages }
+  return { ...settings, skipTlsVerify: false, ai: { provider: id, providers: { ...settings.ai.providers, [id]: slot } } }
 }
 
 const VALID_THEMES = ['light', 'dark', 'default'] as const
@@ -121,11 +141,14 @@ function persistSettings(settings: PanelSettings): void {
     if (slot.apiKey) keys[id] = slot.apiKey
     slot.apiKey = ''
   }
+  const managed = !!managedConnection()
+  if (managed) toStore.ai.providers[toStore.ai.provider].baseUrl = ''
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(toStore))
-  saveSecrets(keys)
+  // The policy's key is never copied to the user's store, and the user's own stored keys are left as they are.
+  if (!managed) saveSecrets(keys)
 }
 
-let currentSettings: PanelSettings = loadSettings()
+let currentSettings: PanelSettings = enforceManaged(loadSettings())
 
 // Per-turn output budget (see `settings.ts.md` for why 8192 and not smaller/configurable).
 export const MAX_TOKENS = 8192
@@ -141,7 +164,7 @@ export function getSettings(): PanelSettings {
 }
 
 export function setSettings(settings: PanelSettings): void {
-  currentSettings = settings
+  currentSettings = enforceManaged(settings)
   persistSettings(currentSettings)
 }
 
@@ -167,7 +190,11 @@ export function makeTransport(): AgentTransport {
         signal: controller.signal,
       })
         .then(() => callbacks.onDone())
-        .catch((e: unknown) => callbacks.onError(e instanceof Error ? e.message : String(e)))
+        .catch((e: unknown) => {
+          const message = e instanceof Error ? e.message : String(e)
+          // A server may echo the key in its error; the managed one is not for the user to see.
+          callbacks.onError(managedConnection() && slot.apiKey ? message.split(slot.apiKey).join('***') : message)
+        })
       return { cancel: () => controller.abort() }
     },
   }

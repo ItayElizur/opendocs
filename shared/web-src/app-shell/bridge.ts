@@ -413,6 +413,10 @@ export interface AiDefaults {
   model?: string
   apiKey?: string
   viewImages?: boolean
+  /** The user cannot change the connection, only the model. */
+  locked: boolean
+  /** With locked: the models the user may pick; empty means whatever the server lists. */
+  models: string[]
 }
 
 // The AI connection a new user starts with, from policy.json (ModePolicy.AiDefaultsJson), or null.
@@ -420,7 +424,15 @@ export function injectedAiDefaults(): AiDefaults | null {
   const d = (globalThis as { __opendocsAiDefaults?: unknown }).__opendocsAiDefaults as Record<string, unknown> | null | undefined
   if (!d || typeof d.provider !== 'string') return null
   const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
-  return { provider: d.provider, baseUrl: text(d.baseUrl), model: text(d.model), apiKey: text(d.apiKey), viewImages: typeof d.viewImages === 'boolean' ? d.viewImages : undefined }
+  return {
+    provider: d.provider,
+    baseUrl: text(d.baseUrl),
+    model: text(d.model),
+    apiKey: text(d.apiKey),
+    viewImages: typeof d.viewImages === 'boolean' ? d.viewImages : undefined,
+    locked: d.locked === true,
+    models: Array.isArray(d.models) ? d.models.filter((m): m is string => typeof m === 'string') : [],
+  }
 }
 
 // The organization's skill marketplace from policy.json (ModePolicy.SkillServerJson), or null: no Marketplace screen.
