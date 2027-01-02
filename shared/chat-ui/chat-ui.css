@@ -78,7 +78,9 @@
      the scroll. Never set overscroll-behavior: none on html or body: Edge then stops every inner list bouncing too.
      The page takes the theme's background (the theme attribute sits on .ai-dock). */
   html, body { overflow: hidden; }
-  * { overscroll-behavior: contain; }
+  /* Only the pane's own lists. Never "*": anything with overflow set (the guidelines box, a clipped one-line label)
+     would then swallow the scroll instead of passing it to the list around it. */
+  .ai-chat, .ai-settings-body, .ai-market-view, .ai-model-menu, .ai-palette-list, .ai-palette-sig, .ai-textarea { overscroll-behavior: contain; }
   html { background: var(--color-bg-page); }
   html:has(.ai-dock[data-theme='dark']) { --color-bg-page: #1e1e1e; color-scheme: dark; }
   /* Thin themed scrollbars everywhere instead of the native ones with arrow buttons. */
