@@ -74,9 +74,10 @@
 
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  /* The pane is an app, not a web page: the page never scrolls or rubber-bands, and a list at its end keeps the
-     scroll to itself. The page takes the theme's background (the theme attribute sits on .ai-dock). */
-  html, body { overflow: hidden; overscroll-behavior: none; }
+  /* The pane is an app, not a web page: the page never scrolls, and a list at its end bounces by itself and keeps
+     the scroll. Never set overscroll-behavior: none on html or body: Edge then stops every inner list bouncing too.
+     The page takes the theme's background (the theme attribute sits on .ai-dock). */
+  html, body { overflow: hidden; }
   * { overscroll-behavior: contain; }
   html { background: var(--color-bg-page); }
   html:has(.ai-dock[data-theme='dark']) { --color-bg-page: #1e1e1e; color-scheme: dark; }
