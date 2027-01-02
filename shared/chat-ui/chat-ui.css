@@ -403,6 +403,14 @@
   .ai-acc-sum { display: block; font-size: 11px; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-acc > :not(summary) { margin-inline: 12px; }
   .ai-acc > .ai-settings-panel { padding-bottom: 12px; }
+  /* Sections and tool groups slide: 200ms open, 150ms close. A WebView2 older than Chromium 131 drops these rules and snaps. */
+  @media (prefers-reduced-motion: no-preference) {
+    .ai-acc, .ai-tools-group { interpolate-size: allow-keywords; }
+    .ai-acc::details-content, .ai-tools-group::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size 150ms ease-out, opacity 150ms ease-out, content-visibility 150ms allow-discrete; }
+    .ai-acc[open]::details-content, .ai-tools-group[open]::details-content { block-size: auto; opacity: 1; transition-duration: 200ms; }
+    .ai-acc > summary::after { transition: transform 150ms ease-out; }
+    .ai-acc[open] > summary::after { transition-duration: 200ms; }
+  }
   .ai-settings-section { margin-bottom: 20px; }
   /* Heading at the start, reload button at the end: flex follows the page direction, so Hebrew mirrors it. */
   .ai-settings-section h4.ai-doc-heading { display: flex; align-items: center; justify-content: space-between; }

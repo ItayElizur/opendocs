@@ -2379,7 +2379,8 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         return
       }
       for (const other of sections) if (other !== section) other.open = false
-      section.scrollIntoView?.({ block: 'nearest' })
+      // After the slide: until then the section has no height and the one above is still closing.
+      setTimeout(() => { if (section.open) section.scrollIntoView?.({ block: 'nearest' }) }, 220)
     })
   }
   function refreshSummaries(): void {
