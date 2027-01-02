@@ -1,5 +1,5 @@
 import './chat-ui.css'
-import { AI_PROVIDERS, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
+import { AI_PROVIDERS, canViewImages, type AiProviderId, type ReasoningEffort } from '@officeai/ai-provider'
 import { continueList } from './list-continue'
 export { mountMarketplace, type MarketplaceHost, type MarketplaceView, type InstalledSkillInfo, type OfficeApp, type HostReply } from './marketplace'
 import { closestName, filterSkills, filterTools, paletteState, parseDirectCall, scanArgs, schemaParams, findDirectToken, findSkillMentions, skillTokenAt, suggestTool, validateArgs, type PaletteSkill, type PaletteState, type SkillToken } from './tool-palette'
@@ -51,6 +51,8 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   modelOther:           { en: 'Other (type a name)…', he: 'אחר (הקלדת שם)…' },
   modelPickFromList:    { en: 'Choose from the list', he: 'בחירה מהרשימה' },
   refreshModels:        { en: 'Refresh model list', he: 'רענן רשימת מודלים' },
+  settingsViewImages:   { en: 'This model can view images', he: 'המודל הזה יכול לראות תמונות' },
+  settingsViewImagesNote: { en: 'Lets the assistant look at pictures of your slides. Leave it off for a text-only model: it may refuse the message.', he: 'מאפשר לעוזר להסתכל על תמונות של השקופיות. השאר כבוי עבור מודל טקסט בלבד: הוא עלול לדחות את ההודעה.' },
   settingsSkipTls:      { en: 'Skip TLS certificate verification (insecure - testing only)', he: 'דלג על אימות אישור TLS (לא מאובטח - לבדיקות בלבד)' },
   settingsLanguage:     { en: 'Language', he: 'שפה' },
   langDefault:          { en: 'Default', he: 'ברירת מחדל' },
@@ -259,6 +261,8 @@ export interface SettingsSavePayload {
   model: string
   baseUrl: string
   skipTlsVerify: boolean
+  /** whether tools may show this provider's model pictures; saved with the provider */
+  viewImages: boolean
   /** 'en'/'he'/'default', Save-gated like every other field here - see chat-ui.ts's Language section. */
   lang: LangPref
   /** 'light'/'dark'/'default', Save-gated like every other field here - see chat-ui.ts's Theme section. */
@@ -295,7 +299,7 @@ export interface InitialSettings {
   baseUrl?: string
   skipTlsVerify?: boolean
   /** per-provider saved values, so switching providers restores that provider's own key/model */
-  providers?: Record<string, { apiKey: string; model: string; baseUrl?: string }>
+  providers?: Record<string, { apiKey: string; model: string; baseUrl?: string; viewImages?: boolean }>
   /** Seeds the Theme section's selected button. Defaults to 'default' if omitted. */
   theme?: 'light' | 'dark' | 'default'
   /** Seeds the Language toggle's selected button. Defaults to 'default' if omitted. */
@@ -849,6 +853,9 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
             <div class="ai-model-status" role="status"></div>
           </div>
           <div class="ai-field ai-field-checkbox">
+            <label data-t-title="settingsViewImagesNote"><input type="checkbox" data-field="viewImages" /> <span data-t="settingsViewImages">This model can view images</span></label>
+          </div>
+          <div class="ai-field ai-field-checkbox">
             <label><input type="checkbox" data-field="skipTlsVerify" /> <span data-t="settingsSkipTls">Skip TLS certificate verification (insecure - testing only)</span></label>
           </div>
           <button class="ai-btn-secondary ai-test-btn" data-t="testConnection" type="button">Test connection</button>
@@ -1026,7 +1033,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   // that provider's own key/model rather than showing blank fields - seeded
   // from initialSettings.providers, falling back to each provider's default
   // model and an empty key for one never configured before.
-  const rememberedProviders = new Map<string, { apiKey: string; model: string; baseUrl?: string }>()
+  const rememberedProviders = new Map<string, { apiKey: string; model: string; baseUrl?: string; viewImages?: boolean }>()
   for (const p of AI_PROVIDERS) {
     const saved = options.initialSettings?.providers?.[p.id]
     rememberedProviders.set(p.id, saved ?? { apiKey: '', model: '', baseUrl: p.needsBaseUrl ? '' : undefined })
@@ -1144,6 +1151,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
 
     apiKeyInput.placeholder = meta.keyPlaceholder
     apiKeyInput.value = slot.apiKey
+    root.querySelector<HTMLInputElement>('[data-field="viewImages"]')!.checked = canViewImages(meta.id, slot)
 
     chosenModel = slot.model
     modelRequest++ // an answer still on its way belongs to the previous provider
@@ -1175,7 +1183,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     const init = options.initialSettings
     const providerId = init.provider ?? DEFAULT_PROVIDER
     if (init.apiKey || init.model || init.baseUrl) {
-      rememberedProviders.set(providerId, { apiKey: init.apiKey ?? '', model: init.model ?? '', baseUrl: init.baseUrl })
+      rememberedProviders.set(providerId, { apiKey: init.apiKey ?? '', model: init.model ?? '', baseUrl: init.baseUrl, viewImages: rememberedProviders.get(providerId)?.viewImages })
     }
     applyProviderUI(providerId, false)
     if (init.skipTlsVerify) root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked = true
@@ -1959,6 +1967,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
         apiKey: root.querySelector<HTMLInputElement>('[data-field="apiKey"]')!.value,
         model: root.querySelector<HTMLInputElement>('[data-field="model"]')!.value,
         skipTlsVerify: root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked,
+        viewImages: root.querySelector<HTMLInputElement>('[data-field="viewImages"]')!.checked,
         lang: pendingLang,
         theme: pendingTheme,
       }
@@ -2273,6 +2282,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       apiKey: root.querySelector<HTMLInputElement>('[data-field="apiKey"]')!.value,
       model: root.querySelector<HTMLInputElement>('[data-field="model"]')!.value,
       skipTlsVerify: root.querySelector<HTMLInputElement>('[data-field="skipTlsVerify"]')!.checked,
+      viewImages: root.querySelector<HTMLInputElement>('[data-field="viewImages"]')!.checked,
       lang: pendingLang,
       theme: pendingTheme,
       docSystemMessage: docMessageInput.value,
@@ -2308,7 +2318,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     // An empty model box keeps the previous model, as the host's Save does.
     const model = chosenModel || (rememberedProviders.get(form.provider)?.model ?? '')
     saved = { ...form, model }
-    rememberedProviders.set(form.provider, { apiKey: form.apiKey, model, baseUrl: form.baseUrl })
+    rememberedProviders.set(form.provider, { apiKey: form.apiKey, model, baseUrl: form.baseUrl, viewImages: root.querySelector<HTMLInputElement>('[data-field="viewImages"]')!.checked })
     showModelButton()
   }
   function showModelButton(): void {
@@ -2323,7 +2333,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   }
   function pickModel(model: string): void {
     saved = { ...saved, model }
-    rememberedProviders.set(saved.provider, { apiKey: saved.apiKey, model, baseUrl: saved.baseUrl })
+    rememberedProviders.set(saved.provider, { apiKey: saved.apiKey, model, baseUrl: saved.baseUrl, viewImages: rememberedProviders.get(saved.provider)?.viewImages })
     chosenModel = model
     showModel(lastModelView)
     showModelButton()

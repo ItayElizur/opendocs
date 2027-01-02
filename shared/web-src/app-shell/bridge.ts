@@ -1,4 +1,4 @@
-import type { ToolExecution } from '@officeai/agent-core'
+import type { AgentImage, ToolExecution } from '@officeai/agent-core'
 import { randomId } from '@officeai/agent-core'
 import type { MemoryInfo } from './memory'
 import type { Skill } from './skills'
@@ -29,6 +29,8 @@ export interface ToolResultMessage {
   isError?: boolean
   mutated?: boolean
   summary: string
+  /** pictures for the model (ToolResult.ImageBase64); null when the tool returned none */
+  images?: AgentImage[] | null
 }
 
 export interface OtherMessage {
@@ -296,6 +298,7 @@ export function initBridge(handlers: BridgeHandlers): void {
         isError: data.isError,
         mutated: data.mutated,
         summary: data.summary,
+        ...(data.images?.length ? { images: data.images } : {}),
       })
       return
     }
@@ -409,6 +412,7 @@ export interface AiDefaults {
   baseUrl?: string
   model?: string
   apiKey?: string
+  viewImages?: boolean
   /** The user cannot change the connection, only the model. */
   locked: boolean
   /** With locked: the models the user may pick; empty means whatever the server lists. */
@@ -425,6 +429,7 @@ export function injectedAiDefaults(): AiDefaults | null {
     baseUrl: text(d.baseUrl),
     model: text(d.model),
     apiKey: text(d.apiKey),
+    viewImages: typeof d.viewImages === 'boolean' ? d.viewImages : undefined,
     locked: d.locked === true,
     models: Array.isArray(d.models) ? d.models.filter((m): m is string => typeof m === 'string') : [],
   }

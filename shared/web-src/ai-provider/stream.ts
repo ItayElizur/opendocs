@@ -1,9 +1,10 @@
-import type { AgentMessage, AgentToolCall, AgentToolDef } from '@officeai/agent-core'
+import type { AgentImage, AgentMessage, AgentToolCall, AgentToolDef, AgentToolResult } from '@officeai/agent-core'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { jsonSchema, streamText, tool, type JSONValue, type LanguageModel, type ModelMessage, type ToolSet } from 'ai'
 import { httpBodyDetail } from './http-error'
+import { canViewImages } from './providers'
 import type { AiProviderConfig, AiProviderId, ReasoningEffort } from './types'
 import { createStreamWatchdog, type StreamWatchdog } from './watchdog'
 
@@ -160,18 +161,44 @@ function providerSetup(provider: AiProviderId, config: AiProviderConfig, fetch: 
   }
 }
 
-export function toModelMessages(messages: AgentMessage[]): ModelMessage[] {
-  return messages.map((m): ModelMessage => {
+/** How a tool's pictures reach the model: inside the tool result, in a user message right after it, or not at all. See stream.ts.md. */
+export type PictureRoute = 'toolResult' | 'userMessage' | 'none'
+
+function pictureRoute(provider: AiProviderId, config: AiProviderConfig): PictureRoute {
+  if (!canViewImages(provider, config)) return 'none'
+  return provider === 'anthropic' || provider === 'gemini' ? 'toolResult' : 'userMessage'
+}
+
+const PICTURE_NOT_SENT_NOTE = '[The picture was not sent: this model is not set to view images.]'
+
+const imagePart = (img: AgentImage) => ({ type: 'image' as const, image: img.base64, mediaType: img.mime })
+
+function toolOutput(r: AgentToolResult, route: PictureRoute) {
+  if (r.isError) return { type: 'error-text' as const, value: r.output }
+  if (!r.images?.length || route === 'userMessage') return { type: 'text' as const, value: r.output }
+  if (route === 'none') return { type: 'text' as const, value: `${r.output}\n${PICTURE_NOT_SENT_NOTE}` }
+  return {
+    type: 'content' as const,
+    value: [
+      { type: 'text' as const, text: r.output },
+      ...r.images.map((img) => ({ type: 'file' as const, data: { type: 'data' as const, data: img.base64 }, mediaType: img.mime })),
+    ],
+  }
+}
+
+export function toModelMessages(messages: AgentMessage[], route: PictureRoute = 'none'): ModelMessage[] {
+  const out: ModelMessage[] = []
+  // Tool pictures on the 'userMessage' route, waiting for the user message that carries them.
+  let pending: Array<{ type: 'text'; text: string } | ReturnType<typeof imagePart>> = []
+  for (const m of messages) {
     if (m.role === 'user') {
-      if (!m.images?.length) return { role: 'user', content: m.text }
-      return {
-        role: 'user',
-        content: [
-          ...(m.text ? [{ type: 'text' as const, text: m.text }] : []),
-          ...m.images.map((img) => ({ type: 'image' as const, image: img.base64, mediaType: img.mime })),
-        ],
-      }
+      if (!m.images?.length && !pending.length) out.push({ role: 'user', content: m.text })
+      else out.push({ role: 'user', content: [...pending, ...(m.text ? [{ type: 'text' as const, text: m.text }] : []), ...(m.images ?? []).map(imagePart)] })
+      pending = []
+      continue
     }
+    if (pending.length) out.push({ role: 'user', content: pending })
+    pending = []
     if (m.role === 'assistant') {
       const calls = (m.toolCalls ?? []).map((c) => ({
         type: 'tool-call' as const,
@@ -182,18 +209,21 @@ export function toModelMessages(messages: AgentMessage[]): ModelMessage[] {
       }))
       // Providers reject or drop an empty assistant turn, which poisons every follow-up.
       const text = m.text || (calls.length ? '' : '(no content)')
-      return { role: 'assistant', content: [...(text ? [{ type: 'text' as const, text }] : []), ...calls] }
+      out.push({ role: 'assistant', content: [...(text ? [{ type: 'text' as const, text }] : []), ...calls] })
+      continue
     }
-    return {
+    out.push({
       role: 'tool',
-      content: m.results.map((r) => ({
-        type: 'tool-result' as const,
-        toolCallId: r.id,
-        toolName: r.name,
-        output: r.isError ? { type: 'error-text' as const, value: r.output } : { type: 'text' as const, value: r.output },
-      })),
+      content: m.results.map((r) => ({ type: 'tool-result' as const, toolCallId: r.id, toolName: r.name, output: toolOutput(r, route) })),
+    })
+    if (route === 'userMessage') {
+      for (const r of m.results) {
+        if (r.images?.length && !r.isError) pending.push({ type: 'text', text: `[Picture returned by ${r.name}, not written by the user] ${r.output}` }, ...r.images.map(imagePart))
+      }
     }
-  })
+  }
+  if (pending.length) out.push({ role: 'user', content: pending })
+  return out
 }
 
 /** The SDK's per-call provider data (Gemini 3's thought signature rides here) in the shape toModelMessages sends back. */
@@ -279,7 +309,7 @@ export async function streamForProvider(
     const result = streamText({
       model: setup.model,
       system,
-      messages: toModelMessages(messages),
+      messages: toModelMessages(messages, pictureRoute(provider, config)),
       ...(tools.length ? { tools: toolSet } : {}),
       maxOutputTokens: maxTokens,
       ...(setup.temperature === undefined ? {} : { temperature: setup.temperature }),

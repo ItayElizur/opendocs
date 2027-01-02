@@ -32,6 +32,13 @@ describe('starting AI settings (issue #151)', () => {
     expect(a.ai.providers.anthropic.model).toBe('') // no built-in default model any more (issue #212): the user picks one from the provider's list
   })
 
+  it('policy viewImages reaches the slot; left out it stays unset, so the provider default applies', async () => {
+    g.__opendocsAiDefaults = { provider: 'custom', baseUrl: 'https://llm.contoso.local/v1', viewImages: true }
+    expect((await freshSettings()).ai.providers.custom.viewImages).toBe(true)
+    g.__opendocsAiDefaults = { provider: 'custom', baseUrl: 'https://llm.contoso.local/v1', viewImages: null }
+    expect((await freshSettings()).ai.providers.custom.viewImages).toBeUndefined()
+  })
+
   it('an unknown provider is ignored', async () => {
     g.__opendocsAiDefaults = { provider: 'mistral', model: 'x' }
     expect((await freshSettings()).ai.providers.custom.model).toBe('test-model')
@@ -58,6 +65,14 @@ describe('locked connection (issue #264)', () => {
     vi.resetModules()
     const s = (await import('../web-src/app-shell/settings')).getSettings()
     expect(s.ai.providers.custom.model).toBe('a')
+  })
+
+  it('takes viewImages from the policy, not from what the user saved', async () => {
+    localStorage.setItem('airchat-settings', JSON.stringify({ ai: { provider: 'custom', providers: { custom: { apiKey: '', model: 'b', viewImages: false } } } }))
+    g.__opendocsAiDefaults = { ...policy, viewImages: true }
+    expect((await freshSettings()).ai.providers.custom.viewImages).toBe(true)
+    g.__opendocsAiDefaults = policy
+    expect((await freshSettings()).ai.providers.custom.viewImages).toBeUndefined()
   })
 
   it('wins over what the user saved, keeps an allowed model and never stores the key or url', async () => {

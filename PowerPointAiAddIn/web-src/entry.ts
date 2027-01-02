@@ -19,6 +19,8 @@ startAddIn({
   // per-turn context as slideIndex/shapeIndex (see PowerPointAiAddIn/
   // TaskPaneHost.cs's OnSelectionChanged) and the scope-hint pill reads
   // "Whole deck" rather than Word's "Whole document" when nothing is selected.
+  // Not offered to a model that cannot view images (Settings, "This model can view images").
+  pictureTools: ['view_slide'],
   prepareCalls: { add_html_slide: prepareHtmlSlide },
   useSelectionContext: true,
   scopeUnit: 'deck',

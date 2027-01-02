@@ -131,6 +131,40 @@ describe('mountChatUI', () => {
     expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'http://localhost:9000/v1' }))
   })
 
+  it('the "can view images" checkbox follows the provider, keeps a saved choice and is part of Save', () => {
+    const { root, onSettingsSave } = setup({
+      initialSettings: { provider: 'custom', baseUrl: 'http://x/v1', apiKey: 'k', model: 'm', providers: { custom: { apiKey: 'k', model: 'm', baseUrl: 'http://x/v1', viewImages: true } } },
+    })
+    const box = root.querySelector<HTMLInputElement>('[data-field="viewImages"]')!
+    const provider = root.querySelector<HTMLSelectElement>('.ai-settings-provider')!
+    const pick = (id: string) => { provider.value = id; provider.dispatchEvent(new Event('change')) }
+    expect(box.checked).toBe(true) // saved for this custom server
+    pick('deepseek')
+    expect(box.checked).toBe(false)
+    pick('anthropic')
+    expect(box.checked).toBe(true)
+    pick('custom')
+    box.checked = false
+    root.querySelector<HTMLButtonElement>('[data-t="save"]')!.click()
+    expect(onSettingsSave).toHaveBeenCalledWith(expect.objectContaining({ provider: 'custom', viewImages: false }))
+  })
+
+  it('"can view images" survives Save, a model picked from the chat and a look at another provider', async () => {
+    const { root } = setup({ initialSettings: { provider: 'custom', baseUrl: 'http://x/v1', apiKey: 'k', model: 'a' }, onListModels: async () => ['a', 'b'] })
+    const box = root.querySelector<HTMLInputElement>('[data-field="viewImages"]')!
+    const provider = root.querySelector<HTMLSelectElement>('.ai-settings-provider')!
+    const lookAway = () => { for (const id of ['deepseek', 'custom']) { provider.value = id; provider.dispatchEvent(new Event('change')) } }
+    box.checked = true
+    root.querySelector<HTMLButtonElement>('#settingsViewSave')!.click()
+    lookAway()
+    expect(box.checked).toBe(true)
+    root.querySelector<HTMLButtonElement>('.ai-model-btn')!.click()
+    await new Promise((r) => setTimeout(r, 0))
+    root.querySelectorAll<HTMLButtonElement>('.ai-model-menu-item')[1]!.click()
+    lookAway()
+    expect(box.checked).toBe(true)
+  })
+
   it('the skipTlsVerify checkbox defaults unchecked and reports its state on Save', () => {
     const { root, onSettingsSave } = setup()
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()

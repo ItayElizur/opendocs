@@ -42,6 +42,22 @@ and `AgentLoop.cancel` say the transport emits `onDone` after a cancel; that
 mismatch predates the swap and is pinned by the contract test until it is fixed
 on its own.
 
+## Tool pictures (`PictureRoute`)
+
+Claude and Gemini accept a picture inside a tool result, and the SDK builds that request correctly for both. The
+openai-compatible provider does not: it turns a tool result that holds a picture into a JSON **string**, base64 included, with no
+error, so the model sees no picture and the conversation fills with base64 (found by capturing the requests of the
+pinned SDK, 2026-12-31). For `openai`, `deepseek` and `custom` the tool result therefore carries only its text, and the
+pictures follow in one user message, after all of that turn's tool results, each labelled with its tool and marked as
+not written by the user. If a user message comes next anyway (the turn-limit note), the pictures go into that one, because some chat templates
+refuse two user messages in a row.
+
+A model not set to view images (`AiProviderConfig.viewImages`, else `AiProviderMeta.viewsImages`) gets the text and a
+note; this matters after switching models in the middle of a chat, when the history still holds pictures. `deepseek` and `custom`
+default to off, because a text-only model behind them can refuse the whole request when it holds a picture.
+
+**Not verified:** no live model was called; the request shapes are pinned by `transport-contract.test.ts`.
+
 ## Anthropic thinking budget
 
 The SDK adds Anthropic's thinking `budgetTokens` on top of `maxOutputTokens`,

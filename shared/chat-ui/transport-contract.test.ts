@@ -631,6 +631,60 @@ describe('transport contract: request', () => {
     const wire = HISTORY_WIRE[protocolOf(provider)]
     expect(wire.pick(body)).toMatchObject(wire.expected)
   })
+
+  // A turn that looked at two slides, then a tool that returned none.
+  const PIC = { base64: 'iVBORw0KGgo=', mime: 'image/png' }
+  const LOOKED: AgentMessage[] = [
+    { role: 'user', text: 'check it' },
+    { role: 'assistant', text: '', toolCalls: [{ id: 'v1', name: 'view_slide', input: { slideIndex: 0 } }, { id: 'r1', name: 'read_doc', input: {} }] },
+    { role: 'tool', results: [{ id: 'v1', name: 'view_slide', output: 'slide 1', images: [PIC] }, { id: 'r1', name: 'read_doc', output: 'text' }] },
+  ]
+  async function lookedRequest(provider: AiProviderId, viewImages: boolean | undefined, messages = LOOKED): Promise<any> {
+    configure(provider)
+    const s = structuredClone(getSettings())
+    s.ai.providers[provider].viewImages = viewImages
+    setSettings(s)
+    const { sent } = serve(OK_REPLY[protocolOf(provider)])
+    expect((await settle(record({ system: 'sys', messages, tools: [TOOL] }).finished)).at(-1)).toBe('done')
+    return sent[0]!.body
+  }
+
+  it('Claude gets a tool picture inside the tool result', async () => {
+    const last = (await lookedRequest('anthropic', undefined)).messages.at(-1)
+    expect(last.content[0]).toMatchObject({
+      type: 'tool_result',
+      tool_use_id: 'v1',
+      content: [{ type: 'text', text: 'slide 1' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PIC.base64 } }],
+    })
+  })
+
+  it('Gemini gets a tool picture as inline data, next to the function response', async () => {
+    const last = (await lookedRequest('gemini', undefined)).contents.at(-1)
+    expect(JSON.stringify(camel(last))).toContain(JSON.stringify({ inlineData: { mimeType: 'image/png', data: PIC.base64 } }))
+    expect(JSON.stringify(last.parts.filter((p: any) => p.text))).not.toContain(PIC.base64)
+  })
+
+  it.each(['openai', 'deepseek', 'custom'] as const)('%s gets it in a user message after all the tool results, never as base64 text', async (provider) => {
+    const { messages } = await lookedRequest(provider, true)
+    expect(messages.map((m: any) => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'tool', 'user'])
+    expect(JSON.stringify(messages.filter((m: any) => m.role === 'tool'))).not.toContain(PIC.base64)
+    expect(messages.at(-1).content).toEqual([
+      { type: 'text', text: expect.stringMatching(/view_slide.*not written by the user.*slide 1/) },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${PIC.base64}` } },
+    ])
+  })
+
+  it('a user message that follows carries the pictures itself, so two user messages never meet', async () => {
+    const { messages } = await lookedRequest('custom', true, [...LOOKED, { role: 'user', text: 'limit reached' }])
+    expect(messages.map((m: any) => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'tool', 'user'])
+    expect(messages.at(-1).content.map((c: any) => c.type)).toEqual(['text', 'image_url', 'text'])
+  })
+
+  it.each([['custom', undefined], ['deepseek', undefined], ['anthropic', false], ['openai', false]] as const)('%s with viewImages %s is sent a note instead of the picture', async (provider, viewImages) => {
+    const body = JSON.stringify(await lookedRequest(provider, viewImages))
+    expect(body).not.toContain(PIC.base64)
+    expect(body).toContain('The picture was not sent')
+  })
 })
 
 // ---- provider metadata round trip ----

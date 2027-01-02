@@ -1,5 +1,5 @@
 import { AgentLoop, randomId, type Toolset, type AgentMessage, type AgentToolCall, type ToolExecution } from '@officeai/agent-core'
-import { classifyError, streamForProvider, type AiProviderConfig, type AiProviderId, listModels } from '@officeai/ai-provider'
+import { canViewImages, classifyError, streamForProvider, type AiProviderConfig, type AiProviderId, listModels } from '@officeai/ai-provider'
 import { defaultModeFor, mountChatUI, mountMarketplace, renderMarkdown, resolveModes, type EditingMode, type ModeOverrides, type SelectionExtent, type ToolDisplayEntry } from '@officeai/chat-ui'
 import {
   callDotNetTool,
@@ -519,6 +519,8 @@ export interface AddInConfig {
   defaultMode?: EditingMode
   /** Tool names that send/create something externally with no review step - see ChatUIOptions.autoSendTools. */
   autoSendTools?: string[]
+  /** Tools that only return a picture: offered to the model only when it can view images (canViewImages). */
+  pictureTools?: string[]
   /** Tools whose input the page completes before the host runs them (PowerPoint's add_html_slide converts the model's HTML to a .pptx in a sandboxed frame).
    * The returned input replaces the model's whole input, so the host never sees what the model wrote; an error is the tool's result. */
   prepareCalls?: Record<string, (input: Record<string, unknown>, signal?: AbortSignal) => Promise<{ input: Record<string, unknown> } | { error: string }>>
@@ -628,7 +630,10 @@ export function startAddIn(config: AddInConfig): AddInShell {
     // Intersect with `available` even when an override is present - Task 4
     // Step 3: this is what keeps an out-of-scope tool from ever reaching the
     // model even if the override set is stale or was tampered with.
-    return tools.filter((t) => available.has(t.name) && (registeredTools === null || registeredTools.has(t.name)))
+    // A tool that only returns a picture is not offered to a model that cannot view one.
+    const { provider, providers } = getSettings().ai
+    const hidden = new Set(canViewImages(provider, providers[provider]) ? [] : config.pictureTools)
+    return tools.filter((t) => available.has(t.name) && !hidden.has(t.name) && (registeredTools === null || registeredTools.has(t.name)))
   }
 
   // The lowest editing mode that offers a tool, for the "!" palette's pill. Same sets availableForMode() filters by.
@@ -1008,6 +1013,7 @@ export function startAddIn(config: AddInConfig): AddInShell {
           apiKey: settings.apiKey || current.ai.providers[settings.provider]?.apiKey || '',
           model: settings.model || current.ai.providers[settings.provider]?.model || '',
           baseUrl: settings.baseUrl || current.ai.providers[settings.provider]?.baseUrl,
+          viewImages: settings.viewImages,
         },
       }
       setSettings({

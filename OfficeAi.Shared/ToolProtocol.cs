@@ -10,6 +10,9 @@ namespace OfficeAi.Shared
         public bool IsError;
         public bool Mutated;
         public string Summary;
+        /// <summary>A picture for the model to look at (raw base64) and its type, e.g. "image/png"; null for every other tool.</summary>
+        public string ImageBase64;
+        public string ImageMime;
     }
 
     public delegate Task<ToolResult> ToolExecutor(string toolName, JsonElement input);
@@ -44,6 +47,7 @@ namespace OfficeAi.Shared
                 isError = result.IsError,
                 mutated = result.Mutated,
                 summary = result.Summary,
+                images = result.ImageBase64 == null ? null : new[] { new { base64 = result.ImageBase64, mime = result.ImageMime } },
             });
         }
     }

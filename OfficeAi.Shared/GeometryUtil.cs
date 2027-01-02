@@ -20,6 +20,14 @@ namespace OfficeAi.Shared
             finalHeight = heightPoints ?? naturalHeight;
         }
 
+        // Whole pixels for a page of the given size, its longer side exactly longEdge and its proportions kept.
+        public static void FitLongEdge(float pageWidth, float pageHeight, int longEdge, out int width, out int height)
+        {
+            double scale = longEdge / (double)Math.Max(pageWidth, pageHeight);
+            width = Math.Max(1, (int)Math.Round(pageWidth * scale));
+            height = Math.Max(1, (int)Math.Round(pageHeight * scale));
+        }
+
         // Corner shorthand for slide-master-pinned elements (logo/watermark/label) -
         // computes a left/top so a shape of the given size sits marginPt inside the
         // named corner of a slideWidth x slideHeight slide.

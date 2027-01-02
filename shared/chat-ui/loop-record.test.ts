@@ -49,3 +49,38 @@ describe('AgentLoop stop', () => {
     })
   })
 })
+
+describe('tool pictures in the history', () => {
+  const pic = (n: number) => ({ output: `slide ${n}`, isError: false, summary: 'view_slide', images: [{ base64: `P${n}`, mime: 'image/png' }] })
+  const pictures = (loop: AgentLoop) => loop.messages.flatMap((m) => (m.role === 'tool' ? m.results.flatMap((r) => r.images?.map((i) => i.base64) ?? []) : []))
+
+  it('keeps the newest four and says so where one was dropped, once', () => {
+    const loop = new AgentLoop({ transport: idle, toolset })
+    for (let n = 1; n <= 6; n++) loop.recordToolExchange(`!view_slide ${n}`, { id: `v${n}`, name: 'view_slide', input: {} }, pic(n))
+    expect(pictures(loop)).toEqual(['P3', 'P4', 'P5', 'P6'])
+    expect(JSON.stringify(loop.messages).match(/Picture not shown/g)).toHaveLength(2)
+  })
+
+  it('sends the picture a tool returned back to the model, and holds one turn to the same limit', async () => {
+    const requests: any[] = []
+    const calls = [1, 2, 3, 4, 5].map((n) => ({ id: `v${n}`, name: 'view_slide', input: { n } }))
+    const transport = {
+      stream: (req: any, cb: any) => {
+        requests.push(structuredClone(req.messages))
+        queueMicrotask(() => {
+          if (requests.length === 1) calls.forEach((c) => cb.onToolCall(c))
+          else cb.onDelta('looks fine')
+          cb.onDone()
+        })
+        return { cancel() {} }
+      },
+    } as unknown as AgentTransport
+    await new Promise<void>((resolve) => {
+      const viewer = { ...toolset, tools: [], executeTool: async (c: any) => pic(c.input.n) } as unknown as Toolset
+      new AgentLoop({ transport, toolset: viewer, events: { onDone: () => resolve() } }).run('look')
+    })
+    const results = requests[1].at(-1).results
+    expect(results.map((r: any) => r.images?.[0].base64)).toEqual([undefined, 'P2', 'P3', 'P4', 'P5'])
+    expect(results[0].output).toContain('Picture not shown')
+  })
+})

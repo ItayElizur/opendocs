@@ -60,6 +60,7 @@ function startingSettings(): AiSettings {
   if (policy.baseUrl) slot.baseUrl = policy.baseUrl
   if (policy.model) slot.model = policy.model
   if (policy.apiKey) slot.apiKey = policy.apiKey
+  if (policy.viewImages !== undefined) slot.viewImages = policy.viewImages
   return defaults
 }
 
@@ -79,7 +80,7 @@ function enforceManaged(settings: PanelSettings): PanelSettings {
   const allowed = chosen && (!policy.models.length || policy.models.includes(chosen))
   // A default model that is no longer in the list is not used.
   const startsOn = !policy.models.length || (policy.model && policy.models.includes(policy.model)) ? policy.model : undefined
-  const slot = { apiKey: policy.apiKey ?? '', baseUrl: policy.baseUrl, model: allowed ? chosen : (startsOn ?? policy.models[0] ?? '') }
+  const slot = { apiKey: policy.apiKey ?? '', baseUrl: policy.baseUrl, model: allowed ? chosen : (startsOn ?? policy.models[0] ?? ''), viewImages: policy.viewImages }
   return { ...settings, skipTlsVerify: false, ai: { provider: id, providers: { ...settings.ai.providers, [id]: slot } } }
 }
 
@@ -180,6 +181,7 @@ export function makeTransport(): AgentTransport {
         model: slot.model,
         baseUrl: slot.baseUrl,
         reasoningEffort: currentSettings.reasoningEffort,
+        viewImages: slot.viewImages,
       }
       streamForProvider(id, config, request.system, request.messages, request.tools, MAX_TOKENS, {
         onDelta: callbacks.onDelta,

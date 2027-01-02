@@ -53,6 +53,14 @@ export const READER_TOOLS = [
     },
   },
   {
+    name: 'view_slide',
+    description:
+      'Shows you a picture of one slide (0-based slideIndex) exactly as PowerPoint draws it, with its real fonts, pictures, charts and text wrapping. Read-only. ' +
+      'Use it to check how a slide you built or changed really looks: text cut off or overlapping, poor contrast, uneven spacing, an unbalanced layout, wrong right-to-left order. read_slide gives the text and read_formats the exact sizes and positions; this gives the look. ' +
+      'Only the newest 4 pictures stay visible to you, so look at no more than 4 slides at a time, and look again after a fix.',
+    inputSchema: { type: 'object', properties: { slideIndex: SLIDE_INDEX }, required: ['slideIndex'] },
+  },
+  {
     name: 'find_text',
     description:
       'Searches every slide\'s shape text (text boxes, placeholders, table cells, SmartArt node text) and speaker notes for a substring, or with regex:true a .NET regular expression - read-only, never modifies the deck. ' +

@@ -98,6 +98,49 @@ namespace PowerPointAiAddIn
                 "Call read_slide to find the picture's shapeIndex.");
         }
 
+        // view_slide: one slide as PowerPoint draws it, returned to the model as a picture (the page sends it only to a model that can view
+        // images). Slide.Export changes neither the deck nor its Saved flag. See PowerPointTools.Images.cs.md. NOT VERIFIED AGAINST LIVE POWERPOINT.
+        private const int ViewLongEdgePx = 1280;
+        private const int MaxViewPngBytes = 1024 * 1024;
+
+        private static ToolResult ViewSlide(JsonElement input)
+        {
+            PowerPoint.Slide slide = ResolveSlide(input);
+            PowerPoint.PageSetup page = ActivePresentation.PageSetup;
+            int width, height;
+            GeometryUtil.FitLongEdge(page.SlideWidth, page.SlideHeight, ViewLongEdgePx, out width, out height);
+
+            string mime = "image/png";
+            byte[] bytes = ExportSlide(slide, "PNG", width, height);
+            if (bytes.Length > MaxViewPngBytes)
+            {
+                mime = "image/jpeg";
+                bytes = ExportSlide(slide, "JPG", width, height);
+            }
+            return new ToolResult
+            {
+                Output = "slideIndex " + (slide.SlideIndex - 1) + " (slide " + slide.SlideIndex + " of " + ActivePresentation.Slides.Count + ") as PowerPoint draws it, " + width + "x" + height + " px.",
+                ImageBase64 = Convert.ToBase64String(bytes),
+                ImageMime = mime,
+            };
+        }
+
+        private static byte[] ExportSlide(PowerPoint.Slide slide, string filter, int width, int height)
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "OpenDocs");
+            System.IO.Directory.CreateDirectory(dir);
+            string file = System.IO.Path.Combine(dir, "view-" + Guid.NewGuid().ToString("N") + "." + filter.ToLowerInvariant());
+            try
+            {
+                slide.Export(file, filter, width, height);
+                return System.IO.File.ReadAllBytes(file);
+            }
+            finally
+            {
+                try { System.IO.File.Delete(file); } catch (System.IO.IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+
         // export_image: a shape of the slide (a picture, normally) written to a PNG with Shape.Export, as it looks on the slide (crop and
         // effects applied); the path can be passed on, for example in save_skill's images. NOT VERIFIED AGAINST LIVE POWERPOINT.
         private static ToolResult ExportImagePpt(JsonElement input)

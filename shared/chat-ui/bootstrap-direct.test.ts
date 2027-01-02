@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   persisted: [] as Array<{ role: string; text: string }>,
   streams: [] as Array<{ req: any; cb: any }>,
   disabledModes: [] as string[],
+  viewImages: undefined as boolean | undefined,
   bridge: null as any,
 }))
 
@@ -50,7 +51,7 @@ vi.mock('../web-src/app-shell/settings', () => ({
   managedConnection: () => null,
   MAX_TOKENS: 8192,
   getSettings: () => ({
-    ai: { provider: 'anthropic', providers: { anthropic: { apiKey: MODEL_KEY, model: 'claude-sonnet-5' } } },
+    ai: { provider: 'anthropic', providers: { anthropic: { apiKey: MODEL_KEY, model: 'claude-sonnet-5', viewImages: h.viewImages } } },
     skipTlsVerify: false, theme: 'light', lang: 'en', reasoningEffort: 'default', developerTools: true,
   }),
   setSettings: () => {},
@@ -435,5 +436,17 @@ describe('Retry after a failed run', () => {
     await flush()
     const sent = JSON.stringify(h.streams.at(-1)!.req.messages)
     expect(sent.lastIndexOf('first request')).toBeGreaterThan(sent.lastIndexOf('second request'))
+  })
+})
+
+describe('tools that only return a picture', () => {
+  it.each([[undefined, ['read_doc', 'view_slide']], [false, ['read_doc']]])('with viewImages %s the model is offered %j', async (viewImages, offered) => {
+    h.viewImages = viewImages
+    const tool = (name: string) => ({ name, description: name, inputSchema: { type: 'object', properties: {} } })
+    const { send } = boot({ tools: [tool('read_doc'), tool('view_slide')], readOnlyTools: ['read_doc', 'view_slide'], pictureTools: ['view_slide'] })
+    send('hello')
+    await flush()
+    expect(h.streams[0]!.req.tools.map((t: { name: string }) => t.name)).toEqual(offered)
+    h.viewImages = undefined
   })
 })

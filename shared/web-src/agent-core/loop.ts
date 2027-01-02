@@ -81,6 +81,10 @@ const SUMMARIZE_TIMEOUT_MS = 30_000
 const STALE_TOOL_KEEP_RECENT = 2
 const STALE_TOOL_OUTPUT_MAX = 1_000
 
+/** Tool pictures kept in the conversation, newest first; an older one leaves a note in its result. See loop.ts.md. */
+const MAX_TOOL_PICTURES = 4
+const PICTURE_DROPPED_NOTE = `[Picture not shown: only the newest ${MAX_TOOL_PICTURES} are kept. Call the tool again to look at it.]`
+
 /** Cap on consecutive tool-input parse failures (a successful parse resets it); abort beyond it (keeps the model from burning turns on bad JSON) */
 const MAX_INPUT_PARSE_RETRIES = 3
 
@@ -146,6 +150,21 @@ function messageSize(m: AgentMessage): number {
 
 function historySize(messages: readonly AgentMessage[]): number {
   return messages.reduce((n, m) => n + messageSize(m), 0)
+}
+
+/** Drops all but the newest MAX_TOOL_PICTURES tool pictures, leaving a note so the model does not think it still sees them. */
+function dropOldPictures(messages: readonly AgentMessage[]): void {
+  let kept = 0
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!
+    if (m.role !== 'tool') continue
+    for (let k = m.results.length - 1; k >= 0; k--) {
+      const r = m.results[k]!
+      if (!r.images?.length) continue
+      kept += r.images.length
+      if (kept > MAX_TOOL_PICTURES) m.results[k] = { ...r, images: undefined, output: `${r.output}\n${PICTURE_DROPPED_NOTE}` }
+    }
+  }
 }
 
 /** Mechanical digest when LLM summarization is unavailable: bullet list of user instructions + final replies */
@@ -248,9 +267,10 @@ export class AgentLoop<TSnapshot = unknown> {
     this.history.push(
       { role: 'user', text: this.options.redact?.(userText) ?? userText },
       { role: 'assistant', text: '', toolCalls: [call] },
-      { role: 'tool', results: [{ id: call.id, name: call.name, output: execution.output, isError: execution.isError }] },
+      { role: 'tool', results: [{ id: call.id, name: call.name, output: execution.output, isError: execution.isError, images: execution.images }] },
       { role: 'assistant', text: COMPLETED_VIA_TOOLS_TEXT },
     )
+    dropOldPictures(this.history)
   }
 
   /** images: inline attachments for this user turn (vision input; see AgentImage) */
@@ -368,7 +388,7 @@ export class AgentLoop<TSnapshot = unknown> {
 
   /** Hand the folded conversation to the model for a summary; returns null on failure/timeout (falls back to the mechanical digest). */
   private summarizeViaLlm(dropped: readonly AgentMessage[]): Promise<string | null> {
-    // Slim down the summary request itself: pre-truncate tool outputs, strip images
+    // Slim down the summary request itself: pre-truncate tool outputs, strip images (a tool's pictures too)
     const slim: AgentMessage[] = dropped.map((m) => {
       if (m.role === 'tool') {
         return {
@@ -376,6 +396,7 @@ export class AgentLoop<TSnapshot = unknown> {
           results: m.results.map((r) => ({
             ...r,
             output: r.output.slice(0, SUMMARIZE_TOOL_OUTPUT_MAX),
+            images: undefined,
           })),
         }
       }
@@ -614,6 +635,7 @@ export class AgentLoop<TSnapshot = unknown> {
         name: call.name,
         output: execution.output,
         isError: execution.isError,
+        images: execution.images,
       })
       events?.onToolExecuted?.({
         call,
@@ -622,6 +644,7 @@ export class AgentLoop<TSnapshot = unknown> {
       })
     }
     this.history.push({ role: 'tool', results })
+    dropOldPictures(this.history)
 
     // Cancelled while tools were executing: finish immediately, no further model request
     if (this.cancelled) {

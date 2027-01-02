@@ -24,9 +24,11 @@ export interface AgentToolResult {
   name: string
   output: string
   isError?: boolean | undefined
+  /** pictures the tool returned for the model to look at; the transport decides how (or whether) they are sent */
+  images?: AgentImage[] | undefined
 }
 
-/** inline image attached to a user turn, fed to vision-capable providers as multimodal input */
+/** inline image, attached to a user turn or returned by a tool, fed to vision-capable providers as multimodal input */
 export interface AgentImage {
   /** raw base64 (no data: URL prefix) */
   base64: string
@@ -58,6 +60,8 @@ export interface ToolExecution {
   isError?: boolean
   /** true when the tool changed the underlying artifact (document / sheet / deck) */
   mutated?: boolean
+  /** pictures for the model to look at, sent only to a model that can view images */
+  images?: AgentImage[] | undefined
   /** short human-readable label for activity UI */
   summary: string
   /**

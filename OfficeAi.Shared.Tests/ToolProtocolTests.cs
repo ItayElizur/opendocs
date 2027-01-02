@@ -33,6 +33,19 @@ public class ToolProtocolTests
             Assert.Equal("abc", root.GetProperty("requestId").GetString());
             Assert.Equal("done", root.GetProperty("output").GetString());
             Assert.True(root.GetProperty("mutated").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("images").ValueKind);
+        }
+    }
+
+    [Fact]
+    public void SerializeToolResult_CarriesAPicture()
+    {
+        string json = ToolProtocol.SerializeToolResult("abc", new ToolResult { Output = "slide", ImageBase64 = "iVBORw0KGgo=", ImageMime = "image/png" });
+        using (JsonDocument doc = JsonDocument.Parse(json))
+        {
+            var image = Assert.Single(doc.RootElement.GetProperty("images").EnumerateArray());
+            Assert.Equal("iVBORw0KGgo=", image.GetProperty("base64").GetString());
+            Assert.Equal("image/png", image.GetProperty("mime").GetString());
         }
     }
 }
