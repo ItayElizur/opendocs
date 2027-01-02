@@ -34,7 +34,6 @@ const STRINGS: Record<string, Record<Lang, string>> = {
   skillsChanged:        { en: 'Your skills changed. Start a new chat (+) to use them.', he: 'הכישורים שלך השתנו. התחל שיחה חדשה (+) כדי להשתמש בהם.' },
   closeBanner:          { en: 'Close', he: 'סגור' },
   loadingSkills:        { en: 'Loading your skills…', he: 'טוען את הכישורים שלך…' },
-  settingsTitle:        { en: 'OpenDocs Settings', he: 'הגדרות אופן דוקס' },
   settingsBaseUrl:      { en: 'API Base URL', he: 'כתובת בסיס API' },
   settingsApiKey:       { en: 'API Key', he: 'מפתח API' },
   showApiKey:           { en: 'Show API key', he: 'הצג מפתח API' },
@@ -422,7 +421,7 @@ export interface ChatUIHandle {
   setToolScope(available: string[], registered: string[]): void
   /** populates the app-guidelines textarea once the async load-doc-settings round trip resolves. */
   setDocSystemMessage(message: string): void
-  /** Opens the full settings view programmatically (FT-1 Task 1) - the "More settings" button already does this; exposed for completeness. */
+  /** Opens the settings view programmatically, as the gear button does. */
   openSettings(): void
   /**
    * Paints the already-resolved binary theme - the host (bootstrap.ts) has
