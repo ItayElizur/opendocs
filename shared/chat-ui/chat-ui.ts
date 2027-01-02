@@ -832,7 +832,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
       <div class="ai-chip-dock" id="chipDock" hidden></div>
       <div class="ai-settings-view" id="settingsView">
         <h3 class="ai-settings-heading" data-t="settingsScreenTitle">Settings</h3>
-        <details class="ai-acc" data-acc="connection" open>
+        <details class="ai-acc" data-acc="connection">
           <summary><span class="ai-acc-head"><span class="ai-acc-title" data-t="sectionConnection"></span><span class="ai-acc-sum" dir="auto"></span></span></summary>
           <div class="ai-settings-panel${options.initialSettings?.managed ? ' managed' : ''}" id="settingsPanel">
           ${options.initialSettings?.managed ? '<p class="ai-settings-section-note" data-t="managedNote"></p>' : ''}
@@ -2165,6 +2165,7 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
     setApiKeyVisible(false)
     rememberSettingsView()
     inSettingsView = true
+    settingsView.querySelectorAll('details').forEach((d) => { d.open = false })
     showScreen('settings')
     refreshSummaries()
     dirty = false
@@ -2379,7 +2380,10 @@ export function mountChatUI(root: HTMLElement, options: ChatUIOptions): ChatUIHa
   const sections = Array.from(settingsView.querySelectorAll<HTMLDetailsElement>('.ai-acc'))
   for (const section of sections) {
     section.addEventListener('toggle', () => {
-      if (!section.open) return
+      if (!section.open) {
+        section.querySelectorAll('details').forEach((d) => { d.open = false })
+        return
+      }
       for (const other of sections) if (other !== section) other.open = false
       section.scrollIntoView?.({ block: 'nearest' })
     })

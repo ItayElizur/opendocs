@@ -2286,11 +2286,32 @@ describe('settings sections', () => {
   it('opening one section closes the other', async () => {
     const { root } = setup()
     root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!.click()
-    await tick() // the markup's own open section reports itself first
-    expect(section(root, 'connection').open).toBe(true)
+    section(root, 'connection').open = true
+    await tick()
     section(root, 'appearance').open = true
     await tick()
     expect(Array.from(root.querySelectorAll<HTMLDetailsElement>('.ai-acc')).filter((d) => d.open)).toEqual([section(root, 'appearance')])
+  })
+
+  it('opens with everything collapsed, and closing a section closes what is inside it', async () => {
+    const { root } = setup()
+    const gear = root.querySelector<HTMLButtonElement>('[data-t-title="settings"]')!
+    const open = (): Element[] => Array.from(root.querySelectorAll('#settingsView details[open]'))
+    const nested = document.createElement('details')
+    section(root, 'editing').append(nested)
+    gear.click()
+    expect(open()).toEqual([])
+    section(root, 'editing').open = true
+    nested.open = true
+    await tick()
+    section(root, 'editing').open = false
+    await tick()
+    expect(nested.open).toBe(false)
+    section(root, 'editing').open = true
+    await tick()
+    root.querySelector<HTMLButtonElement>('#settingsViewBack')!.click()
+    gear.click()
+    expect(open()).toEqual([])
   })
 
   it('every setting sits inside a section, and unsaved values survive closing it', async () => {

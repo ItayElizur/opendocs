@@ -241,7 +241,8 @@
     font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: var(--radius-6);
   }
   .ai-banner-x:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
-  .ai-panel.settings-open .ai-settings-view { display: block; }
+  .ai-panel.settings-open .ai-settings-view { display: flex; flex-direction: column; }
+  .ai-settings-view > * { flex-shrink: 0; }
   .ai-panel.settings-open .ai-chat,
   .ai-panel.settings-open .ai-banner,
   .ai-panel.settings-open .ai-composer,
@@ -442,7 +443,7 @@
   .ai-doc-message:focus { outline: none; border-color: var(--docs-brand-ring); }
 
   /* Save stays in reach at the bottom of the view, whichever section is open. */
-  .ai-settings-view-actions { position: sticky; bottom: -16px; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 8px -16px -16px; padding: 10px 16px; border-top: 1px solid var(--color-border-default); background: var(--color-bg-page); }
+  .ai-settings-view-actions { position: sticky; bottom: -16px; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: auto -16px -16px; padding: 10px 16px; border-top: 1px solid var(--color-border-default); background: var(--color-bg-page); }
   #settingsViewBack { margin-inline-end: auto; }
   .ai-settings-saved-note { font-size: 12px; color: var(--docs-ok-ink); opacity: 0; transition: opacity 150ms; }
   .ai-settings-saved-note.visible { opacity: 1; }
